@@ -78,8 +78,8 @@ export default function ScriptShort({ openDraftId }) {
   }
   const [voices, setVoices] = useState([])
   const [voice, setVoice] = useState(recovery.voice ?? '')
-  const [lineVoices, setLineVoices] = useState({})
-  const [pauses, setPauses] = useState({})
+  const [lineVoices, setLineVoices] = useState(recovery.lineVoices ?? {})
+  const [pauses, setPauses] = useState(recovery.pauses ?? {})
   const [version, setVersion] = useState(recovery.version ?? '')
   const [title, setTitle] = useState(recovery.title ?? '')
   const [text, setText] = useState(recovery.text ?? '')
@@ -120,13 +120,13 @@ export default function ScriptShort({ openDraftId }) {
   useEffect(() => {
     try {
       window.localStorage.setItem(recoveryKey, JSON.stringify({
-        section, draftId, voice, version, title, text, brief, storyboard, imageMotion,
+        section, draftId, voice, lineVoices, pauses, version, title, text, brief, storyboard, imageMotion,
         chosen, preview, timing, sceneLines, sceneOffsets, aspect, result, captionLook, music, musicGain, creative, themeMusicPrompt, graphics, studio, approvedTakes,
       }))
     } catch {
       // Named drafts still work if this browser blocks local storage.
     }
-  }, [section, draftId, voice, version, title, text, brief, storyboard, imageMotion, chosen, preview, timing, sceneLines, sceneOffsets, aspect, result, captionLook, music, musicGain, creative, themeMusicPrompt, graphics, studio, approvedTakes])
+  }, [section, draftId, voice, lineVoices, pauses, version, title, text, brief, storyboard, imageMotion, chosen, preview, timing, sceneLines, sceneOffsets, aspect, result, captionLook, music, musicGain, creative, themeMusicPrompt, graphics, studio, approvedTakes])
 
   const saveDraft = async (copy = false, overrides = {}, silent = false) => {
     if (!silent) setBusy('draft')
@@ -564,7 +564,8 @@ export default function ScriptShort({ openDraftId }) {
   const graphicsReady = graphics.every((item) => preview?.lines[item.line] && item.duration >= 0.5
     && item.duration <= 8 && (item.kind !== 'label' || item.text.trim()))
   const cutSettings = (take) => ({
-    aspect, text: text.trim(), voice, version: take?.version ?? (version ? Number(version) : null),
+    aspect, text: text.trim(), voice, line_voices: lineVoices, pauses,
+    version: take?.version ?? (version ? Number(version) : null),
     ...captionLook, music, music_gain_db: musicGain, assets: chosen, graphics,
     preview_id: take?.id ?? null, scene_starts: sceneStarts, scene_offsets: hasOffsets ? offsets : null,
   })

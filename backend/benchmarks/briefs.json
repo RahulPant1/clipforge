@@ -1,0 +1,20 @@
+{
+  "note": "Fixed briefs rendered after every pipeline change (plan phase 0). Score each render with Check shots / python -m app.pipeline.shot_qa, then a 1-5 human rating. Keep the briefs unchanged so scores stay comparable.",
+  "briefs": [
+    {"id": "micro-story", "format": "narrated micro-story", "aspect": "portrait", "seconds": [20, 30],
+     "brief": "A lighthouse keeper finds a message in a bottle addressed to himself, dated forty years from now.",
+     "expect": ["hook in the first 2 s", "5-6 shots", "one moving shot without faces"]},
+    {"id": "two-character", "format": "two-character sketch", "aspect": "portrait", "seconds": [15, 25],
+     "brief": "A cat and a dog argue about whose turn it is to guard the last slice of pizza.",
+     "expect": ["two voices", "pauses between replies", "each character looks at the other"]},
+    {"id": "explainer", "format": "fact or explainer", "aspect": "portrait", "seconds": [20, 30],
+     "brief": "Why the sky looks blue during the day and red at sunset, with one number on screen.",
+     "expect": ["stat card on the number", "captions clear of faces"]},
+    {"id": "emotional-scene", "format": "dialogue scene", "aspect": "portrait", "seconds": [15, 30],
+     "brief": "Two siblings meet in a kitchen at night; one left years ago. A spare key sits between them.",
+     "expect": ["one face per character", "reaction shot during the other's line", "dialogue timing with pauses"]},
+    {"id": "repurposed", "format": "repurposed clip", "aspect": "portrait", "seconds": [20, 45],
+     "brief": "Use any saved long-form job; pick its best moment with the default pipeline.",
+     "expect": ["complete sentence at start and end", "loudness for upload"]}
+  ]
+}

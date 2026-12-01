@@ -244,6 +244,9 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         gaze), face share under the caption band (caption_band() mirrors presets.placement), loudness
                         + true peak. score_cut(boundaries) → per-shot + overall JSON; `python -m app.pipeline.shot_qa`.
                         Unmeasurable checks report passed None and never fail. Thresholds from the Spare Key review
+    model_registry.py   app/model_registry.json: every model/tool, version, measured VRAM, licence + licence_checked
+                        (true only with a licence_source). `python -m app.model_registry --check` lists entries blocking
+                        monetized use (non-commercial or unchecked: all of them until someone reads the licences)
     export.py           export pack zip (shorts, srt, posts, carousels, titles.csv)
     render.py           plan_cuts + plan_reframe → captions → ffmpeg
                         (fps → sendcmd+crop@track → select → scale/pad → ass; audio: asplit/atrim/concat) + thumbnail
@@ -744,6 +747,11 @@ desktop packaging, video Q&A, Blender and ComfyUI can wait until the narration w
 - [x] **Review the wider reaction in the full cut.** scripts/spare_key/full_cut_test.py (13 s two-voice mix kept,
   close-up at its lip-sync offset, insert holds its last frame, scdet report). The timing checks pass; the insert's
   face does not match the adjacent close-ups. Next: a reaction reference made from the close-up portrait.
+- [x] **Check shots in Finish.** shot_qa on the cached full cut (POST /api/script-shorts/check-cut, 409 until the
+  current cut was played): per scene motion, jumps, faces under captions; loudness + true peak. ShotCheck.jsx.
+  Exports level the whole narration once with loudnorm (SCRIPT_LOUDNESS_LUFS -14, TP -1.5) before mixing: the
+  pilot went from -22.1 to -15.4 LUFS. A plain gain capped at -1 dBTP stopped at -19.4 (Kokoro peaks).
+  backend/benchmarks/briefs.json = the 5 fixed briefs for before/after comparisons.
 - [ ] **Finish desk trim and enhancement.** Bring per-take in/out controls and optional local enhancement into
   the existing scene review and carry the approved result through preview and export.
 - [ ] **Hosted audio-driven speaking shot.** Standalone comparison harness prepared and tested locally.

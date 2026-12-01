@@ -1,0 +1,14 @@
+{
+  "title": "Walkies",
+  "duration": 20,
+  "fps": 24,
+  "dialogue": [
+    {"character": "pip", "voice": "kokoro:am_michael", "start": 1.05, "end": 2.70, "text": "Where's your human?"},
+    {"character": "miso", "voice": "kokoro:af_bella", "start": 2.92, "end": 3.93, "text": "The gym."},
+    {"character": "pip", "voice": "kokoro:am_michael", "start": 4.62, "end": 6.40, "text": "Did they walk there?"},
+    {"character": "miso", "voice": "kokoro:af_bella", "start": 7.02, "end": 8.25, "text": "They drove."},
+    {"character": "miso", "voice": "kokoro:af_bella", "start": 9.64, "end": 12.28, "text": "So they could walk in place."},
+    {"character": "pip", "voice": "kokoro:am_michael", "start": 15.48, "end": 18.42, "text": "And I'm the one in obedience school."}
+  ],
+  "cutaway": {"start": 8.92, "end": 13.88}
+}

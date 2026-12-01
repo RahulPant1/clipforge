@@ -133,6 +133,9 @@ class Settings(BaseSettings):
     music_default: str = ""  # a file name in data/sounds/music ("" = no music)
     sfx_whoosh_db: float = -14.0  # effect loudness (the starter sounds peak near -6 dBFS)
     sfx_pop_db: float = -12.0
+    # Script → Short exports: one linear gain brings the narration to this integrated loudness (online platforms
+    # normalise near -14), capped so the true peak stays <= -1 dBTP. None = leave the mix as rendered.
+    script_loudness_lufs: float | None = -14.0
     music_lufs: float = -30.0  # every track is loudness-normalised to this (speech sits ~-16), then ducked ~7-10 dB
                                # under speech — the file's own loudness doesn't matter
     # Colour emoji (emoji.py, Noto Color Emoji downloaded once to data/emoji): one above a caption line when a word

@@ -11,7 +11,7 @@ import pytest
 
 from app.config import settings
 from app.models import ScriptNarrationRequest, ScriptShortRequest
-from app.pipeline import dub, kokoro, script_short, tts
+from app.pipeline import dub, kokoro, script_short, shot_qa, tts
 
 pytestmark = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
 
@@ -136,3 +136,37 @@ def test_short_footage_holds_its_last_frame(engines, tmp_path, monkeypatch):
                             "-vf", "crop=2:2:0:0,format=rgb24", "-f", "rawvideo", "-"],
                            capture_output=True, check=True).stdout
     assert pixel[1] > 100 and pixel[0] < 100  # still the final green frame at 1.0 s, not a restart in red
+
+
+def test_exports_are_normalised_for_upload(engines, tmp_path, monkeypatch):
+    sister, _ = engines
+
+    def quiet(voice, lines, work, names):
+        for name in names:
+            t = np.arange(int(dub.SR * 0.8)) / dub.SR
+            subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "f32le", "-ar", str(dub.SR), "-ac", "1", "-i", "-",
+                            str(work / name)],
+                           input=(0.06 * np.sin(2 * np.pi * 440 * t)).astype("<f4").tobytes(), check=True)
+
+    monkeypatch.setattr(kokoro, "speak", quiet)
+    library = tmp_path / "footage"
+    library.mkdir()
+    monkeypatch.setattr(settings, "broll_dir", library)
+    clip(library / "take.mp4", "red", "green", seconds=1.0)
+    asset = script_short.assets()[0]["id"]
+    request = ScriptShortRequest(text="You kept the key. I do.", voice=BROTHER, assets=[asset, asset],
+                                 caption_style="none")
+    request.preview_id = script_short.preview(request)["id"]
+    before, _ = shot_qa.loudness(script_short.preview_file(request.preview_id))
+    video = tmp_path / "cut.mp4"
+    video.write_bytes(script_short.preview_cut(request)[0])
+    integrated, peak = shot_qa.loudness(video)
+    assert before < -25 and integrated == pytest.approx(-14, abs=1.5) and peak <= -1
+    scene = tmp_path / "scene.mp4"
+    scene.write_bytes(script_short.preview_scene(request.model_copy(update={"scene_starts": [0, 1]}), 1))
+    assert shot_qa.loudness(scene)[0] == pytest.approx(integrated, abs=1.5)  # same gain as the full cut
+
+    monkeypatch.setattr(shot_qa, "loudness", lambda path: (-30.0, -3.0))
+    assert script_short._loudness_gain(Path("x.wav")) == 2.0  # capped by the -1 dBTP peak, not the +16 dB gap
+    monkeypatch.setattr(settings, "script_loudness_lufs", None)
+    assert script_short._loudness_gain(Path("x.wav")) == 0.0

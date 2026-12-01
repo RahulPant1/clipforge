@@ -28,7 +28,7 @@ from ..models import (
     ScriptShortRequest,
     Word,
 )
-from . import brand, broll, captions, dub, kokoro, narration_review, script_graphics, sfx, studio, tts
+from . import brand, broll, captions, dub, kokoro, narration_review, script_graphics, sfx, shot_qa, studio, tts
 from .fonts import font_for, fontsdir_option
 from .presets import get_preset
 
@@ -721,6 +721,22 @@ def preview_mix(ident: str, music_name: str, gain: float) -> bytes:
 
 
 HOLD_MAX_SECONDS = 2.0
+GAIN_LIMITS = (-12.0, 20.0)  # dB
+
+
+def _loudness_gain(voice: Path) -> float:
+    """dB that brings the narration to settings.script_loudness_lufs without the true peak passing -1 dBTP.
+    0 when disabled or unmeasurable (silence, no ffmpeg ebur128)."""
+    target = settings.script_loudness_lufs
+    if target is None:
+        return 0.0
+    integrated, peak = shot_qa.loudness(voice)
+    if integrated is None:
+        return 0.0
+    gain = target - integrated
+    if peak is not None:
+        gain = min(gain, -1.0 - peak)
+    return round(max(GAIN_LIMITS[0], min(GAIN_LIMITS[1], gain)), 2)
 
 
 def _footage_frames(asset: Path) -> int | None:
@@ -804,7 +820,11 @@ def _render(work: Path, output: Path, visuals: list[Path], words: list[Word], bo
         # Evaluate ASS events on the full-cut clock, then restore scene-local timestamps.
         filters = [f"setpts=PTS+{span[0]:.9f}/TB", *filters, "setpts=PTS-STARTPTS"]
     music_input = ["-stream_loop", "-1", "-i", str(music_track.resolve())] if music_track else []
-    trim = f"atrim=start={span[0]:.9f}:end={span[1]:.9f},asetpts=PTS-STARTPTS" if span else ""
+    # The same gain for a scene preview and the full cut: it is measured on the whole narration.
+    gain = _loudness_gain(work / "voice.wav")
+    level = f"volume={gain:.2f}dB" if gain else ""
+    trim = ",".join(part for part in (level, f"atrim=start={span[0]:.9f}:end={span[1]:.9f},asetpts=PTS-STARTPTS"
+                                       if span else "") if part)
     if music_track:
         graph = sfx.audio_graph([], 2, None, duration, voice_src="1:a", music_gain_db=options.music_gain_db)
         # Trim after ducking so music phase, fades, and the compressor state match the full cut.

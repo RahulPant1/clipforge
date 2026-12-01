@@ -239,6 +239,11 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         while a card shows; pop sfx at its start; a failing card → short without it + render_error.
                         Approved inserts are burned in (edit → stale). Tests fake the renderer (RENDERERS["pillow"])
 : loudness 0-100 at 20/s from one chunked ffmpeg PCM pass → waveform.json
+    shot_qa.py          automatic shot checks: identity (SSIM to the reference, last frame >= 0.8), motion band per
+                        shot kind (frozen / chaotic), scdet jumps inside a shot, eyeline (median YuNet head turn, not
+                        gaze), face share under the caption band (caption_band() mirrors presets.placement), loudness
+                        + true peak. score_cut(boundaries) → per-shot + overall JSON; `python -m app.pipeline.shot_qa`.
+                        Unmeasurable checks report passed None and never fail. Thresholds from the Spare Key review
     export.py           export pack zip (shorts, srt, posts, carousels, titles.csv)
     render.py           plan_cuts + plan_reframe → captions → ffmpeg
                         (fps → sendcmd+crop@track → select → scale/pad → ass; audio: asplit/atrim/concat) + thumbnail

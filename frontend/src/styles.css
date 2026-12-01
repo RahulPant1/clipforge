@@ -777,3 +777,8 @@ main.rail-collapsed > aside { display: none; }
 .script-dialogue { display: grid; gap: 6px; margin: 0; padding-left: 22px; max-height: 260px; overflow-y: auto; }
 .script-dialogue li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
 .script-dialogue input[type="number"] { width: 4.5em; }
+.shot-check-card { display: grid; gap: 6px; }
+.shot-check-card h4 { margin: 0; }
+.shot-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.shot-check { display: grid; grid-template-columns: 1.2em minmax(0, 14em) minmax(0, 1fr); gap: 6px; align-items: baseline; }
+.shot-check.fail > span:first-child { color: var(--danger, #c0392b); font-weight: 700; }

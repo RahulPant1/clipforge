@@ -648,6 +648,13 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
             headers["X-Cut-Token"] = token
         return Response(video, media_type="video/mp4", headers=headers)
 
+    @app.post("/api/script-shorts/check-cut")
+    def check_script_cut(body: ScriptShortRequest) -> dict:
+        try:
+            return script_short.check_cut(body)
+        except ValueError as error:
+            raise HTTPException(409, str(error)) from None
+
     @app.post("/api/script-shorts", status_code=201)
     def create_script_short(body: ScriptShortRequest) -> dict:
         return gpu_work(lambda: script_short.create(body))

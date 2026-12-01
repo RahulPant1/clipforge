@@ -3,6 +3,7 @@ import { api } from '../api.js'
 import { assColor as cssCaptionColor, LookChip, Seg } from './CaptionControls.jsx'
 import ScriptDialogue from './ScriptDialogue.jsx'
 import ScriptGraphics from './ScriptGraphics.jsx'
+import ShotCheck from './ShotCheck.jsx'
 import ScriptMusic from './ScriptMusic.jsx'
 import ScriptVisuals from './ScriptVisuals.jsx'
 import ThemeLibrary from './ThemeLibrary.jsx'
@@ -56,6 +57,7 @@ export default function ScriptShort({ openDraftId }) {
   const [catalog, setCatalog] = useState(null)
   const [monitor, setMonitor] = useState('edit')
   const [fullCut, setFullCut] = useState(null)
+  const [shotCheck, setShotCheck] = useState(null)
   const [sceneCut, setSceneCut] = useState(null)
   const [reviewTarget, setReviewTarget] = useState(null)
   const playback = useRef(null)
@@ -574,6 +576,11 @@ export default function ScriptShort({ openDraftId }) {
   useEffect(() => {
     if (fullCut && !currentCut) setFullCut(null)
   }, [fullCut, currentCut])
+  const currentCheck = shotCheck && currentCut && shotCheck.token === currentCut.token ? shotCheck.report : null
+  const checkShots = () => run('shot-check', async () => {
+    const report = await api.checkScriptCut({ ...cutSettings(preview), cut_token: currentCut.token })
+    setShotCheck({ token: currentCut.token, report })
+  })
 
   const prepareCut = () => {
     if (currentCut) {
@@ -718,9 +725,16 @@ export default function ScriptShort({ openDraftId }) {
           disabled={!!busy || !scriptReady || !footageReady || !graphicsReady} onClick={prepareCut}>
           {busy === 'full-cut' ? 'Preparing full cut…' : 'Play full cut'}
         </button>
+        {currentCut?.token && <button type="button" className="btn sm ghost" disabled={!!busy} onClick={checkShots}>
+          {busy === 'shot-check' ? 'Checking shots…' : 'Check shots'}
+        </button>}
         {result && <button type="button" className="btn sm ghost" aria-pressed={!!showingExport}
           onClick={() => setMonitor('export')}>Last export</button>}
       </div>}
+      {section === 'export' && currentCheck && <ShotCheck report={currentCheck} onSelect={(index) => {
+        setSceneSelection(index)
+        seekCut?.(currentCut.boundaries?.[index] ?? 0)
+      }} />}
       {showingFull && <CutPlayer blob={currentCut.blob} playback={playback} onProgress={updateCutTime} label="Full cut preview" />}
       {showingScene && <CutPlayer blob={currentSceneCut.blob} playback={playback} label={`Scene ${sceneIndex + 1} preview`} />}
       {showingExport && <video className="srcvid" controls preload="metadata"

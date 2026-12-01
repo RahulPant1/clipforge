@@ -90,6 +90,7 @@ export const api = {
     token: response.headers.get('X-Cut-Token'),
     boundaries: response.headers.get('X-Scene-Boundaries')?.split(',').map(Number),
   })),
+  checkScriptCut: (body) => req('/script-shorts/check-cut', json('POST', body)),
   createScriptShort: (body) => req('/script-shorts', json('POST', body)),
   scriptShortFile: (id, name) => `/api/script-shorts/${id}/files/${name}`,
   revoiceList: () => req('/revoice'),

@@ -159,14 +159,35 @@ def test_exports_are_normalised_for_upload(engines, tmp_path, monkeypatch):
     request.preview_id = script_short.preview(request)["id"]
     before, _ = shot_qa.loudness(script_short.preview_file(request.preview_id))
     video = tmp_path / "cut.mp4"
-    video.write_bytes(script_short.preview_cut(request)[0])
+    raw, starts, token = script_short.preview_cut(request)
+    video.write_bytes(raw)
     integrated, peak = shot_qa.loudness(video)
+    report = script_short.check_cut(request.model_copy(update={"cut_token": token}))
+    assert [shot["start"] for shot in report["shots"]] == pytest.approx(starts[:-1], abs=0.01)
+    assert {check["name"]: check["passed"] for check in report["overall"]} == {"loudness": True, "true_peak": True}
+    with pytest.raises(ValueError, match="full cut first"):
+        script_short.check_cut(request)  # no token
+    with pytest.raises(ValueError, match="full cut first"):
+        script_short.check_cut(request.model_copy(update={"cut_token": token, "music_gain_db": -6}))  # stale
     assert before < -25 and integrated == pytest.approx(-14, abs=1.5) and peak <= -1
     scene = tmp_path / "scene.mp4"
     scene.write_bytes(script_short.preview_scene(request.model_copy(update={"scene_starts": [0, 1]}), 1))
     assert shot_qa.loudness(scene)[0] == pytest.approx(integrated, abs=1.5)  # same gain as the full cut
 
-    monkeypatch.setattr(shot_qa, "loudness", lambda path: (-30.0, -3.0))
-    assert script_short._loudness_gain(Path("x.wav")) == 2.0  # capped by the -1 dBTP peak, not the +16 dB gap
+    duration = script_short._preview_metadata(request.preview_id)["duration"]
+    assert shot_qa.probe(video)[3] == pytest.approx(duration, abs=0.07)  # levelling adds no length
     monkeypatch.setattr(settings, "script_loudness_lufs", None)
-    assert script_short._loudness_gain(Path("x.wav")) == 0.0
+    assert script_short._level_voice(tmp_path) == "voice.wav"  # off: the recording is mixed as it is
+
+
+def test_check_cut_endpoint_needs_a_played_cut(engines):
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    from .conftest import SchemaFakeLLM
+
+    with TestClient(create_app(start_worker=False, llm_factory=SchemaFakeLLM)) as client:
+        response = client.post("/api/script-shorts/check-cut",
+                               json={"text": TEXT, "voice": engines[0], "assets": ["0" * 24]})
+    assert response.status_code == 409 and "full cut first" in response.json()["detail"]

@@ -627,6 +627,24 @@ def preview_cut(request: ScriptShortRequest) -> tuple[bytes, list[float], str | 
         return video, [frame / FPS for frame in frames], token
 
 
+def check_cut(request: ScriptShortRequest) -> dict:
+    """Shot QA on the cached full-cut preview: per scene motion, jumps inside a scene and faces under the
+    captions, plus loudness. Needs the token of a full cut that still matches these settings."""
+    token = request.cut_token
+    cached = _read_cut(token) if token and token == _cut_key(request) else None
+    if not cached:
+        raise ValueError("Play the current full cut first, then check it")
+    path, record = cached
+    band = None
+    if request.caption_style != "none":
+        band = shot_qa.caption_band(request.caption_position, request.caption_preset,
+                                    height=608 if request.aspect == "landscape" else 1920)
+    starts = [frame / FPS for frame in record["frames"][:-1]]
+    report = shot_qa.score_cut(path / "short.mp4", starts, band=band)
+    report.pop("video", None)
+    return report
+
+
 @contextmanager
 def _export_cut(request: ScriptShortRequest):
     token = request.cut_token
@@ -721,22 +739,21 @@ def preview_mix(ident: str, music_name: str, gain: float) -> bytes:
 
 
 HOLD_MAX_SECONDS = 2.0
-GAIN_LIMITS = (-12.0, 20.0)  # dB
+TRUE_PEAK = -1.5  # dBTP ceiling of the levelled narration (music under it stays well below)
 
 
-def _loudness_gain(voice: Path) -> float:
-    """dB that brings the narration to settings.script_loudness_lufs without the true peak passing -1 dBTP.
-    0 when disabled or unmeasurable (silence, no ffmpeg ebur128)."""
-    target = settings.script_loudness_lufs
-    if target is None:
-        return 0.0
-    integrated, peak = shot_qa.loudness(voice)
-    if integrated is None:
-        return 0.0
-    gain = target - integrated
-    if peak is not None:
-        gain = min(gain, -1.0 - peak)
-    return round(max(GAIN_LIMITS[0], min(GAIN_LIMITS[1], gain)), 2)
+def _level_voice(work: Path) -> str:
+    """The narration file to mix: voice.wav levelled to settings.script_loudness_lufs by loudnorm (its true-peak
+    limiter tames Kokoro's sharp peaks, which a plain gain could not pass). It runs once on the WHOLE narration,
+    so a scene preview trims the same levelled audio as the full cut."""
+    if settings.script_loudness_lufs is None:
+        return "voice.wav"
+    with wave.open(str(work / "voice.wav"), "rb") as stream:
+        rate, channels = stream.getframerate(), stream.getnchannels()
+    _ffmpeg(work, ["-i", "voice.wav", "-af",
+                   f"loudnorm=I={settings.script_loudness_lufs}:TP={TRUE_PEAK}:LRA=11,aresample={rate}",
+                   "-ac", str(channels), "-c:a", "pcm_s16le", "voice-level.wav"])
+    return "voice-level.wav"
 
 
 def _footage_frames(asset: Path) -> int | None:
@@ -820,11 +837,8 @@ def _render(work: Path, output: Path, visuals: list[Path], words: list[Word], bo
         # Evaluate ASS events on the full-cut clock, then restore scene-local timestamps.
         filters = [f"setpts=PTS+{span[0]:.9f}/TB", *filters, "setpts=PTS-STARTPTS"]
     music_input = ["-stream_loop", "-1", "-i", str(music_track.resolve())] if music_track else []
-    # The same gain for a scene preview and the full cut: it is measured on the whole narration.
-    gain = _loudness_gain(work / "voice.wav")
-    level = f"volume={gain:.2f}dB" if gain else ""
-    trim = ",".join(part for part in (level, f"atrim=start={span[0]:.9f}:end={span[1]:.9f},asetpts=PTS-STARTPTS"
-                                       if span else "") if part)
+    voice = _level_voice(work)
+    trim = f"atrim=start={span[0]:.9f}:end={span[1]:.9f},asetpts=PTS-STARTPTS" if span else ""
     if music_track:
         graph = sfx.audio_graph([], 2, None, duration, voice_src="1:a", music_gain_db=options.music_gain_db)
         # Trim after ducking so music phase, fades, and the compressor state match the full cut.
@@ -836,7 +850,7 @@ def _render(work: Path, output: Path, visuals: list[Path], words: list[Word], bo
         "-c:v", "libx264", "-preset", "veryfast", "-threads:v", "2", "-pix_fmt", "yuv420p",
     ]
     _ffmpeg(work, [
-        "-f", "concat", "-safe", "1", "-i", "scenes.txt", "-i", "voice.wav", *music_input,
+        "-f", "concat", "-safe", "1", "-i", "scenes.txt", "-i", voice, *music_input,
         "-map", "0:v:0", *audio, *(["-vf", ",".join(filters)] if filters else []),
         *video_codec, "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(output / "short.mp4"),
     ], timeout=600 if landscape else 180)

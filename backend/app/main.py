@@ -460,7 +460,9 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
 
     @app.post("/api/script-shorts/write")
     def write_script(body: ScriptBrief) -> dict:
-        return gemma_review(lambda llm: storyboard.draft(body.brief, llm, body.source_notes))
+        return gemma_review(lambda llm: storyboard.draft(
+            body.brief, llm, body.source_notes, landscape=body.aspect == "landscape",
+        ))
 
     @app.post("/api/script-shorts/music/suggest")
     def suggest_script_music(body: ScriptMusicSuggestion) -> dict:
@@ -507,7 +509,9 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
 
     @app.post("/api/script-shorts/storyboard")
     def plan_storyboard(body: StoryboardRequest) -> dict:
-        return {"scenes": gemma_review(lambda llm: storyboard.plan(body.text, body.count, llm))}
+        return {"scenes": gemma_review(lambda llm: storyboard.plan(
+            body.text, body.count, llm, landscape=body.aspect == "landscape",
+        ))}
 
     @app.post("/api/script-shorts/images")
     def generate_script_images(body: VisualBatch) -> dict:
@@ -546,7 +550,7 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
     @app.post("/api/script-shorts/images/{ident}/broll")
     def save_script_image(ident: str, body: SaveVisual) -> dict:
         try:
-            return visuals.save(ident, body.motion)
+            return visuals.save(ident, body.motion, body.aspect)
         except KeyError:
             raise HTTPException(404, "Generated image not found") from None
         except (OSError, RuntimeError) as error:

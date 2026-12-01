@@ -182,3 +182,12 @@ def test_theme_matching_reuses_assets_and_leaves_misses(monkeypatch, tmp_path):
     assert matched["scenes"][0]["asset"]["asset"] == image
     assert matched["scenes"][1]["asset"] is None
     assert matched["music"]["asset"]["asset"] == "Piano.wav"
+
+
+def test_reference_workflow_conditions_landscape_pixels():
+    plain = visuals._workflow("A plant", 42, landscape=True)
+    assert plain["4"]["inputs"]["width"] == visuals.HEIGHT
+    anchored = visuals._workflow("Water the plant", 42, reference="reference.png")
+    assert anchored["4"]["inputs"]["image"] == "reference.png"
+    assert anchored["5"]["inputs"]["latent_image"] == ["8", 0]
+    assert anchored["5"]["inputs"]["denoise"] < 1

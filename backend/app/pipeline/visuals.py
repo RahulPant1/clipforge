@@ -13,11 +13,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import requests
-from PIL import Image
+from PIL import Image, ImageOps
 
 from ..config import settings
 from ..files import atomic_output
-from ..models import SceneMotion, VisualPrompt
+from ..models import SceneMotion, StudioAspect, VisualPrompt
 from . import broll
 
 WIDTH, HEIGHT = 768, 1024
@@ -101,12 +101,13 @@ def _server(low_memory: bool = False):
                         server.wait()
 
 
-def _workflow(prompt: str, seed: int) -> dict:
-    return {
+def _workflow(prompt: str, seed: int, *, landscape: bool = False, reference: str | None = None) -> dict:
+    width, height = (HEIGHT, WIDTH) if landscape else (WIDTH, HEIGHT)
+    graph = {
         "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": settings.comfyui_checkpoint}},
         "2": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["1", 1], "text": prompt}},
         "3": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["1", 1], "text": ""}},
-        "4": {"class_type": "EmptyLatentImage", "inputs": {"width": WIDTH, "height": HEIGHT, "batch_size": 1}},
+        "4": {"class_type": "EmptyLatentImage", "inputs": {"width": width, "height": height, "batch_size": 1}},
         "5": {"class_type": "KSampler", "inputs": {
             "model": ["1", 0], "positive": ["2", 0], "negative": ["3", 0], "latent_image": ["4", 0],
             "seed": seed, "steps": 4, "cfg": 1, "sampler_name": "euler", "scheduler": "sgm_uniform", "denoise": 1,
@@ -114,6 +115,12 @@ def _workflow(prompt: str, seed: int) -> dict:
         "6": {"class_type": "VAEDecode", "inputs": {"samples": ["5", 0], "vae": ["1", 2]}},
         "7": {"class_type": "SaveImage", "inputs": {"images": ["6", 0], "filename_prefix": "clipforge"}},
     }
+
+    if reference:
+        graph["4"] = {"class_type": "LoadImage", "inputs": {"image": reference}}
+        graph["8"] = {"class_type": "VAEEncode", "inputs": {"pixels": ["4", 0], "vae": ["1", 2]}}
+        graph["5"]["inputs"].update(latent_image=["8", 0], denoise=0.65)
+    return graph
 
 
 class ImageMemoryError(RuntimeError):
@@ -134,7 +141,20 @@ def _execution_error(status: dict) -> RuntimeError:
 def _generate(session: requests.Session, base: str, item: VisualPrompt) -> dict:
     seed = item.seed if item.seed is not None else secrets.randbits(32)
     prompt = item.prompt.strip()
-    response = session.post(base + "/prompt", json={"prompt": _workflow(prompt, seed)}, timeout=15)
+    landscape = item.aspect == "landscape"
+    dimensions = (HEIGHT, WIDTH) if landscape else (WIDTH, HEIGHT)
+    reference = None
+    if item.reference_image:
+        with Image.open(image_path(item.reference_image)) as source:
+            resized = BytesIO()
+            ImageOps.fit(source.convert("RGB"), dimensions).save(resized, format="PNG")
+        upload = session.post(base + "/upload/image", timeout=15,
+                              files={"image": ("reference.png", resized.getvalue(), "image/png")})
+        upload.raise_for_status()
+        result = upload.json()
+        reference = "/".join(part for part in (result.get("subfolder"), result["name"]) if part)
+    graph = _workflow(prompt, seed, landscape=landscape, reference=reference)
+    response = session.post(base + "/prompt", json={"prompt": graph}, timeout=15)
     response.raise_for_status()
     job_id = response.json()["prompt_id"]
     deadline = time.monotonic() + 180
@@ -162,7 +182,7 @@ def _generate(session: requests.Session, base: str, item: VisualPrompt) -> dict:
             if len(data) > _MAX_PNG_BYTES:
                 raise RuntimeError("ComfyUI returned an oversized image")
     with Image.open(BytesIO(data)) as decoded:
-        if decoded.format != "PNG" or decoded.size != (WIDTH, HEIGHT):
+        if decoded.format != "PNG" or decoded.size != dimensions:
             raise RuntimeError("ComfyUI returned an unexpected image")
         decoded.verify()
     ident = uuid.uuid4().hex
@@ -223,27 +243,29 @@ def image_path(ident: str) -> Path:
     return path
 
 
-def save(ident: str, motion: bool | SceneMotion) -> dict:
+def save(ident: str, motion: bool | SceneMotion, aspect: StudioAspect = "portrait") -> dict:
     image = image_path(ident).resolve()
     selected = "pan-zoom" if motion is True else "still" if motion is False else motion
     label = {"pan-zoom": "pan and zoom", "still": "still", "push": "slow push", "pan": "side pan"}[selected]
-    relative = Path("Generated") / f"AI image {ident[:12]} ({label}).mp4"
+    suffix = ", landscape" if aspect == "landscape" else ""
+    relative = Path("Generated") / f"AI image {ident[:12]} ({label}{suffix}).mp4"
     output = broll.library_root() / relative
     if not output.is_file():
         output.parent.mkdir(parents=True, exist_ok=True)
         frames = 192
-        crop = "crop=576:1024"
+        width, height = (1280, 720) if aspect == "landscape" else (720, 1280)
+        crop = f"crop='min(iw,ih*{width}/{height})':'min(ih,iw*{height}/{width})'"
         moving = selected != "still"
         if moving:
             # Complete a gentle cycle so looping a short asset has no jump at the seam.
             angle = f"2*PI*on/{frames}"
             zoom = "1.10" if selected == "pan" else f"1.06-0.06*cos({angle})"
             horizontal = "0.5" if selected == "push" else f"0.5+0.45*sin({angle})"
-            crop += (",scale=1152:2048,zoompan="
+            crop += (f",scale={width * 2}:{height * 2},zoompan="
                      f"z='{zoom}':x='(iw-iw/zoom)*({horizontal})':"
-                     f"y='(ih-ih/zoom)/2':d={frames}:s=720x1280:fps=24")
+                     f"y='(ih-ih/zoom)/2':d={frames}:s={width}x{height}:fps=24")
         else:
-            crop += ",scale=720:1280,fps=24"
+            crop += f",scale={width}:{height},fps=24"
         with atomic_output(output) as staged:
             try:
                 subprocess.run([

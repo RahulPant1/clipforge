@@ -574,7 +574,14 @@ For a later discussion (not planned yet):
         its images and create a captioned, line-aligned short with a saved voice.
     - [x] Retry unfinished image batches with lower GPU memory usage, recover the active workspace after reload,
           and offer local Kokoro narration presets alongside trained voices.
-    - [ ] Cover backgrounds, upscaling and LTX image-to-video as separate follow-ups.
+    - [x] Prepared a standalone LTX 2B FP8 single-shot trial with local file preflight and timing and memory logs.
+    - [x] Ran a shared-model ComfyUI trial with LTX 2B FP8 and FP8 T5 on the RTX 4060. Native nodes and
+      dynamic VRAM produced a 448×256, 57-frame DroneAI Lab flyover at 24 fps. The second successful run
+      took 23.1 s including startup (13.04 s in ComfyUI), with 7,379 MiB peak GPU-wide memory and
+      2,042 MiB minimum available WSL RAM. The first attempt with static offload hit the RAM watchdog.
+    - [x] Repeated the 448×256 shared-model test with an overlay-free DroneAI frame and a pan/zoom comparison.
+      The 2.375 s result took 26 s including startup and peaked at 7,395 MiB of GPU-wide memory.
+    - [ ] Higher resolution, the standalone runner, cover backgrounds and upscaling remain follow-ups.
 30. [x] Clip judge + gap detector (judge.py, app.judge_eval), learning mode v1 (learn.py), scene thumbnails
         (scenes/scene_K.jpg, made on request for older indexes). [ ] later: Q&A over a video (BM25 over transcript
         chunks first), search by meaning only if word search falls short (small CPU embedding model).
@@ -676,7 +683,12 @@ desktop packaging, video Q&A, Blender and ComfyUI can wait until the narration w
   match. Keep scene visuals and motion editable independently.
 - [x] **YouTube upload package.** Review title options, description and source credits, pick a thumbnail frame, and
   download the video, captions, thumbnail and copy together. Verify factual claims before exporting.
-- [ ] **Longer landscape explainers.** Add a 2–4 minute 16:9 project format, chapter controls, and checkpointed exports.
+- [x] **Landscape explainers.** Add a 16:9 format with up to four minutes of narration, chapter previews and
+  timing controls, and checkpoints for prepared chapter footage.
+- [x] **Landscape pilot on the RTX 4060.** The five-chapter GPS explainer exported at 1280×720 for 2:15
+  with the saved voice and YouTube package. A targeted one-line revision preserved 17 of 18 takes. Moving
+  one boundary reused the three unaffected chapter checkpoints. The final 2:17 cut includes one LTX opener.
+  A wider performance benchmark remains open.
 - [ ] **Research workflow.** Import source material on demand, map evidence to individual claims, and verify links.
 - [x] **Scene review workspace.** Review a scene beside the portrait preview, hear and revise its lines, approve takes,
   and audition or restore previous versions with matching wording and voice.
@@ -692,8 +704,12 @@ desktop packaging, video Q&A, Blender and ComfyUI can wait until the narration w
 - [x] **Full-cut timeline seeking.** Use the rendered scene boundaries to seek the mixed preview and keep the playhead in sync.
 - [x] **Local Studio MCP prototype.** Queue a script and storyboard draft through stdio, poll it after reconnecting,
   and list the draft and any exports created in Studio.
-- [ ] **Advanced scene editing.** Add independent voice and render-model overrides and editable timeline cuts.
-- [ ] **Stronger visual continuity.** Benchmark subject-reference conditioning across camera changes and recurring episodes.
+- [x] **Editable timeline cuts.** Move a scene start to the playhead and undo or reset manual starts.
+- [ ] **Advanced scene editing.** Add independent voice and render-model overrides.
+- [x] **Opt-in reference conditioning.** Use the approved still as an SDXL image-to-image input for queued scenes.
+- [x] **First visual continuity benchmark.** Three paired satellite shots on the RTX 4060 used the same prompts
+  and seeds. Reference pixels preserved the satellite design and setting, with less framing variation.
+- [ ] **Broader visual continuity.** Check more diverse camera changes and recurring episodes.
 - [ ] **Thumbnail variations.** Compare alternate frames and title treatments together in the publishing review.
 - [ ] **Repurpose Studio exports.** Send landscape explainers to the existing Shorts workflow with their source context.
 - [ ] **Publishing analytics.** Revisit after enough uploads to compare topic, hook, title, and thumbnail performance.

@@ -54,7 +54,14 @@ class StoryboardJobs:
             raise ValueError("Choose distinct scenes from this draft")
         reference = draft.get("visual_reference", "").strip() if draft.get("reference_image") else ""
         anchor = f"Visual continuity: {reference}. Scene: " if reference else ""
-        requested = [VisualPrompt(prompt=anchor + scenes[index]["prompt"].strip()) for index in indexes]
+        reference_image = draft.get("reference_image") if draft.get("reference_conditioning") else None
+        if reference_image:
+            visuals.image_path(reference_image)
+        seed = draft.get("reference_comparison_seed")
+        requested = [VisualPrompt(prompt=anchor + scenes[index]["prompt"].strip(),
+                                  reference_image=reference_image, aspect=draft.get("aspect", "portrait"),
+                                  seed=(seed + index) % (2**32) if seed is not None else None)
+                     for index in indexes]
         with self._lock:
             if path in self._active or len(self._active) >= 8:
                 raise RuntimeError("Storyboard generation is already queued or its queue is full.")

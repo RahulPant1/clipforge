@@ -382,6 +382,31 @@ def test_script_short_renders_ordered_broll_and_captions(tmp_path, monkeypatch, 
     assert animated_pixels(1.4) == [0, 0, 0]
     assert all(count > 25 for count in animated_pixels(1.95))
     assert ass_calls == [("neon", "middle", True)] * 3
+
+    landscape = request.model_copy(update={
+        "aspect": "landscape", "scene_offsets": [None, 1.0], "caption_style": "none",
+    })
+    script_short._check_duration(240, landscape)
+    with pytest.raises(ValueError, match="60 seconds"):
+        script_short._check_duration(61, request)
+    with pytest.raises(ValueError, match="in order"):
+        script_short.preview_cut(landscape.model_copy(update={"scene_offsets": [None, 0]}))
+    clip_bytes, chapter_boundaries, _ = script_short.preview_cut(landscape)
+    assert chapter_boundaries[1] == 1
+    landscape_file = tmp_path / "landscape.mp4"
+    landscape_file.write_bytes(clip_bytes)
+    size = subprocess.check_output([
+        "ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+        "-of", "csv=p=0", str(landscape_file),
+    ]).strip()
+    assert size == b"1280,720"
+    checkpoints = list((script_short.root() / "_chapters").glob("*.mp4"))
+    assert len(checkpoints) == 2
+    original_inodes = {path: path.stat().st_ino for path in checkpoints}
+    script_short.create(landscape.model_copy(update={"music": "music.wav"}))
+    assert {path: path.stat().st_ino for path in checkpoints} == original_inodes
+    assert sorted((script_short.root() / "_chapters").glob("*.mp4")) == sorted(checkpoints)
+
     assert script_short.file(direct["id"], "captions.srt").stat().st_size > 0
 
 

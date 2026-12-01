@@ -12,7 +12,7 @@ _ARROW = "m -100 -12 l 35 -12 35 -45 105 0 35 45 35 12 -100 12"
 _HIGHLIGHT = "m -150 -90 l 150 -90 150 90 -150 90"
 
 
-def make_ass(graphics: list[ScriptGraphic], narration: dict) -> tuple[str, str]:
+def make_ass(graphics: list[ScriptGraphic], narration: dict, *, height: int = 1920) -> tuple[str, str]:
     kit = brand.load()
     accent = brand.ass_colour(kit.accent) if kit.enabled and kit.accent else "&H006D4DFF"
     colour = accent[4:]
@@ -27,7 +27,7 @@ def make_ass(graphics: list[ScriptGraphic], narration: dict) -> tuple[str, str]:
         end = min(start + graphic.duration, narration["duration"])
         if end <= start:
             continue
-        x, y = _X[graphic.horizontal], _Y[graphic.vertical]
+        x, y = _X[graphic.horizontal], round(_Y[graphic.vertical] * height / 1920)
         tags = rf"\an5\pos({x},{y})\fad(160,180)"
         if graphic.kind == "label":
             text = captions.hook_text(strip_emoji(graphic.text))
@@ -43,5 +43,5 @@ def make_ass(graphics: list[ScriptGraphic], narration: dict) -> tuple[str, str]:
             text = _HIGHLIGHT
             tags += rf"\1a&HFF&\3c&H{colour}&\bord8\shad0\p1"
         events.append(f"Dialogue: 0,{captions.ts_ass(start)},{captions.ts_ass(end)},Default,,0,0,0,,{{{tags}}}{text}")
-    header = captions.build_ass([], [], preset=preset, font=font, animate=False).rstrip()
+    header = captions.build_ass([], [], preset=preset, font=font, animate=False, height=height).rstrip()
     return "\n".join([header, *events, ""]), font

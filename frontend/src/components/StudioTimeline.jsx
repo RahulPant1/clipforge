@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { api } from '../api.js'
 
-export default function StudioTimeline({ scenes, selected, onSelect, take, approved, music, fullCut }) {
+export default function StudioTimeline({ scenes, selected, onSelect, take, approved, music, fullCut, onPlayhead, landscape }) {
   const audio = useRef(null)
   const [time, setTime] = useState(0)
   const start = (scene, index) => fullCut?.boundaries?.[index] ?? scene.start ?? take?.lines[scene.line]?.start ?? 0
@@ -12,6 +12,7 @@ export default function StudioTimeline({ scenes, selected, onSelect, take, appro
       fullCut.seek(next)
       return
     }
+    onPlayhead?.(next)
     setTime(next)
     if (audio.current) audio.current.currentTime = next
   }
@@ -25,7 +26,7 @@ export default function StudioTimeline({ scenes, selected, onSelect, take, appro
         return <button type="button" key={i} className="btn ghost" aria-pressed={selected === i}
           onClick={() => { onSelect(i); seek(start(scene, i)) }}>
           {scene.image_id && <img src={api.scriptImage(scene.image_id)} alt="" />}
-          <span>Scene {i + 1}</span>
+          <span>{landscape ? 'Chapter' : 'Scene'} {i + 1}</span>
           {take && <small>{(end - start(scene, i)).toFixed(1)} s</small>}
           <small>{state}</small>
         </button>
@@ -42,7 +43,7 @@ export default function StudioTimeline({ scenes, selected, onSelect, take, appro
           }} />
       </label>
       <div aria-label="Timeline tracks" className="studio-tracks">
-        <span>Scenes</span><div className="studio-track">
+        <span>{landscape ? 'Chapters' : 'Scenes'}</span><div className="studio-track">
           {scenes.map((scene, i) => <button key={i} type="button" aria-label={`Seek to scene ${i + 1}`}
             aria-pressed={selected === i}
             style={{ flexGrow: Math.max(0.1, (scenes[i + 1] ? start(scenes[i + 1], i + 1) : duration) - start(scene, i)) }}
@@ -62,6 +63,7 @@ export default function StudioTimeline({ scenes, selected, onSelect, take, appro
       {!fullCut && <audio ref={audio} aria-label="Timeline narration" controls preload="metadata"
         src={api.scriptNarrationAudio(take.id)} onTimeUpdate={(event) => {
           const next = event.currentTarget.currentTime
+          onPlayhead?.(next)
           setTime(next)
           const scene = scenes.findLastIndex((item, index) => start(item, index) <= next)
           if (!event.currentTarget.paused && scene >= 0 && scene !== selected) onSelect(scene)

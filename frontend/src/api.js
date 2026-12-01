@@ -51,7 +51,7 @@ export const api = {
     req(`/voices/${id}/compare`, json('POST', { text, versions, language: language || '' })),
   voiceAudio: (id, kind, name) => `/api/voices/${id}/audio/${kind}/${name}`,
   scriptShorts: () => req('/script-shorts'),
-  writeScript: (brief, source_notes = '') => req('/script-shorts/write', json('POST', { brief, source_notes })),
+  writeScript: (brief, source_notes = '', aspect = 'portrait') => req('/script-shorts/write', json('POST', { brief, source_notes, aspect })),
   previewScriptMix: (previewId, music, gain) => req('/script-shorts/music/preview',
     json('POST', { preview_id: previewId, music, music_gain_db: gain }), (response) => response.blob()),
   suggestScriptMusic: (text) => req('/script-shorts/music/suggest', json('POST', { text })),
@@ -66,12 +66,12 @@ export const api = {
     req(`/script-shorts/narration/${id}/lines/${line}/restore`, json('POST', body)),
   studioEditLine: (body) => req('/script-shorts/line', json('POST', body)),
   studioPublishCopy: (body) => req('/script-shorts/publish-copy', json('POST', body)),
-  scriptStoryboard: (text, count) => req('/script-shorts/storyboard', json('POST', { text, count })),
+  scriptStoryboard: (text, count, aspect) => req('/script-shorts/storyboard', json('POST', { text, count, aspect })),
   generateScriptImages: (images) => req('/script-shorts/images', json('POST', { images })),
   storyboardImageJob: (id) => req(`/script-shorts/drafts/${id}/image-job`),
   queueStoryboardImages: (id, indexes) => req(`/script-shorts/drafts/${id}/image-job`, json('POST', indexes)),
   scriptImage: (id) => `/api/script-shorts/images/${id}`,
-  saveScriptImage: (id, motion) => req(`/script-shorts/images/${id}/broll`, json('POST', { motion })),
+  saveScriptImage: (id, motion, aspect) => req(`/script-shorts/images/${id}/broll`, json('POST', { motion, aspect })),
   planScriptBroll: (previewId, assets) =>
     req('/script-shorts/broll-plan', json('POST', { preview_id: previewId, assets })),
   reviewScriptTake: (id, line) =>

@@ -144,6 +144,17 @@ YouTube URL / file
   it also tries a lower-memory mode. The current workspace is
   recovered when reopening Script → Short in the same browser, including your script, selected voice,
   storyboard images and narration preview. Use **Save draft** to keep a named copy in ClipForge.
+  For a continuity comparison, approve one generated still as the visual reference. Generate the same
+  storyboard prompts first with **Use reference pixels** off, then with it on. Set a **Comparison seed**
+  to use the same starting seed for each scene across both runs. The second run uses built-in
+  SDXL image-to-image conditioning with the same approved still for each queued scene. Compare subject identity,
+  setting, framing variety, and how many scenes you would keep. The option is off for new drafts.
+
+  In **Script**, select **Landscape explainer** for 1280×720 output with up to four minutes of narration.
+  Each storyboard scene is a chapter. Use **Chapter timing** (or **Scene timing** for vertical shorts) in
+  Finish to select a boundary, scrub to the desired time, and choose **Set scene start at playhead**.
+  **Undo** restores the previous timing. Chapter previews render one scene. Landscape exports reuse unchanged
+  prepared chapter footage from disk. Final captions, graphics, and audio are composed for the complete cut.
   **Narration voice** lists your trained voices and, when installed, five local English Kokoro presets.
   Kokoro synthesis runs on the CPU. To enable it on another machine, install
   `kokoro-onnx==0.6.1` in a `venv` under `~/.local/share/clipforge-kokoro` and place the
@@ -483,6 +494,28 @@ FFmpeg 8.0 and 8.0.1 have a bug where the `aselect` audio filter does nothing (f
 ClipForge therefore cuts audio with `atrim` + `concat` instead, with every cut snapped to the video frame grid,
 so jump cuts stay in sync on every FFmpeg version. If you change the jump-cut filters, don't reintroduce
 `aselect` — CI would catch it on its FFmpeg 8.0.1.
+
+## Optional LTX image-to-video trial
+
+The standalone trial targets [LTX-Video 0.9.8 2B distilled FP8](https://github.com/Lightricks/LTX-Video#models)
+using the upstream Python runner in an isolated environment. It uses local copies of the FP8 checkpoint,
+spatial upscaler, and the PixArt T5 encoder and tokenizer. Install the upstream Q8 kernels in that environment
+before running inference. The SDXL image workflow in ClipForge continues to use ComfyUI.
+
+Run the file preflight first. It does not import Torch, launch a model, or download weights.
+
+```bash
+bash scripts/ltx_trial.sh --check /path/to/LTX-Video /path/to/ltx-venv/bin/python \
+  /path/to/weights /path/to/pixart-snapshot /path/to/scene.png /path/to/trials \
+  "Water pours into the pot from the right. Keep the camera and pot still."
+```
+
+After the continuity comparison and when the GPU is idle, change `--check` to `--run`. The runner
+generates one 384×640, 57-frame shot with a fixed seed. It records elapsed time and peak process RSS
+in `time.txt` and samples GPU-wide memory in `gpu.csv` if NVIDIA tooling is available.
+Compare motion and subject stability against the same still with pan and zoom and against a suitable
+B-roll shot. Import a usable MP4 into ClipForge's local B-roll folder. RTX 4060 compatibility and
+visual quality require that trial.
 
 ## Local Studio MCP
 

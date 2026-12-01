@@ -593,9 +593,13 @@ class SentencePickups(BaseModel):
     expected_texts: dict[int, str] = Field(min_length=1, max_length=20)
 
 
+StudioAspect = Literal["portrait", "landscape"]
+
+
 class ScriptNarrationRequest(BaseModel):
+    aspect: StudioAspect = "portrait"
     previous_id: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")
-    text: str = Field(min_length=1, max_length=1200)
+    text: str = Field(min_length=1, max_length=4800)
     voice: str = Field(min_length=1, max_length=40)
     version: int | None = Field(None, ge=1)
 
@@ -611,12 +615,13 @@ class ScriptBrollPlanRequest(BaseModel):
 
 
 class ScriptBrief(BaseModel):
+    aspect: StudioAspect = "portrait"
     brief: str = Field(min_length=1, max_length=1600)
     source_notes: str = Field("", max_length=3000)
 
 
 class StudioLineEdit(BaseModel):
-    text: str = Field(min_length=1, max_length=1200)
+    text: str = Field(min_length=1, max_length=4800)
     line: int = Field(ge=0)
     replacement: str = Field(min_length=1, max_length=240)
 
@@ -625,22 +630,25 @@ class StudioPublishOptions(BaseModel):
     title: str = Field("", max_length=100)
     description: str = Field("", max_length=3500)
     cover_text: str = Field("", max_length=100)
-    cover_time: float = Field(0, ge=0, le=60)
+    cover_time: float = Field(0, ge=0, le=240)
     sources: str = Field("", max_length=1000)
 
 
 class StudioPublishRequest(BaseModel):
-    text: str = Field(min_length=1, max_length=1200)
+    text: str = Field(min_length=1, max_length=4800)
     title: str = Field("", max_length=120)
     source_notes: str = Field("", max_length=3000)
 
 
 class StoryboardRequest(BaseModel):
-    text: str = Field(min_length=1, max_length=1200)
+    aspect: StudioAspect = "portrait"
+    text: str = Field(min_length=1, max_length=4800)
     count: int = Field(3, ge=1, le=6)
 
 
 class VisualPrompt(BaseModel):
+    aspect: StudioAspect = "portrait"
+    reference_image: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")
     prompt: str = Field(min_length=1, max_length=1000)
     seed: int | None = Field(None, ge=0, le=2**32 - 1)
 
@@ -653,6 +661,7 @@ SceneMotion = Literal["pan-zoom", "push", "pan", "still"]
 
 
 class SaveVisual(BaseModel):
+    aspect: StudioAspect = "portrait"
     motion: bool | SceneMotion = True
 
 
@@ -660,7 +669,7 @@ class StoryboardScene(BaseModel):
     line: int = Field(ge=0)
     prompt: str = Field(max_length=600)
     image_id: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")
-    text: str = Field("", max_length=1200)
+    text: str = Field("", max_length=4800)
     asset_id: str | None = Field(None, pattern=r"^[0-9a-f]{24}$")
     motion: SceneMotion | None = None
 
@@ -674,7 +683,7 @@ class ThemeAsset(BaseModel):
 
 class ThemeMatchRequest(BaseModel):
     theme: str = Field(min_length=1, max_length=80)
-    text: str = Field(min_length=1, max_length=1200)
+    text: str = Field(min_length=1, max_length=4800)
     reference: str = Field("", max_length=350)
     scenes: list[StoryboardScene] = Field(min_length=1, max_length=6)
 
@@ -721,9 +730,14 @@ class ScriptShortRequest(ScriptNarrationRequest, ScriptCaptionOptions):
     assets: list[str] = Field(min_length=1, max_length=6)
     preview_id: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")
     scene_starts: list[int] | None = Field(None, max_length=6)
+    scene_offsets: list[float | None] | None = Field(None, max_length=6)
 
 
 class ScriptShortDraft(ScriptCaptionOptions):
+    aspect: StudioAspect = "portrait"
+    scene_offsets: dict[str, float] = Field(default_factory=dict, max_length=6)
+    reference_conditioning: bool = False
+    reference_comparison_seed: int | None = Field(None, ge=0, le=2**32 - 1)
     approved_takes: list[str] = Field(default_factory=list, max_length=300)
     previous_id: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")
     studio_auto_cut: bool = False
@@ -732,7 +746,7 @@ class ScriptShortDraft(ScriptCaptionOptions):
     source_notes: str = Field("", max_length=3000)
     id: str | None = Field(None, pattern=r"^[0-9a-f]{10}$")
     title: str = Field("", max_length=120)
-    text: str = Field("", max_length=1200)
+    text: str = Field("", max_length=4800)
     voice: str = Field("", max_length=40)
     version: int | None = Field(None, ge=1)
     assets: list[str] = Field(default_factory=list, max_length=6)

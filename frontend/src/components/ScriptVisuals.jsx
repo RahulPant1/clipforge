@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { api } from '../api.js'
 
 export default function ScriptVisuals({ setup, script, scenes, setScenes, busy, run, onSave,
-  onUseStoryboard, canCreate, motion, setMotion, selected, onSelect, narrationLines, imageJob, queueImages, reference, setReference, onStandalone, onRevise, assets = [] }) {
+  onUseStoryboard, canCreate, motion, setMotion, selected, onSelect, narrationLines, imageJob, queueImages, reference, setReference, onStandalone, onRevise, assets = [], aspect }) {
   const [prompt, setPrompt] = useState('')
   const [image, setImage] = useState(null)
   const [lineEdit, setLineEdit] = useState(null)
@@ -10,7 +10,7 @@ export default function ScriptVisuals({ setup, script, scenes, setScenes, busy, 
   const ready = !!scenes.length && scenes.every((scene) => scene.image_id || scene.asset_id)
 
   const generateImage = () => run('image', async () => {
-    const { images: [generated] } = await api.generateScriptImages([{ prompt }])
+    const { images: [generated] } = await api.generateScriptImages([{ prompt, aspect }])
     if (generated.error) throw new Error(generated.error)
     setImage(generated)
     onStandalone(generated.id)
@@ -48,13 +48,23 @@ export default function ScriptVisuals({ setup, script, scenes, setScenes, busy, 
     </details>
     {reference.image && <details className="card" open>
       <summary>Approved visual reference</summary>
+      <label><input type="checkbox" checked={!!reference.conditioning} disabled={!!busy || generating}
+        onChange={(event) => setReference({ conditioning: event.target.checked })} />
+        Use reference pixels for queued scene images (experimental)</label>
+      <label>Comparison seed (optional)
+        <input type="number" min={0} max={4294967295} step={1} value={reference.seed ?? ''} disabled={!!busy || generating}
+          onChange={(event) => {
+            const value = event.target.valueAsNumber
+            setReference({ seed: Number.isInteger(value) && value >= 0 && value <= 4294967295 ? value : null })
+          }} />
+      </label>
       <img className="script-generated-image" src={api.scriptImage(reference.image)} alt="Approved story reference" />
       <label>Details to carry into new images
         <textarea rows={3} maxLength={350} value={reference.reference} disabled={!!busy || generating}
           onChange={(event) => setReference({ reference: event.target.value })} />
       </label>
       <div className="row-btns"><button type="button" className="btn ghost" disabled={!!busy || generating}
-        onClick={() => setReference({ image: null, reference: '' })}>Clear reference</button></div>
+        onClick={() => setReference({ image: null, reference: '', conditioning: false, seed: null })}>Clear reference</button></div>
     </details>}
     <div className="form">
       <div className="row-btns">
@@ -64,7 +74,7 @@ export default function ScriptVisuals({ setup, script, scenes, setScenes, busy, 
         <button type="button" className="btn" disabled={!!busy || generating || !script.trim()} onClick={() => {
           if (!scenes.some((scene) => scene.image_id) || window.confirm('Replace the current storyboard?')) {
             run('storyboard', async () => {
-              setScenes((await api.scriptStoryboard(script, count)).scenes)
+              setScenes((await api.scriptStoryboard(script, count, aspect)).scenes)
               onSelect(0)
             })
           }

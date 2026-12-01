@@ -92,6 +92,11 @@ export default function ScriptShort({ openDraftId }) {
   const [preview, setPreview] = useState(recovery.preview ?? null)
   const [plan, setPlan] = useState(null)
   const [timing, setTiming] = useState(recovery.timing ?? 'equal')
+  const [aspect, setAspect] = useState(recovery.aspect ?? 'portrait')
+  const [sceneOffsets, setSceneOffsets] = useState(recovery.sceneOffsets ?? {})
+  const [previousOffsets, setPreviousOffsets] = useState(null)
+  const [timingTarget, setTimingTarget] = useState('')
+  const editPlayhead = useRef(0)
   const [sceneLines, setSceneLines] = useState(recovery.sceneLines ?? {})
   const audio = useRef(null)
   const steps = useRef(null)
@@ -113,12 +118,12 @@ export default function ScriptShort({ openDraftId }) {
     try {
       window.localStorage.setItem(recoveryKey, JSON.stringify({
         section, draftId, voice, version, title, text, brief, storyboard, imageMotion,
-        chosen, preview, timing, sceneLines, result, captionLook, music, musicGain, creative, themeMusicPrompt, graphics, studio, approvedTakes,
+        chosen, preview, timing, sceneLines, sceneOffsets, aspect, result, captionLook, music, musicGain, creative, themeMusicPrompt, graphics, studio, approvedTakes,
       }))
     } catch {
       // Named drafts still work if this browser blocks local storage.
     }
-  }, [section, draftId, voice, version, title, text, brief, storyboard, imageMotion, chosen, preview, timing, sceneLines, result, captionLook, music, musicGain, creative, themeMusicPrompt, graphics, studio, approvedTakes])
+  }, [section, draftId, voice, version, title, text, brief, storyboard, imageMotion, chosen, preview, timing, sceneLines, sceneOffsets, aspect, result, captionLook, music, musicGain, creative, themeMusicPrompt, graphics, studio, approvedTakes])
 
   const saveDraft = async (copy = false, overrides = {}, silent = false) => {
     if (!silent) setBusy('draft')
@@ -128,7 +133,10 @@ export default function ScriptShort({ openDraftId }) {
       const saved = await api.saveScriptDraft({ id: copy ? null : draftId || null, title, text, voice,
         version: preview?.version ?? (version ? Number(version) : null), assets: chosen,
         scene_lines: Object.fromEntries(chosen.filter((id) => id in sceneLines).map((id) => [id, sceneLines[id]])),
-        timing, section, preview_id: preview?.id ?? null, storyboard, image_motion: imageMotion, ...captionLook, music, music_gain_db: musicGain,
+        timing, aspect, reference_conditioning: !!creative.conditioning,
+        reference_comparison_seed: creative.seed ?? null,
+        scene_offsets: Object.fromEntries(chosen.filter((id) => id in sceneOffsets).map((id) => [id, sceneOffsets[id]])),
+        section, preview_id: preview?.id ?? null, storyboard, image_motion: imageMotion, ...captionLook, music, music_gain_db: musicGain,
         graphics, theme: creative.theme, theme_music_prompt: themeMusicPrompt, visual_reference: creative.reference, reference_image: creative.image,
         approved_takes: approvedTakes, publish: studio.publish, source_notes: studio.notes, studio_auto_cut: studio.autoCut,
         studio_generate_music: studio.generateMusic, previous_id: studio.previousId, ...overrides })
@@ -223,7 +231,7 @@ export default function ScriptShort({ openDraftId }) {
     setText(draft.text)
     setBrief('')
     setStoryboard(draft.storyboard ?? [])
-    setCreative({ theme: draft.theme ?? '', reference: draft.visual_reference ?? '', image: draft.reference_image ?? null })
+    setCreative({ theme: draft.theme ?? '', reference: draft.visual_reference ?? '', image: draft.reference_image ?? null, conditioning: draft.reference_conditioning ?? false, seed: draft.reference_comparison_seed ?? null })
     setThemeMusicPrompt(draft.theme_music_prompt ?? '')
     setImageMotion(draft.image_motion ?? true)
     setCaptionLook({ caption_style: draft.caption_style ?? 'simple', caption_preset: draft.caption_preset,
@@ -233,6 +241,10 @@ export default function ScriptShort({ openDraftId }) {
     setChosen(draft.assets)
     setSceneLines(draft.scene_lines)
     setTiming(draft.timing)
+    setAspect(draft.aspect ?? 'portrait')
+    setSceneOffsets(draft.scene_offsets ?? {})
+    setPreviousOffsets(null)
+    setTimingTarget('')
     setPreview(savedPreview)
     setPlan(null)
     setAsset('')
@@ -274,6 +286,10 @@ export default function ScriptShort({ openDraftId }) {
     setVoice('')
     setVersion('')
     setChosen([])
+    setAspect('portrait')
+    setSceneOffsets({})
+    setPreviousOffsets(null)
+    setTimingTarget('')
     setAsset('')
     setResult(null)
     setError('')
@@ -300,8 +316,10 @@ export default function ScriptShort({ openDraftId }) {
     setPlan(null)
     setTiming('equal')
     setSceneLines({})
+    setSceneOffsets({})
+    setPreviousOffsets(null)
   }
-  const narration = () => ({ text: text.trim(), voice, version: version ? Number(version) : null, previous_id: studio.previousId })
+  const narration = () => ({ aspect, text: text.trim(), voice, version: version ? Number(version) : null, previous_id: studio.previousId })
   const run = async (operation, fn) => {
     setBusy(operation)
     setError('')
@@ -324,13 +342,13 @@ export default function ScriptShort({ openDraftId }) {
   const writeScript = () => {
     if (text.trim() && !window.confirm('Replace the current script with a generated draft?')) return
     run('write', async () => {
-      const draft = await api.writeScript(brief.trim(), studio.notes)
+      const draft = await api.writeScript(brief.trim(), studio.notes, aspect)
       setTitle(draft.title)
       changeScript(draft.text)
     })
   }
   const saveGeneratedImage = async (id) => {
-    const saved = await api.saveScriptImage(id, imageMotion)
+    const saved = await api.saveScriptImage(id, imageMotion, aspect)
     await refresh()
     setChosen((items) => items.includes(saved.id) || items.length >= 6 ? items : [...items, saved.id])
     setPlan(null)
@@ -339,7 +357,7 @@ export default function ScriptShort({ openDraftId }) {
   const useStoryboard = async (scenes = storyboard) => {
     const generatedAssets = []
     for (const scene of scenes) {
-      generatedAssets.push(scene.asset_id || (await api.saveScriptImage(scene.image_id, scene.motion ?? imageMotion)).id)
+      generatedAssets.push(scene.asset_id || (await api.saveScriptImage(scene.image_id, scene.motion ?? imageMotion, aspect)).id)
     }
     const take = preview ?? await api.previewScriptNarration(narration())
     setPreview(take)
@@ -373,8 +391,8 @@ export default function ScriptShort({ openDraftId }) {
   }
 
   const startFirstCut = () => run('studio-start', async () => {
-    const draft = text.trim() ? { text: text.trim(), title } : await api.writeScript(brief.trim(), studio.notes)
-    let scenes = storyboard.length ? storyboard : (await api.scriptStoryboard(draft.text, 4)).scenes
+    const draft = text.trim() ? { text: text.trim(), title } : await api.writeScript(brief.trim(), studio.notes, aspect)
+    let scenes = storyboard.length ? storyboard : (await api.scriptStoryboard(draft.text, aspect === 'landscape' ? 6 : 4, aspect)).scenes
     let chosenMusic = music
     let prompt = themeMusicPrompt
     if (creative.theme.trim()) {
@@ -457,8 +475,18 @@ export default function ScriptShort({ openDraftId }) {
     }
   }
   const sceneStarts = timing === 'lines' && preview ? chosen.map((id, index) => index === 0 ? 0 : sceneLines[id] ?? index) : null
-  const timingValid = timing === 'equal' || (!!sceneStarts && sceneStarts.every((line, index) =>
-    line < preview.lines.length && (!index || line > sceneStarts[index - 1])))
+  const offsets = chosen.map((id, index) => index ? sceneOffsets[id] ?? null : null)
+  const hasOffsets = offsets.some((offset) => offset !== null)
+  const cutFrames = preview ? Math.max(chosen.length, Math.ceil(preview.duration * 24)) : 0
+  const effectiveStarts = chosen.map((_, index) => {
+    const line = sceneStarts?.[index]
+    return offsets[index] ?? (line == null ? Math.floor(index * cutFrames / chosen.length) / 24 : preview.lines[line]?.start)
+  })
+  const timingValid = (timing === 'equal' || (!!sceneStarts && sceneStarts.every((line, index) =>
+    line < preview.lines.length && (!index || line > sceneStarts[index - 1])))) &&
+    (!hasOffsets || (!!preview && effectiveStarts.every((start, index) =>
+      start != null && Math.round(start * 24) < cutFrames &&
+        (!index || Math.round(start * 24) > Math.round(effectiveStarts[index - 1] * 24)))))
   const listenToLine = async (start) => {
     if (!audio.current) return
     audio.current.currentTime = start
@@ -505,16 +533,18 @@ export default function ScriptShort({ openDraftId }) {
   }
   const flagged = preview?.lines.filter((line) => line.issues?.length).length ?? 0
 
-  const scriptReady = !!voice && !!text.trim()
+  const scriptLimit = aspect === 'landscape' ? 4800 : 1200
+  const scriptReady = !!voice && !!text.trim() && text.length <= scriptLimit
+    && (!preview || preview.duration <= (aspect === 'landscape' ? 240 : 60))
   const footageReady = chosen.length > 0 && timingValid
     && !chosen.some((id) => !catalog?.assets.some((item) => item.id === id))
 
   const graphicsReady = graphics.every((item) => preview?.lines[item.line] && item.duration >= 0.5
     && item.duration <= 8 && (item.kind !== 'label' || item.text.trim()))
   const cutSettings = (take) => ({
-    text: text.trim(), voice, version: take?.version ?? (version ? Number(version) : null),
+    aspect, text: text.trim(), voice, version: take?.version ?? (version ? Number(version) : null),
     ...captionLook, music, music_gain_db: musicGain, assets: chosen, graphics,
-    preview_id: take?.id ?? null, scene_starts: sceneStarts,
+    preview_id: take?.id ?? null, scene_starts: sceneStarts, scene_offsets: hasOffsets ? offsets : null,
   })
   const cutKey = JSON.stringify(cutSettings(preview))
   const currentCut = fullCut?.key === cutKey ? fullCut : null
@@ -570,7 +600,14 @@ export default function ScriptShort({ openDraftId }) {
     return { asset_id: assetId, start: sceneStarts ? undefined : start,
       line: sceneStarts?.[index] ?? (line === -1 ? preview.lines.length : line) }
   })
-  const activeScenes = section === 'export' ? reviewScenes : storyboard
+  const timedScenes = reviewScenes.map((scene, index) => {
+    const start = effectiveStarts[index]
+    const line = hasOffsets && preview && start != null
+      ? preview.lines.findIndex((item) => Math.round(item.start * 24) >= Math.round(start * 24))
+      : scene.line
+    return { ...scene, start, line: line === -1 ? preview.lines.length : line }
+  })
+  const activeScenes = section === 'export' ? timedScenes : storyboard
   const sceneIndex = Math.min(sceneSelection, Math.max(0, activeScenes.length - 1))
   const scene = activeScenes[sceneIndex]
   const look = captionPresets?.presets.find((item) => item.id === (captionLook.caption_preset ?? captionPresets.default))
@@ -603,14 +640,32 @@ export default function ScriptShort({ openDraftId }) {
     })
   }
 
+  const commitSceneStart = () => {
+    const index = chosen.indexOf(timingTarget)
+    if (index < 1) return
+    const frame = Math.round((showingFull ? cutTime : editPlayhead.current) * 24)
+    const before = Math.round(effectiveStarts[index - 1] * 24)
+    const after = index + 1 === chosen.length ? cutFrames : Math.round(effectiveStarts[index + 1] * 24)
+    if (!(frame > before && frame < after)) {
+      setError('Place the playhead between the neighboring scene boundaries.')
+      return
+    }
+    setError('')
+    setPreviousOffsets(sceneOffsets)
+    setSceneOffsets({ ...sceneOffsets, [timingTarget]: frame / 24 })
+    setMonitor('edit')
+  }
+
   const updateCutTime = (event) => {
     const time = event.currentTarget.currentTime
     const boundaries = currentCut?.boundaries
+    editPlayhead.current = time
     setCutTime(time)
     if (boundaries) setSceneSelection(Math.max(0, boundaries.slice(0, -1).findLastIndex((start) => start <= time)))
   }
   const seekCut = (time) => {
     if (playback.current) playback.current.currentTime = time
+    editPlayhead.current = time
     setCutTime(time)
   }
 
@@ -631,8 +686,8 @@ export default function ScriptShort({ openDraftId }) {
     setMonitor('edit')
   }
 
-  const portrait = <section ref={portraitPreview} className="card script-desktop-preview" aria-label="Portrait preview">
-      <h3>Portrait preview</h3>
+  const portrait = <section ref={portraitPreview} className="card script-desktop-preview" aria-label={aspect === 'landscape' ? 'Landscape preview' : 'Portrait preview'}>
+      <h3>{aspect === 'landscape' ? 'Landscape preview' : 'Portrait preview'}</h3>
       {section === 'export' && <div className="row-btns" role="group" aria-label="Portrait preview mode">
         <button type="button" className="btn sm ghost" aria-pressed={!showingExport && !showingFull && !showingScene}
           onClick={() => setMonitor('edit')}>Edit preview</button>
@@ -647,7 +702,7 @@ export default function ScriptShort({ openDraftId }) {
       {showingScene && <CutPlayer blob={currentSceneCut.blob} playback={playback} label={`Scene ${sceneIndex + 1} preview`} />}
       {showingExport && <video className="srcvid" controls preload="metadata"
         aria-label="Script short preview" src={api.scriptShortFile(result.id, 'short.mp4')} />}
-      {!showingExport && !showingFull && !showingScene && <div className="portrait-frame">
+      {!showingExport && !showingFull && !showingScene && <div className={`portrait-frame ${aspect === 'landscape' ? 'landscape-frame' : ''}`}>
         {frame ? <img src={frame} alt={`Storyboard scene ${sceneIndex + 1}`} />
           : scene?.asset_id ? <video controls preload="metadata" src={api.brollAssetUrl(scene.asset_id)} />
             : chosen.length ? <video controls preload="metadata" src={api.brollAssetUrl(chosen[0])} />
@@ -660,7 +715,8 @@ export default function ScriptShort({ openDraftId }) {
             {look?.uppercase === false ? sample : sample.toUpperCase()}
           </span>}
       </div>}
-      {section === 'export' && !!chosen.length && <StudioTimeline scenes={reviewScenes} selected={sceneIndex}
+      {section === 'export' && !!chosen.length && <StudioTimeline scenes={timedScenes} onPlayhead={(time) => { editPlayhead.current = time }}
+        landscape={aspect === 'landscape'} selected={sceneIndex}
         onSelect={(index) => {
           setSceneSelection(index)
           if (!showingFull) setMonitor('edit')
@@ -712,9 +768,16 @@ export default function ScriptShort({ openDraftId }) {
         </details>
         <label>Title <input value={title} maxLength={120} disabled={!!busy}
           onChange={(event) => setTitle(event.target.value)} placeholder="Script short" /></label>
-        <label>Script <textarea rows={7} value={text} maxLength={1200} disabled={!!busy}
+        <label>Video format <select value={aspect} disabled={!!busy} onChange={(event) => {
+          setAspect(event.target.value)
+          setMonitor('edit')
+        }}>
+          <option value="portrait">Vertical Short · 9:16 · up to 60 seconds</option>
+          <option value="landscape">Landscape explainer · 16:9 · up to 4 minutes</option>
+        </select></label>
+        <label>Script <textarea rows={7} value={text} maxLength={scriptLimit} disabled={!!busy}
           onChange={(event) => changeScript(event.target.value)} /></label>
-        <span className="muted small">{text.length}/1200 characters · up to {catalog?.max_seconds ?? 60} seconds of speech</span>
+        <span className="muted small">{text.length}/{scriptLimit} characters</span>
         <div className="row-btns">
           <label>Narration voice <select value={voice} disabled={!!busy} onChange={(event) => {
             setVoice(event.target.value)
@@ -778,7 +841,7 @@ export default function ScriptShort({ openDraftId }) {
           busy={busy} run={run} onSave={saveGeneratedImage} onUseStoryboard={useStoryboard} canCreate={scriptReady}
           motion={imageMotion} setMotion={setImageMotion} selected={sceneIndex} onSelect={setSceneSelection}
           narrationLines={preview?.lines} imageJob={imageJob} queueImages={queueImages}
-          reference={creative} setReference={(values) => setCreative((current) => ({ ...current, ...values }))}
+          aspect={aspect} reference={creative} setReference={(values) => setCreative((current) => ({ ...current, ...values }))}
           onStandalone={setStandalone} onRevise={reviseSceneLine} assets={catalog?.assets} />
         <ThemeLibrary theme={creative.theme} onTheme={(theme) => setCreative((current) => ({ ...current, theme }))}
           selectedImage={scene?.image_id} standaloneImage={standalone} selectedVideo={scene?.asset_id || asset} track={music}
@@ -867,7 +930,8 @@ export default function ScriptShort({ openDraftId }) {
           </button>
         </div>
         {!graphicsReady && <p className="warn small">Check the narration line, duration, and label text in Animated graphics.</p>}
-        {!scriptReady && <p className="warn small">Add a script and choose a saved voice.</p>}
+        {!scriptReady && <p className="warn small">{!voice || !text.trim()
+          ? 'Add a script and choose a saved voice.' : 'Shorten the script or choose a longer video format.'}</p>}
         {!footageReady && <p className="warn small">Add available footage and check scene timing.</p>}
         {result && <div className="card">
           <h3>{result.title}</h3>
@@ -881,9 +945,31 @@ export default function ScriptShort({ openDraftId }) {
         <div className="studio-review-desk">
           {portrait}
           <div className="form studio-scene-inspector">
-            <StudioReviewQueue scenes={reviewScenes} take={preview} approved={approvedTakes}
+            {preview && chosen.length > 1 && <details className="card">
+              <summary>{aspect === 'landscape' ? 'Chapter timing' : 'Scene timing'}</summary>
+              <div className="row-btns">
+                <label>Boundary to move <select value={timingTarget} onChange={(event) => setTimingTarget(event.target.value)}>
+                  <option value="">Choose a boundary</option>
+                  {chosen.slice(1).map((id, index) => <option key={id} value={id}>
+                    {aspect === 'landscape' ? 'Chapter' : 'Scene'} {index + 2}
+                  </option>)}
+                </select></label>
+                <button type="button" className="btn sm" disabled={!!busy || chosen.indexOf(timingTarget) < 1}
+                  onClick={commitSceneStart}>Set scene start at playhead</button>
+                <button type="button" className="btn sm ghost" disabled={!!busy || !previousOffsets} onClick={() => {
+                  setSceneOffsets(previousOffsets)
+                  setPreviousOffsets(null)
+                  setMonitor('edit')
+                }}>Undo</button>
+                {hasOffsets && <button type="button" className="btn sm ghost" disabled={!!busy} onClick={() => {
+                  setPreviousOffsets(sceneOffsets)
+                  setSceneOffsets({})
+                }}>Reset manual starts</button>}
+              </div>
+            </details>}
+            <StudioReviewQueue scenes={timedScenes} take={preview} approved={approvedTakes}
               busy={busy} onJump={jumpToReview} />
-            <StudioSceneReview scene={scene} index={sceneIndex} nextScene={reviewScenes[sceneIndex + 1]}
+            <StudioSceneReview scene={scene} index={sceneIndex} nextScene={timedScenes[sceneIndex + 1]}
               target={reviewTarget} onPreviewScene={prepareSceneCut}
               canPreviewScene={scriptReady && footageReady && graphicsReady && sceneIndex < chosen.length}
               take={preview} busy={busy} approved={approvedTakes} onApprove={toggleApproval} onPrepare={previewNarration}

@@ -771,3 +771,4 @@ main.rail-collapsed > aside { display: none; }
   .studio-review-desk, .studio-finish-settings { grid-template-columns: minmax(0, 1fr); }
   .studio-review-desk .script-desktop-preview { position: static; max-height: none; }
 }
+.script-desktop-preview .landscape-frame { aspect-ratio: 16/9; width: min(100%, 560px); }

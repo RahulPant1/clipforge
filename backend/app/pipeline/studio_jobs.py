@@ -78,9 +78,10 @@ class StudioDraftJobs:
             self._write(ident, {"id": ident, "status": "running"})
 
             def create(model):
-                script = storyboard.draft(request.brief, model, request.source_notes)
-                scenes = storyboard.plan(script["text"], 4, model)
-                return ScriptShortDraft(id=ident, title=script["title"], text=script["text"],
+                landscape = request.aspect == "landscape"
+                script = storyboard.draft(request.brief, model, request.source_notes, landscape=landscape)
+                scenes = storyboard.plan(script["text"], 6 if landscape else 4, model, landscape=landscape)
+                return ScriptShortDraft(id=ident, title=script["title"], text=script["text"], aspect=request.aspect,
                                         storyboard=scenes, source_notes=request.source_notes)
 
             script_short.save_draft(run(create))

@@ -35,6 +35,7 @@ from .presets import get_preset
 MAX_SECONDS = 60
 FPS = 24
 SIZE = "720:1280"
+LANDSCAPE_SECONDS = 240
 _ID = re.compile(r"[0-9a-f]{10}")
 _PREVIEW_ID = re.compile(r"[0-9a-f]{32}")
 _MAX_PREVIEWS = 12
@@ -250,8 +251,9 @@ def _prepare_narration(work: Path, request: ScriptNarrationRequest, version: int
         _speak(request, [spoken[i] for i in missing], work, [names[i] for i in missing], version)
     timing = _join_voice(takes, work / "voice.wav")
     duration = sum(timing[-1])
-    if duration > MAX_SECONDS:
-        raise ValueError(f"Narration runs {duration:.1f} seconds. Shorten the script to fit {MAX_SECONDS} seconds.")
+    limit = LANDSCAPE_SECONDS if request.aspect == "landscape" else MAX_SECONDS
+    if duration > limit:
+        raise ValueError(f"Narration runs {duration:.1f} seconds. Shorten the script to fit {limit} seconds.")
     aligned = dict(zip(missing, tts.transcribe_many([takes[i] for i in missing]) if missing else [], strict=True))
     metadata, words = [], []
     previous = None
@@ -320,6 +322,12 @@ def _publish_preview(work: Path, ident: str, metadata: dict) -> None:
         shutil.rmtree(old)
 
 
+def _check_duration(duration: float, request: ScriptNarrationRequest) -> None:
+    limit = LANDSCAPE_SECONDS if request.aspect == "landscape" else MAX_SECONDS
+    if duration > limit:
+        raise ValueError(f"Narration exceeds {limit} seconds. Shorten the script for this format.")
+
+
 def preview(request: ScriptNarrationRequest) -> dict:
     source, version, lines, spoken, voice_key = _narration_settings(request)
     ident = source if not request.previous_id else _voice_key([source, request.previous_id])[:32]
@@ -327,6 +335,7 @@ def preview(request: ScriptNarrationRequest) -> dict:
     directory.mkdir(parents=True, exist_ok=True)
     saved = directory / ident
     if saved.is_dir():
+        _check_duration(_preview_metadata(ident)["duration"], request)
         os.utime(saved)
     else:
         with TemporaryDirectory(prefix=".preview-", dir=directory) as staging:
@@ -377,10 +386,7 @@ def retake(ident: str, index: int, request: ScriptNarrationRequest,
         seconds = _splice_voice(preview_file(ident), take, work / "voice.wav", start, end)
         delta = seconds - (end - start)
         duration = old["duration"] + delta
-        if duration > MAX_SECONDS:
-            raise ValueError(
-                f"This retake would exceed {MAX_SECONDS} seconds. The previous preview is still available."
-            )
+        _check_duration(duration, request)
         selected.update(end=start + seconds, spoken=spoken[index], take_id=take_id,
                         history=_history(selected, ident, index, take_id), **line_details)
         for line in old["lines"][index + 1:]:
@@ -410,17 +416,27 @@ def _splice_voice(original: Path, take: Path, destination: Path, start: float, e
         return replacement.getnframes() / rate
 
 
-def _scene_frames(metadata: dict, count: int, starts: list[int] | None) -> list[int]:
+def _scene_frames(metadata: dict, count: int, starts: list[int] | None,
+                  offsets: list[float | None] | None = None) -> list[int]:
     frame_total = max(count, math.ceil(metadata["duration"] * FPS))
     if starts is None:
-        return [i * frame_total // count for i in range(count + 1)]
-    lines = metadata["lines"]
-    if (len(starts) != count or starts[0] != 0 or starts != sorted(set(starts))
-            or any(not 0 <= index < len(lines) for index in starts)):
-        raise ValueError("Assign each scene a different script line in order, starting with the first line")
-    frames = [round(lines[index]["start"] * FPS) for index in starts] + [frame_total]
+        frames = [i * frame_total // count for i in range(count + 1)]
+    else:
+        lines = metadata["lines"]
+        if (len(starts) != count or starts[0] != 0 or starts != sorted(set(starts))
+                or any(not 0 <= index < len(lines) for index in starts)):
+            raise ValueError("Assign each scene a different script line in order, starting with the first line")
+        frames = [round(lines[index]["start"] * FPS) for index in starts] + [frame_total]
+    if offsets is not None:
+        if len(offsets) != count or offsets[0] not in (None, 0):
+            raise ValueError("The first scene must start at zero")
+        for index, seconds in enumerate(offsets):
+            if seconds is not None:
+                if not math.isfinite(seconds) or not 0 <= seconds < frame_total / FPS:
+                    raise ValueError("Scene starts must be inside the cut")
+                frames[index] = round(seconds * FPS)
     if any(right <= left for left, right in zip(frames, frames[1:], strict=False)):
-        raise ValueError("Two scene cuts are too close. Choose different starting lines.")
+        raise ValueError("Scene starts must be in order and at least one frame apart.")
     return frames
 
 
@@ -457,9 +473,12 @@ def _render_cut(request: ScriptShortRequest, scene_index: int | None = None):
         else:
             narration = _prepare_narration(work, request, version, lines, spoken, voice_key)
         duration = narration["duration"]
-        frames = _scene_frames(narration, len(request.assets), request.scene_starts)
+        _check_duration(duration, request)
+        frames = _scene_frames(narration, len(request.assets), request.scene_starts, request.scene_offsets)
         words = [Word.model_validate(word) for word in narration["words"]]
-        graphics = script_graphics.make_ass(request.graphics, narration) if request.graphics else None
+        landscape = request.aspect == "landscape"
+        graphics = script_graphics.make_ass(request.graphics, narration, height=608 if landscape else 1920) \
+            if request.graphics else None
         visuals = [library[key][0] for key in request.assets]
         span = None
         if scene_index is not None:
@@ -467,7 +486,8 @@ def _render_cut(request: ScriptShortRequest, scene_index: int | None = None):
             span = first / FPS, last / FPS
             visuals = [visuals[scene_index]]
             frames = [0, last - first]
-        _render(work, output, visuals, words, frames, request, music_track, duration, graphics, span=span)
+        _render(work, output, visuals, words, frames, request, music_track, duration, graphics,
+                span=span, landscape=landscape)
         yield output, duration, version, frames
 
 
@@ -622,10 +642,10 @@ def _join_voice(takes: list[Path], destination: Path) -> list[tuple[float, float
     return timing
 
 
-def _ffmpeg(work: Path, arguments: list[str]) -> None:
+def _ffmpeg(work: Path, arguments: list[str], *, timeout: int = 180) -> None:
     try:
         result = subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", *arguments],
-                                cwd=work, capture_output=True, timeout=180)
+                                cwd=work, capture_output=True, timeout=timeout)
     except (OSError, subprocess.TimeoutExpired) as error:
         raise RuntimeError("Could not finish rendering this short") from error
     if result.returncode:
@@ -650,17 +670,35 @@ def preview_mix(ident: str, music_name: str, gain: float) -> bytes:
 
 def _render(work: Path, output: Path, visuals: list[Path], words: list[Word], boundaries: list[int],
             options: ScriptCaptionOptions, music_track: Path | None, duration: float,
-            graphics: tuple[str, str] | None, *, span: tuple[float, float] | None = None) -> None:
+            graphics: tuple[str, str] | None, *, span: tuple[float, float] | None = None,
+            landscape: bool = False) -> None:
+    size = "1280:720" if landscape else SIZE
     names = []
     for index, asset in enumerate(visuals):
         frames = boundaries[index + 1] - boundaries[index]
         name = f"scene-{index}.mp4"
+        checkpoint = None
+        if landscape:
+            key = _voice_key([str(asset.resolve()), _file_stamp(asset), frames, size, FPS])
+            checkpoint = root().resolve() / "_chapters" / f"{key}.mp4"
+            if checkpoint.is_file():
+                os.utime(checkpoint)
+                shutil.copyfile(checkpoint, work / name)
+                names.append(name)
+                continue
         _ffmpeg(work, [
             "-stream_loop", "-1", "-protocol_whitelist", "file", "-f", "mov", "-threads", "1", "-i", str(asset),
-            "-map", "0:v:0", "-an", "-vf", f"fps={FPS},scale={SIZE}:force_original_aspect_ratio=increase,"
-            f"crop={SIZE},setsar=1", "-frames:v", str(frames),
+            "-map", "0:v:0", "-an", "-vf", f"fps={FPS},scale={size}:force_original_aspect_ratio=increase,"
+            f"crop={size},setsar=1", "-frames:v", str(frames),
             "-c:v", "libx264", "-preset", "ultrafast", "-threads:v", "2", "-pix_fmt", "yuv420p", name,
         ])
+        if checkpoint:
+            checkpoint.parent.mkdir(parents=True, exist_ok=True)
+            with atomic_output(checkpoint) as staged:
+                shutil.copyfile(work / name, staged)
+            existing = sorted(checkpoint.parent.glob("*.mp4"), key=lambda file: file.stat().st_mtime, reverse=True)
+            for old in existing[24:]:
+                old.unlink(missing_ok=True)
         names.append(name)
     (work / "scenes.txt").write_text("".join(f"file '{name}'\n" for name in names), encoding="ascii")
     filters = []
@@ -671,7 +709,7 @@ def _render(work: Path, output: Path, visuals: list[Path], words: list[Word], bo
             preset = replace(preset, active=brand.ass_colour(kit.accent))
         font = font_for("".join(word.word for word in words), preset.font)
         ass = captions.build_ass(words, [], preset=preset, font=font, position=options.caption_position,
-                                 animate=options.caption_style == "karaoke")
+                                 animate=options.caption_style == "karaoke", height=608 if landscape else 1920)
         (work / "captions.ass").write_text(ass, encoding="utf-8")
         filters.append(f"ass=captions.ass{fontsdir_option(font)}")
     if graphics:
@@ -692,9 +730,11 @@ def _render(work: Path, output: Path, visuals: list[Path], words: list[Word], bo
                  "-map", "[scene_audio]" if trim else "[aout]"]
     else:
         audio = ["-map", "1:a:0", *(["-af", trim] if trim else [])]
+    video_codec = ["-c:v", "copy"] if landscape and not filters else [
+        "-c:v", "libx264", "-preset", "veryfast", "-threads:v", "2", "-pix_fmt", "yuv420p",
+    ]
     _ffmpeg(work, [
         "-f", "concat", "-safe", "1", "-i", "scenes.txt", "-i", "voice.wav", *music_input,
         "-map", "0:v:0", *audio, *(["-vf", ",".join(filters)] if filters else []),
-        "-c:v", "libx264", "-preset", "veryfast", "-threads:v", "2", "-pix_fmt", "yuv420p",
-        "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(output / "short.mp4"),
-    ])
+        *video_codec, "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(output / "short.mp4"),
+    ], timeout=600 if landscape else 180)

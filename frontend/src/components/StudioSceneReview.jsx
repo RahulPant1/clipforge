@@ -2,6 +2,36 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
 import TakeReview from './TakeReview.jsx'
 
+function FootageTakes({ current, image, assets, busy, onReplace }) {
+  const [candidate, setCandidate] = useState('')
+  const selected = assets.find((item) => item.id === candidate && item.id !== current)
+  const options = assets.filter((item) => item.id !== current)
+  if (!options.length) return null
+  return <details className="form">
+    <summary>Compare footage takes</summary>
+    <label>Comparison take <select value={selected?.id ?? ''} disabled={!!busy}
+      onChange={(event) => setCandidate(event.target.value)}>
+      <option value="">Choose footage</option>
+      {options.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+    </select></label>
+    {selected && <>
+      <div className="studio-footage-takes">
+        <div><span>Current take</span>
+          {current ? <video aria-label="Current footage take" controls muted playsInline preload="metadata"
+            src={api.brollAssetUrl(current)} /> : image && <img alt="Current storyboard image" src={image} />}
+        </div>
+        <div><span>Comparison take</span>
+          <video aria-label="Comparison footage take" controls muted playsInline preload="metadata"
+            src={api.brollAssetUrl(selected.id)} />
+        </div>
+      </div>
+      <button type="button" className="btn ghost" disabled={!!busy} onClick={() => onReplace(selected.id)}>
+        Use this take
+      </button>
+    </>}
+  </details>
+}
+
 function TakeEditor({ clip, index, take, approved, busy, onApprove, onRevise, onRetake, onRestore, target }) {
   const hear = useRef(null)
   useEffect(() => {
@@ -44,7 +74,7 @@ function TakeEditor({ clip, index, take, approved, busy, onApprove, onRevise, on
 }
 
 export default function StudioSceneReview({ scene, index, nextScene, take, busy, approved, onApprove,
-  onRevise, onRetake, onRestore, onPrepare, onReplace, assets, voice, target, onPreviewScene, canPreviewScene }) {
+  onRevise, onRetake, onRestore, onPrepare, onReplace, assets, voice, target, onPreviewScene, canPreviewScene, frame }) {
   if (!scene) return null
   const lines = (take?.lines ?? []).slice(scene.line, nextScene?.line)
   const end = take?.lines[nextScene?.line]?.start ?? take?.duration
@@ -60,6 +90,8 @@ export default function StudioSceneReview({ scene, index, nextScene, take, busy,
       <option value="" disabled={!scene.image_id}>{scene.image_id ? 'Current storyboard image' : 'Choose footage'}</option>
       {assets.map((asset) => <option key={asset.id} value={asset.id}>{asset.name}</option>)}
     </select></label>}
+    {onReplace && <FootageTakes key={index} current={scene.asset_id} image={frame}
+      assets={assets} busy={busy} onReplace={onReplace} />}
     {!take && <button type="button" className="btn" disabled={!!busy} onClick={onPrepare}>Prepare narration</button>}
     {lines.map((line, i) => <TakeEditor key={line.take_id ?? line.text + i} clip={line} index={scene.line + i}
       take={take} approved={approved} busy={busy} onApprove={onApprove} onRevise={onRevise} onRetake={onRetake}

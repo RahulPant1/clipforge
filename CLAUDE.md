@@ -709,6 +709,40 @@ desktop packaging, video Q&A, Blender and ComfyUI can wait until the narration w
 - [x] **Opt-in reference conditioning.** Use the approved still as an SDXL image-to-image input for queued scenes.
 - [x] **First visual continuity benchmark.** Three paired satellite shots on the RTX 4060 used the same prompts
   and seeds. Reference pixels preserved the satellite design and setting, with less framing variation.
+- [x] **Footage take comparison.** Compare local B-roll takes in Finish and replace one scene while preserving its
+  narration and manual start time. The Spare Key pilot pairs a wide shot, speaking close-up and silent reaction.
+  The pilot is 4.1 s with one voice and no pauses, and its speaking clips were lip-synced to a different take.
+- [x] **Dialogue timing in Script → Short.** `line_voices` (voice for line i: Kokoro preset or saved voice, newest
+  version) and `pauses` (seconds before line i, ≤ 5) on ScriptNarrationRequest and drafts. Each voice is loaded once
+  for its lines (`_speak` groups). Silence is written by `_join_voice`, so line start/end stay on speech and retakes
+  keep pauses. Take reuse compares each line's `line_key`. The fingerprint is unchanged without dialogue fields, so
+  older previews keep their IDs. A lead-in stays in scene 0 (`_scene_frames`). ScriptDialogue.jsx and
+  util.scriptLines() mirror script_lines(). Footage fill (`_fill_mode`): fits | hold the last frame when
+  ≤ HOLD_MAX_SECONDS short | loop (longer gaps and "Generated/AI image" pan/zoom, which loops seamlessly).
+- [x] **Local LTX spatial pilot.** The matched LTX 2B upscaler produced a 49-frame 896×512 kitchen shot in 39.7 s
+  with 7,641 MiB peak GPU-wide memory. Fine details improved in places, while the reaching hand remained soft.
+  That graph decoded the upsampled latent without LTX's second refine pass. `--upscale` now adds it
+  (`REFINE_SIGMAS`, `--no-refine` for the old graph). On the wider reaction: 22.5 s, 7,463 MiB peak; much sharper,
+  but the refine pass re-draws facial features.
+- [x] **End-frame guide (standalone).** `ltx_compare.py` / `local_shot.py --end-guide S` add LTXVAddGuide at
+  frame -1 with the reference (+ LTXVCropGuides after each pass). Last-frame SSIM to the reference went from
+  0.44–0.48 to 0.83 at 0.3 and 0.91 at 0.8. Motion fell from 3.2–4.6 to 0.4 and 0.1 (0.8 = a still image).
+- [x] **Standalone two-take local LTX review.** Render from one approved reference and prompt with two seeds.
+  Save a split-screen comparison, reuse finished takes and optionally enhance the selected take.
+- [x] **Standalone frame-accurate trimming.** Export a reviewed take or enhanced take using in/out frames.
+  The wider Spare Key reaction kept the face in frame and take B yielded a verified 27-frame insert. Both takes
+  ignored the eyeline/blink direction (eyes down), and take B's face changes within the insert (frames 0 → 18).
+- [x] **Local speaking-shot benchmark.** Compared Wav2Lip and MuseTalk on the same tracked shot and Kokoro audio.
+  Both ran on the RTX 4060. Mouth and chin artifacts remain. Runners: scripts/spare_key/lip_sync.py (Wav2Lip,
+  external checkout) and benchmarks/track_composite.py + musetalk_proof.py. The MuseTalk face was ~141×176 px and
+  skipped its own face parsing, so the result is a harness result. No side-by-side video is saved in data/.
+- [x] **Review the wider reaction in the full cut.** scripts/spare_key/full_cut_test.py (13 s two-voice mix kept,
+  close-up at its lip-sync offset, insert holds its last frame, scdet report). The timing checks pass; the insert's
+  face does not match the adjacent close-ups. Next: a reaction reference made from the close-up portrait.
+- [ ] **Finish desk trim and enhancement.** Bring per-take in/out controls and optional local enhancement into
+  the existing scene review and carry the approved result through preview and export.
+- [ ] **Hosted audio-driven speaking shot.** Standalone comparison harness prepared and tested locally.
+  Live evaluation is deferred while the workflow stays local.
 - [ ] **Broader visual continuity.** Check more diverse camera changes and recurring episodes.
 - [ ] **Thumbnail variations.** Compare alternate frames and title treatments together in the publishing review.
 - [ ] **Repurpose Studio exports.** Send landscape explainers to the existing Shorts workflow with their source context.

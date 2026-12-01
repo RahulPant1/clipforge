@@ -82,7 +82,9 @@ YouTube URL / file
   speedup, shorten the wording and try again.
 - **Content Creation Studio:** choose **New project → Content Creation Studio**, paste a script, choose a saved voice version,
   and arrange up to six MP4s from your local B-roll library. Footage plays in order for equal parts of the
-  narration and loops when needed. The export is a captioned 720×1280 MP4 with a separate SRT, up to 60
+  narration. A clip up to two seconds shorter than its scene holds its last frame, so a generated take
+  does not restart mid-scene; longer gaps loop, and still-image motion always loops because it is rendered
+  as a seamless cycle. The export is a captioned 720×1280 MP4 with a separate SRT, up to 60
   seconds of narration. **Preview narration** lets you listen before rendering and reuses the same audio
   and timing in the export. Under **Scene timing**, choose **Start scenes at script lines** to place each visual
   change at a specific line of the preview. With footage selected, use **Suggest B-roll plan** to review a
@@ -93,6 +95,9 @@ YouTube URL / file
   just that scene with its visuals, narration, captions, graphics, and music mix. Caption styling, graphics, background music,
   and the YouTube upload package are in collapsible panels below the desk.
   **Take history** lets you listen to earlier takes and restore versions with matching wording and voice.
+  In a storyboard scene, open **Compare footage takes** to preview the current visual beside another
+  local B-roll asset. **Use this take** replaces that scene's footage and keeps its narration and manual
+  start time. The selection is saved when the scene belongs to a saved draft.
   The timeline lets you seek by scene or narration line. Select **Play full cut** to preview footage,
   narration, captions, graphics, and the music mix together before export. The scene strip, narration markers,
   and playhead seek the video while full-cut playback is open. Export reuses the current preview when
@@ -155,6 +160,10 @@ YouTube URL / file
   Finish to select a boundary, scrub to the desired time, and choose **Set scene start at playhead**.
   **Undo** restores the previous timing. Chapter previews render one scene. Landscape exports reuse unchanged
   prepared chapter footage from disk. Final captions, graphics, and audio are composed for the complete cut.
+  **Dialogue: voices and pauses** (below the voice) gives any script line its own voice, such as a
+  second character in a Kokoro preset, and a pause before it. The first line's pause is a lead-in. Each
+  voice is loaded once for all of its lines, and changing one line's voice or pause re-records only what
+  changed. Captions and line-based scene starts follow the spoken words, and a lead-in stays in the first scene.
   **Narration voice** lists your trained voices and, when installed, five local English Kokoro presets.
   Kokoro synthesis runs on the CPU. To enable it on another machine, install
   `kokoro-onnx==0.6.1` in a `venv` under `~/.local/share/clipforge-kokoro` and place the
@@ -305,6 +314,31 @@ bash scripts/dev.sh            # API :8000 + UI :5173
 bash scripts/setup_tts.sh      # optional: 🗣 Your voice (own env, ~3 GB + ~4 GB model on first use)
 ```
 Open http://localhost:5173 (works from the Windows browser too).
+
+### Reopen the local video-quality pilot
+
+On the existing workstation, run `bash scripts/dev.sh` from the repository root.
+Open **Projects → Script drafts → The Spare Key · Quality pilot**, then select **Finish**.
+Select a scene and open **Compare footage takes** to audition its alternative footage.
+Choose **Use this take** to save that replacement in the draft while keeping its narration and timing.
+
+The pilot includes a kitchen wide shot, a speaking close-up and a silent reaction. It was built before
+per-line voices and pauses existed, so it runs 4.1 seconds with one voice (`af_bella`) for both siblings
+and no pauses between lines. Its speaking close-ups were lip-synced to a different, 2.8-second take of the
+sister's line, so mouth movement and words do not line up in the pilot.
+Watch the [pilot first cut](backend/data/animation/the-spare-key/quality/pilot-first-cut.mp4)
+or the [cut with the enhanced wide shot](backend/data/animation/the-spare-key/quality/pilot-enhanced-wide.mp4).
+These videos and the saved draft are local data on the pilot workstation.
+
+The [standalone local shot workflow](scripts/spare_key/README.md#local-shot-direction)
+generates and compares two LTX 2B takes, optionally enhances the reviewed take, and exports a
+frame-accurate trim. The [wider reaction comparison](backend/data/animation/the-spare-key/quality/wider-kitchen/compare-takes.mp4)
+and [selected insert](backend/data/animation/the-spare-key/quality/wider-kitchen/take-B-frames-8-35.mp4)
+are available for review. [The timed full-cut test](scripts/spare_key/README.md#full-cut-test) places
+that insert in a copy of the 13-second two-voice scene. The timing and the held last frame pass, but the
+insert's face does not match the adjacent close-ups. In-app trimming and enhancement are follow-ups.
+Local lip-sync trials remain experimental, and LTX image-to-video runs only in these standalone scripts.
+This local workflow requires no hosted API key.
 
 ### Sharing a test build
 

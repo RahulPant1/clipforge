@@ -602,6 +602,24 @@ class ScriptNarrationRequest(BaseModel):
     text: str = Field(min_length=1, max_length=4800)
     voice: str = Field(min_length=1, max_length=40)
     version: int | None = Field(None, ge=1)
+    # Dialogue: another voice for script line i (Kokoro preset or saved voice, newest version), and seconds of
+    # silence before line i (0 = lead-in). Keys outside the script are ignored, so edits never break a request.
+    line_voices: dict[int, str] = Field(default_factory=dict, max_length=300)
+    pauses: dict[int, float] = Field(default_factory=dict, max_length=300)
+
+    @field_validator("line_voices")
+    @classmethod
+    def _line_voices(cls, value: dict[int, str]) -> dict[int, str]:
+        if any(index < 0 or not 1 <= len(name) <= 40 for index, name in value.items()):
+            raise ValueError("Assign voices to script lines by their position")
+        return value
+
+    @field_validator("pauses")
+    @classmethod
+    def _pauses(cls, value: dict[int, float]) -> dict[int, float]:
+        if any(index < 0 or not 0 <= seconds <= 5 or not math.isfinite(seconds) for index, seconds in value.items()):
+            raise ValueError("Pauses must be between 0 and 5 seconds")
+        return {index: round(seconds, 2) for index, seconds in value.items() if seconds > 0}
 
 
 class RestoreScriptTake(ScriptNarrationRequest):
@@ -749,6 +767,8 @@ class ScriptShortDraft(ScriptCaptionOptions):
     text: str = Field("", max_length=4800)
     voice: str = Field("", max_length=40)
     version: int | None = Field(None, ge=1)
+    line_voices: dict[int, str] = Field(default_factory=dict, max_length=300)
+    pauses: dict[int, float] = Field(default_factory=dict, max_length=300)
     assets: list[str] = Field(default_factory=list, max_length=6)
     scene_lines: dict[str, int] = Field(default_factory=dict, max_length=6)
     timing: Literal["equal", "lines"] = "equal"

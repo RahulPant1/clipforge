@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
 import { assColor as cssCaptionColor, LookChip, Seg } from './CaptionControls.jsx'
+import ScriptDialogue from './ScriptDialogue.jsx'
 import ScriptGraphics from './ScriptGraphics.jsx'
 import ScriptMusic from './ScriptMusic.jsx'
 import ScriptVisuals from './ScriptVisuals.jsx'
@@ -77,6 +78,8 @@ export default function ScriptShort({ openDraftId }) {
   }
   const [voices, setVoices] = useState([])
   const [voice, setVoice] = useState(recovery.voice ?? '')
+  const [lineVoices, setLineVoices] = useState({})
+  const [pauses, setPauses] = useState({})
   const [version, setVersion] = useState(recovery.version ?? '')
   const [title, setTitle] = useState(recovery.title ?? '')
   const [text, setText] = useState(recovery.text ?? '')
@@ -130,7 +133,7 @@ export default function ScriptShort({ openDraftId }) {
     setError('')
     setNotice('')
     try {
-      const saved = await api.saveScriptDraft({ id: copy ? null : draftId || null, title, text, voice,
+      const saved = await api.saveScriptDraft({ id: copy ? null : draftId || null, title, text, voice, line_voices: lineVoices, pauses,
         version: preview?.version ?? (version ? Number(version) : null), assets: chosen,
         scene_lines: Object.fromEntries(chosen.filter((id) => id in sceneLines).map((id) => [id, sceneLines[id]])),
         timing, aspect, reference_conditioning: !!creative.conditioning,
@@ -237,6 +240,8 @@ export default function ScriptShort({ openDraftId }) {
     setCaptionLook({ caption_style: draft.caption_style ?? 'simple', caption_preset: draft.caption_preset,
       caption_position: draft.caption_position })
     setVoice(draft.voice)
+    setLineVoices(draft.line_voices ?? {})
+    setPauses(draft.pauses ?? {})
     setVersion(draft.version == null ? '' : String(draft.version))
     setChosen(draft.assets)
     setSceneLines(draft.scene_lines)
@@ -284,6 +289,8 @@ export default function ScriptShort({ openDraftId }) {
     setGraphics([])
     setMusicGain(0)
     setVoice('')
+    setLineVoices({})
+    setPauses({})
     setVersion('')
     setChosen([])
     setAspect('portrait')
@@ -319,7 +326,8 @@ export default function ScriptShort({ openDraftId }) {
     setSceneOffsets({})
     setPreviousOffsets(null)
   }
-  const narration = () => ({ aspect, text: text.trim(), voice, version: version ? Number(version) : null, previous_id: studio.previousId })
+  const narration = () => ({ aspect, text: text.trim(), voice, version: version ? Number(version) : null, previous_id: studio.previousId,
+    line_voices: lineVoices, pauses })
   const run = async (operation, fn) => {
     setBusy(operation)
     setError('')
@@ -368,7 +376,8 @@ export default function ScriptShort({ openDraftId }) {
       setMusic(preparedMusic)
     }
     setChosen(generatedAssets)
-    setSceneLines(Object.fromEntries(generatedAssets.map((id, index) => [id, scenes[index].line])))
+    const lines = Object.fromEntries(generatedAssets.map((id, index) => [id, scenes[index].line]))
+    setSceneLines(lines)
     setTiming('lines')
     setPlan(null)
     await refresh()
@@ -376,11 +385,12 @@ export default function ScriptShort({ openDraftId }) {
     if (studio.autoCut) {
       await saveDraft(false, {
         section: 'export', preview_id: take.id, storyboard: scenes, assets: generatedAssets, music: preparedMusic,
-        scene_lines: Object.fromEntries(generatedAssets.map((id, index) => [id, scenes[index].line])),
+        scene_lines: lines,
         timing: 'lines', studio_auto_cut: false,
       }, true)
       setNotice('First cut ready. Review the narration, scenes, and YouTube copy before exporting.')
     }
+    return { assets: generatedAssets, scene_lines: lines, preview_id: take.id, music: preparedMusic }
   }
 
   const applyTheme = (plan) => {
@@ -456,10 +466,22 @@ export default function ScriptShort({ openDraftId }) {
     setNotice(`Take restored for line ${index + 1}. Other takes and visuals kept.`)
   })
   const replaceSceneFootage = (assetId) => run('replace-scene', async () => {
+    const previousAsset = storyboard[sceneIndex]?.asset_id ?? chosen[sceneIndex]
     const scenes = storyboard.map((item, index) => index === sceneIndex ? { ...item, asset_id: assetId || null } : item)
-    if (scenes.every((item) => item.image_id || item.asset_id)) await useStoryboard(scenes)
+    const prepared = scenes.every((item) => item.image_id || item.asset_id) ? await useStoryboard(scenes) : null
+    const replacement = prepared?.assets[sceneIndex]
+    const offsets = { ...sceneOffsets }
+    if (replacement && previousAsset && replacement !== previousAsset && offsets[previousAsset] != null) {
+      offsets[replacement] = offsets[previousAsset]
+      delete offsets[previousAsset]
+      setSceneOffsets(offsets)
+      setPreviousOffsets(null)
+    }
     setStoryboard(scenes)
     setMonitor('edit')
+    if (draftId && prepared) await saveDraft(false, {
+      ...prepared, storyboard: scenes, scene_offsets: offsets, timing: 'lines', section: 'export',
+    }, true)
   })
 
   const previewNarration = async () => {
@@ -799,6 +821,15 @@ export default function ScriptShort({ openDraftId }) {
             ))}
           </select></label>}
         </div>
+        <ScriptDialogue text={text} voice={voice} lineVoices={lineVoices} pauses={pauses} busy={busy}
+          options={[...voices.map((item) => ({ id: item.id, name: item.name })), ...kokoroVoices]}
+          onChange={(nextVoices, nextPauses) => {
+            setLineVoices(nextVoices)
+            setPauses(nextPauses)
+            // Keep unchanged lines: the next preview reuses their takes from the current one.
+            if (preview) setStudioField('previousId', preview.id)
+            invalidatePreview()
+          }} />
         <div className="row-btns">
           <button type="button" className="primary" disabled={!!busy || studio.autoCut || !voice || (!text.trim() && !brief.trim())}
             onClick={startFirstCut}>{busy === 'studio-start' ? 'Preparing first cut…' : 'Generate first cut'}</button>
@@ -970,7 +1001,7 @@ export default function ScriptShort({ openDraftId }) {
             <StudioReviewQueue scenes={timedScenes} take={preview} approved={approvedTakes}
               busy={busy} onJump={jumpToReview} />
             <StudioSceneReview scene={scene} index={sceneIndex} nextScene={timedScenes[sceneIndex + 1]}
-              target={reviewTarget} onPreviewScene={prepareSceneCut}
+              target={reviewTarget} onPreviewScene={prepareSceneCut} frame={frame}
               canPreviewScene={scriptReady && footageReady && graphicsReady && sceneIndex < chosen.length}
               take={preview} busy={busy} approved={approvedTakes} onApprove={toggleApproval} onPrepare={previewNarration}
               onRevise={(index, replacement) => reviseNarrationLine(index, replacement, true)}

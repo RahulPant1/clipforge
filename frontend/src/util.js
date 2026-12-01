@@ -168,3 +168,18 @@ export function statNumber(v, decimals = 0, grouping = 'western') {
 }
 export const statText = (ins, v) =>
   `${ins.prefix || ''}${statNumber(v ?? ins.value, ins.decimals, ins.grouping)}${ins.suffix || ''}`
+
+// Mirrors script_short.script_lines(): sentences / newlines, then greedy 240-character wrapping of long ones,
+// so per-line voices and pauses line up with the narration the server records.
+export const scriptLines = (text) => (text || '').trim().split(/(?<=[.!?。！？।])\s+|\n+/)
+  .flatMap((paragraph) => {
+    const lines = []
+    let current = ''
+    for (const word of paragraph.split(/\s+/).filter(Boolean)) {
+      if (current && current.length + 1 + word.length > 240) {
+        lines.push(current)
+        current = word
+      } else current = current ? `${current} ${word}` : word
+    }
+    return current ? [...lines, current] : lines
+  })

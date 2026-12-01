@@ -113,38 +113,59 @@ def script_lines(text: str) -> list[str]:
     return [line for paragraph in paragraphs for line in wrap(paragraph, 240, break_long_words=False) if line.strip()]
 
 
-def _narration_settings(request: ScriptNarrationRequest) -> tuple[str, int | None, list[str], list[str], str]:
-    if kokoro.is_preset(request.voice):
-        lines = script_lines(request.text)
-        if not lines:
-            raise ValueError("Enter a script to narrate")
-        dictionary = dub.pronunciation_dictionary()
-        spoken = [dub.spoken_text(
-            DubScript(clip=0), DubLine(i=index, start=0, end=0, original=line, text=line), dictionary,
-        ) for index, line in enumerate(lines)]
-        identity = [request.voice, kokoro.fingerprint(request.voice)]
-        payload = json.dumps([*identity, lines, spoken], ensure_ascii=False)
-        return hashlib.sha256(payload.encode()).hexdigest()[:32], None, lines, spoken, _voice_key(identity)
-
-    voice = tts.load(request.voice)
-    build = tts.build_for(voice, request.version)
+def _identity(voice_id: str, version: int | None) -> tuple[list, int | None, DubScript]:
+    """What makes a recording in this voice reproducible, the version used, and its pronunciation scope."""
+    if kokoro.is_preset(voice_id):
+        return [voice_id, kokoro.fingerprint(voice_id)], None, DubScript(clip=0)
+    voice = tts.load(voice_id)
+    build = tts.build_for(voice, version)
     if not build:
         raise ValueError("Choose a built voice version")
-    version = build["version"]
-    prompt = tts.prompt_for(voice, version)
-    script = DubScript(clip=0, voice=request.voice, version=version)
+    built = build["version"]
+    prompt = tts.prompt_for(voice, built)
+    # Any change that can alter the recording invalidates a previously approved preview.
+    stamp = prompt.stat().st_mtime_ns if isinstance(prompt, Path) and prompt.is_file() else 0
+    identity = [voice_id, built, stamp, voice.get("language") or settings.tts_language, settings.tts_model]
+    return identity, built, DubScript(clip=0, voice=voice_id, version=built)
+
+
+def _dialogue(request: ScriptNarrationRequest,
+              count: int) -> tuple[list[str], list[int | None], list[str], list[float]]:
+    """Per script line: voice, version, take identity key and seconds of silence before it."""
+    main = _identity(request.voice, request.version)
+    known = {request.voice: main}
+    voices, versions, keys = [], [], []
+    for index in range(count):
+        name = request.line_voices.get(index) or request.voice
+        if name not in known:
+            try:
+                known[name] = _identity(name, None)
+            except KeyError as error:
+                raise ValueError(f"Line {index + 1} uses a voice that is no longer available") from error
+        identity, version, _ = known[name]
+        voices.append(name)
+        versions.append(version)
+        keys.append(_voice_key(identity))
+    return voices, versions, keys, [float(request.pauses.get(index, 0)) for index in range(count)]
+
+
+def _narration_settings(request: ScriptNarrationRequest) -> tuple[str, int | None, list[str], list[str], str]:
+    identity, version, _ = _identity(request.voice, request.version)
     lines = script_lines(request.text)
     if not lines:
         raise ValueError("Enter a script to narrate")
+    voices, versions, keys, pauses = _dialogue(request, len(lines))
     dictionary = dub.pronunciation_dictionary()
+    scripts = {name: _identity(name, request.version if name == request.voice else None)[2] for name in set(voices)}
     spoken = [dub.spoken_text(
-        script, DubLine(i=i, start=0, end=0, original=text, text=text), dictionary,
+        scripts[voices[i]], DubLine(i=i, start=0, end=0, original=text, text=text), dictionary,
     ) for i, text in enumerate(lines)]
-    # Any change that can alter the recording invalidates a previously approved preview.
-    stamp = prompt.stat().st_mtime_ns if isinstance(prompt, Path) and prompt.is_file() else 0
-    identity = [request.voice, version, stamp, voice.get("language") or settings.tts_language, settings.tts_model]
-    payload = json.dumps([*identity, lines, spoken], ensure_ascii=False)
-    ident = hashlib.sha256(payload.encode()).hexdigest()[:32]
+    payload = [*identity, lines, spoken]
+    if any(name != request.voice for name in voices) or any(pauses):
+        # Only dialogue scripts carry this, so existing previews keep their identifiers.
+        assigned = [key if name != request.voice else None for name, key in zip(voices, keys, strict=True)]
+        payload.append({"voices": assigned, "pauses": pauses})
+    ident = hashlib.sha256(json.dumps(payload, ensure_ascii=False).encode()).hexdigest()[:32]
     return ident, version, lines, spoken, _voice_key(identity)
 
 
@@ -195,7 +216,7 @@ def line_audio(ident: str, index: int) -> bytes:
     return data.getvalue()
 
 
-def _reuse_lines(request, voice_key, lines, spoken, takes):
+def _reuse_lines(request, voice_key, lines, spoken, takes, keys=None):
     ident = request.previous_id
     if not ident:
         return {}
@@ -206,14 +227,16 @@ def _reuse_lines(request, voice_key, lines, spoken, takes):
     old_key = old.get("voice_key")
     if old_key is None:
         # Older takes can still be reused if their original fingerprint matches the current voice settings.
-        original = request.model_copy(update={"text": "\n".join(line["text"] for line in old["lines"])})
+        original = request.model_copy(update={"text": "\n".join(line["text"] for line in old["lines"]),
+                                              "line_voices": {}, "pauses": {}})
         source, _, _, _, verified_key = _narration_settings(original)
         if old.get("source", ident) == source:
             old_key = verified_key
     if old_key != voice_key:
         return {}
-    previous = [(item["text"], item["spoken"]) for item in old["lines"]]
-    current = list(zip(lines, spoken, strict=True))
+    # A take is only reusable in the same line voice (older previews used the main voice throughout).
+    previous = [(item["text"], item["spoken"], item.get("line_key", old_key)) for item in old["lines"]]
+    current = list(zip(lines, spoken, keys or [voice_key] * len(lines), strict=True))
     reused = {}
     with wave.open(str(preview_file(ident)), "rb") as source:
         same_length = len(previous) == len(current)
@@ -234,22 +257,32 @@ def _reuse_lines(request, voice_key, lines, spoken, takes):
 
 
 def _speak(request: ScriptNarrationRequest, lines: list[str], work: Path, names: list[str],
-           version: int | None) -> None:
-    if kokoro.is_preset(request.voice):
-        kokoro.speak(request.voice, lines, work, names)
-    else:
-        tts.speak(request.voice, lines, out_dir=work, names=names, version=version)
+           version: int | None, voices: list[str] | None = None, versions: list[int | None] | None = None) -> None:
+    """Synthesize `lines`; with per-line `voices`, each voice is loaded once for all of its lines."""
+    voices = voices or [request.voice] * len(lines)
+    versions = versions or [version] * len(lines)
+    groups: dict[tuple[str, int | None], list[int]] = {}
+    for index, key in enumerate(zip(voices, versions, strict=True)):
+        groups.setdefault(key, []).append(index)
+    for (name, built), indices in groups.items():
+        texts, files = [lines[i] for i in indices], [names[i] for i in indices]
+        if kokoro.is_preset(name):
+            kokoro.speak(name, texts, work, files)
+        else:
+            tts.speak(name, texts, out_dir=work, names=files, version=built)
 
 
 def _prepare_narration(work: Path, request: ScriptNarrationRequest, version: int | None,
                        lines: list[str], spoken: list[str], voice_key: str) -> dict:
     names = [f"voice-{i}.wav" for i in range(len(lines))]
     takes = [work / name for name in names]
-    reused = _reuse_lines(request, voice_key, lines, spoken, takes)
+    voices, versions, keys, pauses = _dialogue(request, len(lines))
+    reused = _reuse_lines(request, voice_key, lines, spoken, takes, keys)
     missing = [i for i in range(len(lines)) if i not in reused]
     if missing:
-        _speak(request, [spoken[i] for i in missing], work, [names[i] for i in missing], version)
-    timing = _join_voice(takes, work / "voice.wav")
+        _speak(request, [spoken[i] for i in missing], work, [names[i] for i in missing], version,
+               [voices[i] for i in missing], [versions[i] for i in missing])
+    timing = _join_voice(takes, work / "voice.wav", pauses)
     duration = sum(timing[-1])
     limit = LANDSCAPE_SECONDS if request.aspect == "landscape" else MAX_SECONDS
     if duration > limit:
@@ -275,6 +308,15 @@ def _prepare_narration(work: Path, request: ScriptNarrationRequest, version: int
             if previous:
                 line["history"] = _history(previous["lines"][i], request.previous_id, i, take_id)
             relative_words = [word.model_dump() for word in dub.map_words(lines[i], heard["words"], seconds)]
+        line = {**line, "line_key": keys[i]}
+        if voices[i] != request.voice:
+            line["voice"] = voices[i]
+        else:
+            line.pop("voice", None)
+        if pauses[i]:
+            line["pause"] = pauses[i]
+        else:
+            line.pop("pause", None)
         metadata.append({**line, "start": start, "end": start + seconds})
         words.extend({**word, "start": start + word["start"], "end": start + word["end"]}
                      for word in relative_words)
@@ -353,6 +395,7 @@ def retake(ident: str, index: int, request: ScriptNarrationRequest,
         raise ValueError("The script, voice or pronunciation changed. Generate a fresh preview first.")
     if not 0 <= index < len(lines):
         raise ValueError("Choose a line in this narration preview")
+    voices, versions, keys, _ = _dialogue(request, len(lines))
     for line_index, line in enumerate(old["lines"]):
         line.setdefault("take_id", _take_id(line, ident, line_index))
     selected = old["lines"][index]
@@ -369,14 +412,15 @@ def retake(ident: str, index: int, request: ScriptNarrationRequest,
                 raise KeyError(source_index)
             former = source["lines"][source_index]
             if (source.get("voice_key") != voice_key or former["text"] != lines[index]
-                    or former["spoken"] != spoken[index]):
+                    or former["spoken"] != spoken[index]
+                    or former.get("line_key", source.get("voice_key")) != keys[index]):
                 raise ValueError("Only takes with the same wording and voice can be restored")
             take.write_bytes(line_audio(source_id, source_index))
             take_id = _take_id(former, source_id, source_index)
             line_details = {"heard": former.get("heard"), "issues": former.get("issues", [])}
             relative_words = _line_words(source, former)
         else:
-            _speak(request, [spoken[index]], work, [take.name], version)
+            _speak(request, [spoken[index]], work, [take.name], version, [voices[index]], [versions[index]])
             heard = tts.transcribe_many([take])[0]
             line_details = {"heard": heard.get("text"),
                             "issues": narration_review.compare(spoken[index], heard.get("text"))}
@@ -387,7 +431,7 @@ def retake(ident: str, index: int, request: ScriptNarrationRequest,
         delta = seconds - (end - start)
         duration = old["duration"] + delta
         _check_duration(duration, request)
-        selected.update(end=start + seconds, spoken=spoken[index], take_id=take_id,
+        selected.update(end=start + seconds, spoken=spoken[index], take_id=take_id, line_key=keys[index],
                         history=_history(selected, ident, index, take_id), **line_details)
         for line in old["lines"][index + 1:]:
             line.update(start=line["start"] + delta, end=line["end"] + delta)
@@ -427,6 +471,7 @@ def _scene_frames(metadata: dict, count: int, starts: list[int] | None,
                 or any(not 0 <= index < len(lines) for index in starts)):
             raise ValueError("Assign each scene a different script line in order, starting with the first line")
         frames = [round(lines[index]["start"] * FPS) for index in starts] + [frame_total]
+        frames[0] = 0  # A lead-in pause before the first line still belongs to the first scene.
     if offsets is not None:
         if len(offsets) != count or offsets[0] not in (None, 0):
             raise ValueError("The first scene must start at zero")
@@ -620,7 +665,9 @@ def create(request: ScriptShortRequest) -> dict:
     return metadata
 
 
-def _join_voice(takes: list[Path], destination: Path) -> list[tuple[float, float]]:
+def _join_voice(takes: list[Path], destination: Path,
+                pauses: list[float] | None = None) -> list[tuple[float, float]]:
+    """Concatenate line takes, with `pauses[i]` seconds of silence before take i. Returns (start, length)."""
     timing = []
     frames = 0
     with wave.open(str(takes[0]), "rb") as first:
@@ -629,7 +676,12 @@ def _join_voice(takes: list[Path], destination: Path) -> list[tuple[float, float
         stream.setnchannels(channels)
         stream.setsampwidth(width)
         stream.setframerate(rate)
-        for take in takes:
+        for index, take in enumerate(takes):
+            silence = round((pauses[index] if pauses else 0) * rate)
+            if silence:
+                # 8-bit WAV is unsigned (silence = 128); wider formats are signed.
+                stream.writeframesraw((b"\x80" if width == 1 else b"\0") * silence * channels * width)
+                frames += silence
             with wave.open(str(take), "rb") as source:
                 if (source.getnchannels(), source.getsampwidth(), source.getframerate()) != (channels, width, rate):
                     raise RuntimeError("Generated narration files use incompatible audio formats")
@@ -668,6 +720,33 @@ def preview_mix(ident: str, music_name: str, gain: float) -> bytes:
         return (work / "preview.m4a").read_bytes()
 
 
+HOLD_MAX_SECONDS = 2.0
+
+
+def _footage_frames(asset: Path) -> int | None:
+    try:
+        result = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                                 "format=duration", "-of", "csv=p=0", str(asset)],
+                                capture_output=True, text=True, timeout=30, check=True)
+        return math.floor(float(result.stdout.strip()) * FPS + 1e-6)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def _fill_mode(asset: Path, frames: int) -> str:
+    """How a scene is filled when its footage ends early: `fits` (long enough), `hold` the last frame when the
+    gap is short (a generated take restarting mid-scene is a visible jump), or `loop` for long gaps and for
+    still-image motion, which is rendered as a seamless cycle."""
+    if (Path("Generated") / "AI image").as_posix() in asset.as_posix():
+        return "loop"
+    available = _footage_frames(asset)
+    if available is None:
+        return "loop"
+    if available >= frames:
+        return "fits"
+    return "hold" if frames - available <= HOLD_MAX_SECONDS * FPS else "loop"
+
+
 def _render(work: Path, output: Path, visuals: list[Path], words: list[Word], boundaries: list[int],
             options: ScriptCaptionOptions, music_track: Path | None, duration: float,
             graphics: tuple[str, str] | None, *, span: tuple[float, float] | None = None,
@@ -678,18 +757,21 @@ def _render(work: Path, output: Path, visuals: list[Path], words: list[Word], bo
         frames = boundaries[index + 1] - boundaries[index]
         name = f"scene-{index}.mp4"
         checkpoint = None
+        fill = _fill_mode(asset, frames)
         if landscape:
-            key = _voice_key([str(asset.resolve()), _file_stamp(asset), frames, size, FPS])
+            key = _voice_key([str(asset.resolve()), _file_stamp(asset), frames, size, FPS, fill])
             checkpoint = root().resolve() / "_chapters" / f"{key}.mp4"
             if checkpoint.is_file():
                 os.utime(checkpoint)
                 shutil.copyfile(checkpoint, work / name)
                 names.append(name)
                 continue
+        hold = f",tpad=stop_mode=clone:stop_duration={frames / FPS + 1:.3f}" if fill == "hold" else ""
         _ffmpeg(work, [
-            "-stream_loop", "-1", "-protocol_whitelist", "file", "-f", "mov", "-threads", "1", "-i", str(asset),
+            *(["-stream_loop", "-1"] if fill == "loop" else []),
+            "-protocol_whitelist", "file", "-f", "mov", "-threads", "1", "-i", str(asset),
             "-map", "0:v:0", "-an", "-vf", f"fps={FPS},scale={size}:force_original_aspect_ratio=increase,"
-            f"crop={size},setsar=1", "-frames:v", str(frames),
+            f"crop={size},setsar=1{hold}", "-frames:v", str(frames),
             "-c:v", "libx264", "-preset", "ultrafast", "-threads:v", "2", "-pix_fmt", "yuv420p", name,
         ])
         if checkpoint:

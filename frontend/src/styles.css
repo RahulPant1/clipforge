@@ -764,6 +764,8 @@ main.rail-collapsed > aside { display: none; }
 .studio-finish-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .studio-finish-toolbar h3, .studio-finish-toolbar p { margin: 0; }
 .studio-review-desk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.studio-footage-takes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.studio-footage-takes video, .studio-footage-takes img { display: block; width: 100%; max-height: 210px; object-fit: contain; background: #000; }
 .studio-scene-inspector { min-width: 0; }
 .studio-scene-inspector .studio-review-items { max-height: 145px; overflow-y: auto; }
 .studio-finish-settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
@@ -772,3 +774,6 @@ main.rail-collapsed > aside { display: none; }
   .studio-review-desk .script-desktop-preview { position: static; max-height: none; }
 }
 .script-desktop-preview .landscape-frame { aspect-ratio: 16/9; width: min(100%, 560px); }
+.script-dialogue { display: grid; gap: 6px; margin: 0; padding-left: 22px; max-height: 260px; overflow-y: auto; }
+.script-dialogue li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
+.script-dialogue input[type="number"] { width: 4.5em; }

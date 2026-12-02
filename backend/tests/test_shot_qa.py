@@ -94,3 +94,16 @@ def test_cli_reports_json_and_exit_code(clips, capsys):
     report = json.loads(capsys.readouterr().out)
     assert code == 1 and report["cuts"] == [pytest.approx(0.5, abs=0.05)]
     assert [shot["start"] for shot in report["shots"]] == [0, 0.5]
+
+
+def test_cast_check_uses_face_identity(clips, monkeypatch):
+    from app.pipeline import face_id
+
+    monkeypatch.setattr(face_id, "cast_match", lambda video, start, end, cast: ({"asha": 0.62, "kabir": 0.21}, False))
+    shot = checks(shot_qa.score_shot(clips["moving"], kind="any", cast={"asha": clips["reference"],
+                                                                         "kabir": clips["reference"]}))
+    assert shot["cast"]["value"] == {"asha": 0.62, "kabir": 0.21} and shot["cast"]["passed"] is False
+    assert "cast" not in checks(shot_qa.score_shot(clips["moving"], kind="any"))
+    monkeypatch.undo()
+    monkeypatch.setattr(face_id, "_models", lambda: None)  # no model: unmeasured, never a failure
+    assert face_id.cast_match(clips["moving"], 0, 1, {"asha": clips["reference"]}) == (None, None)

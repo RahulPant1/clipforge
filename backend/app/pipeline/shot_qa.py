@@ -180,7 +180,7 @@ def _faces(video: Path, start: float, end: float):
 def score_shot(video: Path, *, start: float = 0.0, end: float | None = None, kind: str = "any",
                reference: Path | None = None, look: str | None = None,
                band: tuple[float, float, float, float] | None = None,
-               jumps: list[float] | None = None) -> dict:
+               jumps: list[float] | None = None, cast: dict[str, Path] | None = None) -> dict:
     """Checks for one shot (the whole file, or start..end of it). `jumps` = scene changes already found
     inside this span (score_cut passes them); otherwise scdet runs on the file."""
     _, _, fps, duration = probe(video)
@@ -214,6 +214,12 @@ def score_shot(video: Path, *, start: float = 0.0, end: float | None = None, kin
             checks.append(Check("captions", worst, f"face under captions <= {CAPTION_FACE_MAX}",
                                 None if worst is None else worst <= CAPTION_FACE_MAX))
 
+    if cast:  # every planned character recognised (SFace vs their cast portrait)
+        from . import face_id
+
+        best, ok = face_id.cast_match(video, start, end, cast)
+        checks.append(Check("cast", best, f"each character's face >= {face_id.CAST_MATCH} (SFace)", ok))
+
     return {"start": round(start, 3), "end": round(end, 3), "kind": kind,
             "checks": [asdict(check) for check in checks],
             "passed": all(check.passed is not False for check in checks)}
@@ -222,7 +228,8 @@ def score_shot(video: Path, *, start: float = 0.0, end: float | None = None, kin
 def score_cut(video: Path, boundaries: list[float], *, kinds: list[str] | None = None,
               references: list[Path | None] | None = None, looks: list[str | None] | None = None,
               band: tuple[float, float, float, float] | None = None,
-              bands: list[tuple[float, float, float, float] | None] | None = None) -> dict:
+              bands: list[tuple[float, float, float, float] | None] | None = None,
+              casts: list[dict[str, Path] | None] | None = None) -> dict:
     """Per-shot checks for a cut whose shots start at `boundaries` (seconds; the first is 0), plus
     loudness and whether every detected cut falls on a planned boundary. `bands` = a caption band per shot
     (captions moved off faces per scene), else `band` for all."""
@@ -238,7 +245,8 @@ def score_cut(video: Path, boundaries: list[float], *, kinds: list[str] | None =
             kind=(kinds or [])[index] if index < len(kinds or []) else "any",
             reference=(references or [])[index] if index < len(references or []) else None,
             look=(looks or [])[index] if index < len(looks or []) else None,
-            band=bands[index] if bands is not None and index < len(bands) else band))
+            band=bands[index] if bands is not None and index < len(bands) else band,
+            cast=casts[index] if casts is not None and index < len(casts) else None))
     integrated, peak = loudness(video)
     overall = [
         Check("loudness", integrated, f"{LOUDNESS[0]} to {LOUDNESS[1]} LUFS",

@@ -663,11 +663,12 @@ def check_cut(request: ScriptShortRequest) -> dict:
             positions = [request.caption_position] * len(starts)
         height = 608 if request.aspect == "landscape" else 1920
         bands = [shot_qa.caption_band(position, request.caption_preset, height=height) for position in positions]
-    kinds = looks = references = None
+    kinds = looks = references = casts = None
     if request.shots and len(request.shots) == len(starts):
         kinds, looks, references = shots.qa_inputs(request.shots)
+        casts = [shots.portraits(shot) for shot in request.shots]
     report = shot_qa.score_cut(path / "short.mp4", starts, bands=bands, kinds=kinds, looks=looks,
-                               references=references)
+                               references=references, casts=casts)
     report.pop("video", None)
     return report
 
@@ -767,6 +768,7 @@ def preview_mix(ident: str, music_name: str, gain: float) -> bytes:
 
 HOLD_MAX_SECONDS = 2.0
 TRUE_PEAK = -1.5  # dBTP ceiling of the levelled narration (music under it stays well below)
+PEAK_LIMIT = 0.75  # linear sample peak after levelling (-2.5 dBFS): headroom for AAC / resampling
 
 
 def _level_voice(work: Path) -> str:
@@ -776,9 +778,13 @@ def _level_voice(work: Path) -> str:
     if settings.script_loudness_lufs is None:
         return "voice.wav"
     with wave.open(str(work / "voice.wav"), "rb") as stream:
-        rate, channels = stream.getframerate(), stream.getnchannels()
+        channels = stream.getnchannels()
+    # 48 kHz, not Kokoro's 24 kHz: resampling loudnorm's output down to 24 kHz put the true peak back at 0 dBFS
+    # (story_e2e run 3: -0.2 dBTP). Single-pass loudnorm still let one narration reach -0.5 dBTP after AAC, so a
+    # sample-peak limiter at -2.5 dBFS follows: 12 real narrations then measured -1.8 to -2.5 dBTP, -14.4 to -15.9 LUFS.
     _ffmpeg(work, ["-i", "voice.wav", "-af",
-                   f"loudnorm=I={settings.script_loudness_lufs}:TP={TRUE_PEAK}:LRA=11,aresample={rate}",
+                   f"loudnorm=I={settings.script_loudness_lufs}:TP={TRUE_PEAK}:LRA=11,aresample=48000,"
+                   f"alimiter=limit={PEAK_LIMIT}:level=false:attack=1:release=50",
                    "-ac", str(channels), "-c:a", "pcm_s16le", "voice-level.wav"])
     return "voice-level.wav"
 

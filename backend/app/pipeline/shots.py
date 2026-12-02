@@ -9,6 +9,7 @@ is the only place that turns a Shot into
     only for an approved keyframe of the shot itself (SSIM against a cast portrait on grey would be meaningless).
 Older drafts carry no shot: from_scene() reads them as one untyped "insert" with the scene prompt as action.
 """
+import uuid
 from pathlib import Path
 
 from ..models import Shot, StoryboardScene, VisualPrompt
@@ -53,13 +54,15 @@ def prompt(shot: Shot) -> str:
 
 def visual_prompt(shot: Shot, *, aspect: str = "portrait", seed: int | None = None,
                   reference_image: str | None = None) -> VisualPrompt:
-    """The first human character's portrait goes to the face adapter (identity_image). The portrait is never the
+    """A lone human character's portrait goes to the face adapter (identity_image). The portrait is never the
     img2img start image: at denoise 0.65 that copies its head-and-shoulders layout into every shot. Animated cast
     get text only — the adapter did not hold their designs at a late start (ipadapter_trial). reference_image =
     the draft's own continuity image, unchanged."""
     humans = [ident for ident in shot.cast if cast.get(ident).kind == "human"]
+    # One identity per image: with two people in frame the adapter put the same face on both (story_e2e run 1).
+    alone = len(shot.cast) == 1 and len(humans) == 1
     return VisualPrompt(prompt=prompt(shot)[:1000], aspect=aspect, seed=seed, reference_image=reference_image,
-                        identity_image=cast.reference(humans) if humans else None)
+                        identity_image=cast.reference(humans) if alone else None)
 
 
 def qa_kind(shot: Shot | None) -> str:
@@ -76,8 +79,23 @@ def qa_kind(shot: Shot | None) -> str:
     return "insert" if shot.kind == "insert" else "any"
 
 
+def portraits(shot: Shot | None) -> dict[str, Path] | None:
+    """Human cast in the shot → their portrait file, for the shot QA cast check (animated faces: not measured)."""
+    if shot is None:
+        return None
+    found = {}
+    for ident in shot.cast:
+        try:
+            member = cast.get(ident)
+            if member.kind == "human" and member.images:
+                found[ident] = visuals.image_path(member.images[0])
+        except KeyError:
+            continue
+    return found or None
+
+
 def qa_inputs(shots: list[Shot | None]) -> tuple[list[str], list[str | None], list[Path | None]]:
-    """(kinds, looks, references) for shot_qa.score_cut, one per scene."""
+    """(kinds, looks, references) for shot_qa.score_cut, one per scene (portraits() gives the cast check)."""
     kinds = [qa_kind(shot) for shot in shots]
     looks = [shot.look if shot and shot.look in ("screen_left", "screen_right") else None for shot in shots]
     references = []
@@ -114,3 +132,44 @@ def check(shots: list[Shot | None]) -> list[str]:
             problems.append(f"Shots {index} and {index + 1}: different characters look the same way; in a "
                             "conversation they should face each other")
     return problems
+
+
+def head_turn(image: Path) -> float | None:
+    """Head turn of the largest face (+ = toward image-right, reframe.head_turn); None without landmarks."""
+    import cv2
+
+    from .reframe import get_detector
+
+    frame = cv2.imread(str(image))
+    if frame is None:
+        return None
+    faces = get_detector().detect(frame)
+    faces = [face for face in faces if len(face) > 5]
+    if not faces:
+        return None
+    return float(max(faces, key=lambda face: face[1])[5])
+
+
+def match_eyeline(image_id: str, shot: Shot | None) -> tuple[str, float | None, bool]:
+    """Mirror a generated still whose head turns the wrong way for the planned look (screen_left/right).
+    Image models mostly ignore "looking toward screen left"; a mirror fixes the cut for free (text in the frame
+    would read backwards, so storyboard stills only). → (image id to use, measured turn, mirrored)."""
+    if shot is None or shot.look not in ("screen_left", "screen_right"):
+        return image_id, None, False
+    from .shot_qa import LOOK_MIN
+
+    try:
+        turn = head_turn(visuals.image_path(image_id))
+    except (KeyError, RuntimeError):
+        return image_id, None, False
+    wanted = 1 if shot.look == "screen_right" else -1
+    if turn is None or turn * wanted >= 0 or abs(turn) < LOOK_MIN:
+        return image_id, turn, False
+    from PIL import Image, ImageOps
+
+    from ..files import atomic_output
+
+    ident = uuid.uuid4().hex
+    with Image.open(visuals.image_path(image_id)) as source, atomic_output(visuals._root() / f"{ident}.png") as out:
+        ImageOps.mirror(source).save(out, format="PNG")
+    return ident, turn, True

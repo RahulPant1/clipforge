@@ -38,8 +38,10 @@ def test_prompt_puts_framing_look_and_fixed_traits_together():
 def test_visual_prompt_sends_the_human_portrait_to_the_face_adapter(monkeypatch):
     portrait = image()
     monkeypatch.setattr(cast, "reference", lambda ids: portrait if ids else None)
-    human = shots.visual_prompt(Shot(kind="wide", cast=["nori", "asha"], action="crossing a road"), seed=5)
+    human = shots.visual_prompt(Shot(kind="close_up", cast=["asha"], action="crossing a road"), seed=5)
     assert human.identity_image == portrait and human.reference_image is None  # never img2img from the portrait
+    pair = shots.visual_prompt(Shot(kind="two_shot", cast=["asha", "kabir"]))
+    assert pair.identity_image is None  # one identity per image: it put Asha's face on both people
     animated = shots.visual_prompt(Shot(kind="wide", cast=["nori", "ott"], action="splashing in puddles"))
     assert animated.identity_image is None and animated.reference_image is None
     own = image()
@@ -125,3 +127,25 @@ def test_storyboard_job_uses_the_shot_and_the_cast_portrait(monkeypatch):
     assert "Mei speaking" in seen[0].prompt and cast.get("mei").description in seen[0].prompt
     assert seen[0].identity_image == portrait and seen[0].reference_image is None
     assert seen[1].prompt == "A rainy street" and seen[1].reference_image is None
+
+
+def test_match_eyeline_mirrors_a_still_turned_the_wrong_way(monkeypatch):
+    still = image()
+    left = Shot(kind="close_up", cast=["asha"], speaker="asha", look="screen_left")
+    monkeypatch.setattr(shots, "head_turn", lambda path: 0.2)  # turned toward image-right
+    mirrored, turn, flipped = shots.match_eyeline(still, left)
+    assert flipped and turn == 0.2 and mirrored != still and visuals.image_path(mirrored).is_file()
+    assert shots.match_eyeline(still, left.model_copy(update={"look": "screen_right"}))[0] == still
+    monkeypatch.setattr(shots, "head_turn", lambda path: 0.01)  # facing the camera: a mirror would not help
+    assert shots.match_eyeline(still, left) == (still, 0.01, False)
+    assert shots.match_eyeline(still, Shot(kind="wide")) == (still, None, False)
+
+
+def test_portraits_cover_human_cast_with_references(monkeypatch):
+    portrait = image()
+    monkeypatch.setattr(cast, "get", lambda ident: cast.CastMember(
+        id=ident, name=ident, kind="animated" if ident == "bolt" else "human", description="x",
+        images=[portrait] if ident != "mei" else []))
+    found = shots.portraits(Shot(kind="two_shot", cast=["asha", "bolt", "mei"]))
+    assert found == {"asha": visuals.image_path(portrait)}  # animated and reference-less cast are skipped
+    assert shots.portraits(Shot(kind="insert")) is None and shots.portraits(None) is None

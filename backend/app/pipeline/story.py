@@ -1,0 +1,160 @@
+"""Brief + cast → a 15-30 s dialogue story with a shot list (plan phase 1: story → shot list).
+
+Gemma writes the dialogue (one sentence per line, each spoken by a cast member) and a shot per beat (framing,
+who is in it, who speaks, action, location). Everything the model could get wrong in a way that shows on screen
+is then fixed by rule, not trusted:
+  - eyelines: the first speaker stands screen-left and looks screen_right, the second the reverse, so cuts
+    between their singles always face each other (shots.check flags the opposite);
+  - one human face per shot: the face adapter holds one identity per image (a two-shot got Asha's face twice),
+    so a shot with two humans becomes an over-the-shoulder of the line's speaker;
+  - line splitting: each line goes through script_short.script_lines, the same splitter narration uses, so
+    line_voices / scene_starts indices match the narration exactly;
+  - shot starts: sorted, unique, first at line 0; shots with no line of their own are dropped;
+  - length: STORY_WORDS spoken words at most (~30 s at Kokoro pace).
+The result plugs straight into a Script → Short request: text, line_voices, pauses, scene_starts, shots.
+"""
+import json
+
+from pydantic import BaseModel, Field, ValidationError
+
+from ..config import settings
+from ..models import Shot
+from . import cast, shots
+from .llm import LLM
+from .script_short import script_lines
+
+STORY_WORDS = (30, 80)
+TURN_PAUSE = 0.3  # seconds before a line when the speaker changes
+
+
+class _Line(BaseModel):
+    speaker: str = Field(min_length=1, max_length=40)
+    text: str = Field(min_length=1, max_length=240)
+
+
+class _Shot(BaseModel):
+    first_line: int = Field(ge=0)
+    kind: str
+    cast: list[str] = Field(default_factory=list, max_length=4)
+    speaker: str | None = None
+    location: str = Field("", max_length=200)
+    action: str = Field("", max_length=300)
+
+
+class _Story(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    lines: list[_Line] = Field(min_length=2, max_length=10)
+    shots: list[_Shot] = Field(min_length=1, max_length=8)
+
+
+def _schema(ids: list[str]) -> dict:
+    kinds = ["establishing", "wide", "two_shot", "over_shoulder", "close_up", "reaction", "insert"]
+    return {"type": "object", "required": ["title", "lines", "shots"], "properties": {
+        "title": {"type": "string", "minLength": 1, "maxLength": 120},
+        "lines": {"type": "array", "minItems": 3, "maxItems": 8, "items": {
+            "type": "object", "required": ["speaker", "text"], "properties": {
+                "speaker": {"type": "string", "enum": ids}, "text": {"type": "string", "minLength": 1}}}},
+        "shots": {"type": "array", "minItems": 3, "maxItems": 6, "items": {
+            "type": "object", "required": ["first_line", "kind", "cast", "action", "location"], "properties": {
+                "first_line": {"type": "integer", "minimum": 0},
+                "kind": {"type": "string", "enum": kinds},
+                "cast": {"type": "array", "items": {"type": "string", "enum": ids}},
+                "speaker": {"type": "string", "enum": ids},
+                "location": {"type": "string"}, "action": {"type": "string"}}}},
+    }}
+
+
+def _prompt(brief: str, members) -> str:
+    people = [{"id": m.id, "name": m.name, "looks": m.description} for m in members]
+    return (
+        "Write a 15-30 second dialogue scene for a vertical short, from the brief below, using ONLY these "
+        f"characters. {STORY_WORDS[0] + 15}-{STORY_WORDS[1]} spoken words in total, 4-8 lines, each line ONE "
+        "full sentence of 6-14 words said by one character (speaker = their id); no one-word replies. "
+        "Open with a hook in the first line, build a small "
+        "turn, end on a payoff line. No narrator, no stage directions inside the lines.\n"
+        "Then plan 3-6 shots like a film editor: each shot starts at a line (first_line, 0 first, increasing) and "
+        "lasts until the next shot. Open on the first speaker, then only singles: a close_up or over_shoulder on "
+        "whoever speaks and a reaction shot of the listener for the key line (ONE character per shot). "
+        "cast = who is "
+        "visible; speaker = who talks in that shot (omit for reactions and establishing). location = one short "
+        "place description reused across shots; action = what the visible character does, physically.\n"
+        + json.dumps({"brief": brief, "characters": people}, ensure_ascii=False)
+    )
+
+
+def _sides(ordered: list[str]) -> dict[str, str]:
+    """First speaker on the left looking right, second on the right looking left; others to camera."""
+    sides = {}
+    for index, ident in enumerate(ordered):
+        sides[ident] = "screen_right" if index == 0 else "screen_left" if index == 1 else "camera"
+    return sides
+
+
+def build(raw: dict, ids: list[str]) -> dict:
+    """Validate and repair Gemma's story (pure: tested without a model)."""
+    try:
+        story = _Story.model_validate(raw)
+    except ValidationError as error:
+        raise RuntimeError("Gemma returned an invalid story. Try again.") from error
+    allowed = set(ids)
+    lines, speakers, first_index = [], [], []
+    for line in story.lines:
+        if line.speaker not in allowed:
+            raise RuntimeError(f"Gemma gave a line to an unknown character ({line.speaker})")
+        first_index.append(len(lines))
+        for part in script_lines(line.text.replace("\n", " ")):
+            lines.append(part.strip())
+            speakers.append(line.speaker)
+    words = sum(len(line.split()) for line in lines)
+    if words > STORY_WORDS[1] * 1.25:
+        raise RuntimeError(f"The story is too long for a short ({words} words). Try again or narrow the brief.")
+
+    order = list(dict.fromkeys(speakers))
+    sides = _sides(order)
+    planned = {}
+    for shot in story.shots:
+        if shot.first_line >= len(story.lines):
+            continue
+        start = first_index[shot.first_line]
+        visible = [ident for ident in dict.fromkeys(shot.cast) if ident in allowed]
+        speaker = shot.speaker if shot.speaker in visible else None
+        kind = shot.kind if shot.kind in shots.FRAMING else "wide"
+        if kind in ("close_up", "over_shoulder", "reaction") and not visible:
+            visible = [speakers[start]]
+        if kind == "two_shot" and len(visible) < 2:
+            visible = order[:2] if len(order) >= 2 else visible
+            kind = kind if len(visible) >= 2 else "wide"
+        if kind in ("close_up", "over_shoulder") and speaker is None and len(visible) == 1:
+            speaker = visible[0] if speakers[start] == visible[0] else None
+        humans = [ident for ident in visible if cast.get(ident).kind == "human"]
+        if len(humans) > 1:  # one identity per image: show the line's speaker over the other's shoulder
+            focus_on = speakers[start] if speakers[start] in humans else humans[0]
+            others = [cast.get(ident).name for ident in humans if ident != focus_on]
+            kind, visible, speaker = "over_shoulder", [focus_on], focus_on if speakers[start] == focus_on else None
+            action = f"seen over the blurred shoulder of {others[0]} in the foreground, {shot.action.strip()}"
+            shot = shot.model_copy(update={"action": action[:300]})
+        focus = speaker or (visible[0] if len(visible) == 1 else None)
+        look = sides.get(focus) if focus and kind not in ("establishing", "wide", "insert") else None
+        planned.setdefault(start, Shot(kind=kind, cast=visible, speaker=speaker, look=look,
+                                       location=shot.location.strip(), action=shot.action.strip(), render="pan_zoom"))
+    if 0 not in planned:  # the first line always opens a shot: its speaker
+        planned[0] = Shot(kind="close_up", cast=[speakers[0]], speaker=speakers[0], look=sides.get(speakers[0]),
+                          render="pan_zoom",
+                          location=next((s.location for s in planned.values() if s.location), ""))
+    starts = sorted(planned)[:6]
+    plan = [planned[start] for start in starts]
+    voices = {index: cast.get(ident).voice for index, ident in enumerate(speakers) if cast.get(ident).voice}
+    pauses = {index: TURN_PAUSE for index in range(1, len(lines)) if speakers[index] != speakers[index - 1]}
+    return {"title": story.title.strip(), "text": "\n".join(lines), "speakers": speakers, "line_voices": voices,
+            "pauses": pauses, "scene_starts": starts, "shots": [shot.model_dump() for shot in plan],
+            "words": words, "problems": shots.check(plan)}
+
+
+def write(brief: str, ids: list[str], llm: LLM) -> dict:
+    if not brief.strip():
+        raise ValueError("Enter a brief")
+    if not 1 <= len(ids) <= 4 or len(set(ids)) != len(ids):
+        raise ValueError("Choose one to four different characters")
+    members = [cast.get(ident) for ident in ids]
+    raw = llm.chat_json(_prompt(brief, members), _schema(ids), temperature=0.6, think=settings.content_think)
+    return build(raw, ids)

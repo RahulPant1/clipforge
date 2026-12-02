@@ -32,6 +32,9 @@ def _offline_defaults(monkeypatch, tmp_path):
     # covers / face pickers call the detector directly: never download YuNet in tests (Haar is built in)
     monkeypatch.setattr(reframe.FaceDetector, "_ensure_model", staticmethod(lambda model_dir: None))
     monkeypatch.setattr(reframe, "_detector", None)
+    from app.pipeline import face_id  # never download SFace in tests: the cast check reports "unmeasured"
+
+    monkeypatch.setattr(face_id, "_models", lambda: None)
     reframe._samples_cache.clear()
     from app.pipeline import cutout
 

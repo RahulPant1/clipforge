@@ -1,0 +1,115 @@
+"""End-to-end story short through the app's own code: brief → Gemma dialogue + shot list → cast shots with the
+face adapter → B-roll → two-voice Kokoro narration → full cut → Check shots.
+
+    cd backend && python benchmarks/story_e2e.py --brief "..." --cast asha kabir --out data/story-tests/run1
+
+Writes short.mp4, story.json (dialogue, shots, prompts), check.json (shot QA), contact.jpg (one frame per shot)
+and timings.json. Needs Ollama (GEMMA_MODEL), local ComfyUI and Kokoro; run with the GPU otherwise idle.
+"""
+import argparse
+import json
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from PIL import Image, ImageDraw
+
+sys.path.insert(0, str(Path.cwd()))
+from app.models import ScriptShortRequest, Shot  # noqa: E402
+from app.pipeline import script_short, shots, story, visuals  # noqa: E402
+from app.pipeline.llm import OllamaClient  # noqa: E402
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--brief", required=True)
+    parser.add_argument("--cast", nargs="+", required=True)
+    parser.add_argument("--seed", type=int, default=7100)
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
+    timings = {}
+
+    began = time.monotonic()
+    llm = OllamaClient()
+    try:
+        planned = story.write(args.brief, args.cast, llm)
+    finally:
+        llm.unload()
+    timings["story_s"] = round(time.monotonic() - began, 1)
+    plan = [Shot.model_validate(shot) for shot in planned["shots"]]
+    requests = [shots.visual_prompt(shot, seed=args.seed + index) for index, shot in enumerate(plan)]
+    planned["prompts"] = [item.prompt for item in requests]
+    planned["identity"] = [item.identity_image for item in requests]
+    (args.out / "story.json").write_text(json.dumps(planned, indent=2, ensure_ascii=False) + "\n")
+    print(json.dumps({k: planned[k] for k in ("title", "text", "scene_starts", "problems", "words")}, indent=1,
+                     ensure_ascii=False), flush=True)
+
+    began = time.monotonic()
+    images = visuals.generate(requests)
+    failed = [item["error"] for item in images if "error" in item]
+    if failed:
+        raise SystemExit(f"Image generation failed: {failed[0]}")
+    timings["images_s"] = round(time.monotonic() - began, 1)
+
+    began = time.monotonic()
+    assets = []
+    planned["eyeline"] = []
+    for index, item in enumerate(images):
+        image, turn, mirrored = shots.match_eyeline(item["id"], plan[index])
+        planned["eyeline"].append({"turn": turn, "mirrored": mirrored})
+        item["id"] = image
+        shutil.copyfile(visuals.image_path(item["id"]), args.out / f"shot-{index + 1}.png")
+        assets.append(visuals.save(item["id"], "pan-zoom" if plan[index].kind in ("wide", "establishing")
+                                   else "push")["id"])
+    timings["broll_s"] = round(time.monotonic() - began, 1)
+    (args.out / "story.json").write_text(json.dumps(planned, indent=2, ensure_ascii=False) + "\n")
+
+    first_voice = planned["line_voices"].get(0) or next(iter(planned["line_voices"].values()))
+    request = ScriptShortRequest(
+        text=planned["text"], voice=first_voice, line_voices=planned["line_voices"], pauses=planned["pauses"],
+        assets=assets, scene_starts=planned["scene_starts"], shots=plan, caption_style="karaoke",
+        title=planned["title"])
+    began = time.monotonic()
+    request.preview_id = script_short.preview(request)["id"]
+    timings["narration_s"] = round(time.monotonic() - began, 1)
+    began = time.monotonic()
+    video, starts, token = script_short.preview_cut(request)
+    timings["cut_s"] = round(time.monotonic() - began, 1)
+    (args.out / "short.mp4").write_bytes(video)
+    began = time.monotonic()
+    report = script_short.check_cut(request.model_copy(update={"cut_token": token}))
+    timings["check_s"] = round(time.monotonic() - began, 1)
+    (args.out / "check.json").write_text(json.dumps(report, indent=2) + "\n")
+    cached, _ = script_short._read_cut(token)
+    layout = json.loads((cached / "caption_layout.json").read_text())
+    (args.out / "caption_layout.json").write_text(json.dumps(layout) + "\n")
+
+    tiles = []
+    for index, start in enumerate(starts[:-1]):
+        middle = (start + starts[index + 1]) / 2
+        frame = args.out / f"frame-{index + 1}.png"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{middle:.2f}", "-i", str(args.out / "short.mp4"),
+                        "-frames:v", "1", "-vf", "scale=270:480", str(frame)], check=True)
+        tiles.append(Image.open(frame).convert("RGB"))
+    sheet = Image.new("RGB", (270 * len(tiles), 480 + 40), "white")
+    draw = ImageDraw.Draw(sheet)
+    for index, tile in enumerate(tiles):
+        sheet.paste(tile, (270 * index, 0))
+        shot = plan[index]
+        draw.text((270 * index + 4, 484), f"{index + 1} {shot.kind} {'+'.join(shot.cast)}", fill="black")
+        draw.text((270 * index + 4, 500), f"captions {layout[index]['position']}", fill="black")
+    sheet.save(args.out / "contact.jpg", quality=88)
+    duration = starts[-1]
+    timings["duration_s"] = round(duration, 2)
+    (args.out / "timings.json").write_text(json.dumps(timings, indent=2) + "\n")
+    print(json.dumps({"timings": timings, "passed": report["passed"],
+                      "overall": report["overall"], "shots": [
+                          {"kind": s["kind"], "failed": [c["name"] for c in s["checks"] if c["passed"] is False]}
+                          for s in report["shots"]]}, indent=1))
+
+
+if __name__ == "__main__":
+    main()

@@ -265,6 +265,16 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         (+ the portrait as reference). qa_inputs() → score_cut kinds/looks/keyframe references
                         (ScriptShortRequest.shots, excluded from the cut key). check() = unknown cast, empty close-ups,
                         same-side eyelines on a cut between different characters. API /api/cast, /shots/check
+    story.py            brief + cast ids → Gemma dialogue (one sentence per line, speaker = cast id) + shot list, then
+                        repaired by rule: lines split with script_lines (indices match narration), eyelines by side
+                        (first speaker screen-left looking right), ONE human face per shot (two → over_shoulder of
+                        the line's speaker), scene_starts sorted from line 0, ≤ STORY_WORDS. → text, line_voices (cast
+                        Kokoro voices), pauses (0.3 s on a speaker change), scene_starts, shots, shots.check problems.
+                        POST /api/script-shorts/story. benchmarks/story_e2e.py runs brief → short → Check shots
+    face_id.py          cast check for shot QA: YuNet alignCrop + OpenCV SFace (Apache-2.0, data/models, fetched once).
+                        cast_match(video, start, end, portraits) → best similarity per human in the shot; passes at
+                        CAST_MATCH 0.5 (generated characters reach 0.495 against each other; OpenCV's 0.363 passed a
+                        two-shot with Asha's face on both people). shots.portraits(shot); conftest stubs _models
     model_registry.py   app/model_registry.json: every model/tool, version, measured VRAM, licence + licence_checked
                         (true only with a licence_source). `python -m app.model_registry --check` lists entries blocking
                         monetized use (non-commercial or unchecked: all of them until someone reads the licences)
@@ -790,6 +800,22 @@ desktop packaging, video Q&A, Blender and ComfyUI can wait until the narration w
   (CAST_IDENTITY / _WEIGHT 0.7 / _START 0.25; ComfyUI loads custom nodes only for such a batch; missing setup →
   prompt only; scripts/setup_cast_identity.sh). Cast shots never img2img from the portrait. [ ] animated cast via 3D assets (Quaternius CC0,
   Blender path) or a per-character LoRA; [ ] a face pass for wide shots.
+- [x] **Story test, brief → short (2026-12-02).** benchmarks/story_e2e.py, "Asha catches Kabir reusing passwords":
+  run 1 (6 shots, 14.3 s): singles held identity, but two-shots put Asha's face on both people / a stranger, and
+  3 of 4 singles faced the wrong way → face adapter only for ONE human per shot, story turns two-person shots into
+  over-the-shoulder singles, shots.match_eyeline mirrors a still whose head turns the wrong way (storyboard jobs too).
+  Run 3: 5 singles, 17.8 s, cast check 0.55-0.71 on every shot, ~95 s brief → checked cut (Gemma 15 s, 5 images
+  58 s, narration 11 s, cut 3 s, check 6 s). Open: frontal faces (turn ≈ 0) cannot be mirrored → best-of-N regenerate;
+  dialogue reads stiff ("a serious digital mistake"). Also fixed: levelled narration resampled back to 24 kHz
+  overshot to 0 dBTP → 48 kHz + alimiter (-2.5 dBFS): 12 narrations -1.8 to -2.5 dBTP after AAC.
+- [x] **3D animated cast (CC0).** scripts/cast/render_3d_shot.py + blender_shot.py: Quaternius "RPG Characters" and
+  "Animated Human" (OpenGameArt, CC0 License.txt; backend/data/cast_assets/quaternius, not in git) rendered by Windows
+  Blender 4.5.3 Eevee (use the Windows-unpacked copy: a WSL-unpacked one has case-sensitive folders, Python fails)
+  on a transparent background over a generated location image, with a slow push. Framing from mesh bounds, close-ups
+  on the Head bone. 4 s portrait shot ≈ 26 s. Wizard short (3 shots, 11.5 s): identical character in every shot,
+  Check shots passes; YuNet finds no face on low-poly characters, so eyeline/caption checks are unmeasured there.
+  No mouth animation in these rigs (narration, not dialogue). Universal Base Characters' free tier is behind
+  itch.io's JS download flow (not scripted).
 - [ ] **Broader visual continuity.** Check more diverse camera changes and recurring episodes.
 - [ ] **Thumbnail variations.** Compare alternate frames and title treatments together in the publishing review.
 - [ ] **Repurpose Studio exports.** Send landscape explainers to the existing Shorts workflow with their source context.

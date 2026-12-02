@@ -68,6 +68,8 @@ class StoryboardJobs:
                                 aspect=draft.get("aspect", "portrait"), seed=scene_seed)
 
         requested = [request(index) for index in indexes]
+        specs = [Shot.model_validate(scenes[index]["shot"]) if scenes[index].get("shot") else None
+                 for index in indexes]
         with self._lock:
             if path in self._active or len(self._active) >= 8:
                 raise RuntimeError("Storyboard generation is already queued or its queue is full.")
@@ -77,17 +79,22 @@ class StoryboardJobs:
             ]}
             self._write(path, record)
             self._active.add(path)
-            self._pool.submit(self._process, path, record, requested, run)
+            self._pool.submit(self._process, path, record, requested, run, specs)
             return json.loads(json.dumps(record))
 
-    def _process(self, path, record, requested, run):
+    def _process(self, path, record, requested, run, specs=None):
         def progress(index, result):
+            mirrored = False
+            if result is not None and result.get("id") and specs and specs[index] is not None:
+                # Image models ignore "looking toward screen left": mirror a still that turns the wrong way.
+                image, _, mirrored = shots.match_eyeline(result["id"], specs[index])
+                result = {**result, "id": image}
             with self._lock:
                 scene = record["scenes"][index]
                 if result is None:
                     scene["status"] = "running"
                 elif result.get("id"):
-                    scene.update(status="ready", image_id=result["id"])
+                    scene.update(status="ready", image_id=result["id"], **({"mirrored": True} if mirrored else {}))
                 else:
                     scene.update(status="failed", error=result["error"])
                 self._write(path, record)

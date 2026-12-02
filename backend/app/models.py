@@ -710,6 +710,11 @@ class Shot(BaseModel):
         return self
 
 
+class StoryRequest(BaseModel):
+    brief: str = Field(min_length=1, max_length=1200)
+    cast: list[str] = Field(min_length=1, max_length=4)
+
+
 class StoryboardScene(BaseModel):
     line: int = Field(ge=0)
     prompt: str = Field(max_length=600)

@@ -79,6 +79,7 @@ from .models import (
     SpeakRequest,
     Stage,
     StoryboardRequest,
+    StoryRequest,
     StudioLineEdit,
     StudioPublishRequest,
     ThemeAsset,
@@ -116,6 +117,7 @@ from .pipeline import (
     script_short,
     sfx,
     shots,
+    story,
     storyboard,
     studio,
     themes,
@@ -672,6 +674,13 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
         except RuntimeError as error:
             raise HTTPException(502, str(error)) from None
         return {"items": [member.model_dump() for member in built]}
+
+    @app.post("/api/script-shorts/story")
+    def write_story(body: StoryRequest) -> dict:
+        known = {member.id for member in cast.members()}
+        if any(ident not in known for ident in body.cast):
+            raise HTTPException(400, "Choose characters from the cast")
+        return gemma_review(lambda llm: story.write(body.brief, body.cast, llm))
 
     @app.post("/api/script-shorts/shots/check")
     def check_shot_plan(body: list[Shot | None]) -> dict:

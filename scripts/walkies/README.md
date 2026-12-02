@@ -41,6 +41,8 @@ python scripts/walkies/cinematic_render.py --out backend/data/animation/walkies/
 ```
 
 Use `--blender /path/to/blender` or set `WALKIES_BLENDER` for a portable release.
+Without either, the script uses `blender` on PATH, then
+`C:\Tools\blender-4.5.3-windows-x64\blender.exe`, then `~/.local/share/blender/blender-4.5.3-linux-x64`.
 WSL can pass a Windows Blender executable with `--blender`, or render with the Linux
 build and `--engine cycles` if WSL's Eevee graphics context is unavailable. Cycles
 requires a visible NVIDIA GPU in this harness. The default renderer is Eevee.

@@ -75,6 +75,9 @@ class JobStore:
                 self._write(job)
             if not job.title:  # jobs from before titles: take it from the download's meta.json (saved on next change)
                 job.title, job.channel = video_title(f.parent)
+            from .pipeline.source_archive import record
+
+            job.source_archived = record(f.parent) is not None  # the archive record on disk is the truth
             self._jobs[job.id] = job
 
     def waiting(self) -> list[Job]:
@@ -180,6 +183,7 @@ class Worker:
     narrate  — speak approved scripts and activate successful takes
     produce  — posts + renders for approved clips
     render   — re-render one clip after you changed it
+    restore  — download an archived source video again
     """
 
     def __init__(self, store: JobStore, pipeline: PipelineFn | None = None, steps=None, llm_factory=None):
@@ -219,6 +223,10 @@ class Worker:
     def submit_learn(self, job: Job) -> Job:
         """Study notes for a job that already has its video (learn.py); the job goes back to where it was."""
         return self._submit_editable("learn", job, "Queued: study notes")
+
+    def submit_restore(self, job: Job) -> Job:
+        """Download an archived source video again (source_archive.py); the job goes back to where it was."""
+        return self._submit_editable("restore", job, "Queued: getting the source video again")
 
     def submit_render(self, job: Job, index: int) -> Job:
         return self._submit_editable("render", job, f"Queued: re-render short {index}", index=index)
@@ -327,6 +335,11 @@ class Worker:
                     if job is None:
                         raise KeyError(job_id)
                     clips = [c.model_copy(deep=True) for c in job.clips]
+                from .pipeline import source_archive
+
+                if source_archive.record(d):  # removed to save space: fetch it before rendering
+                    source_archive.ensure(d, lambda p, m: report(Stage.downloading, p, m))
+                    self.store.update(job_id, source_archived=False)
                 clips = produce(d, clips, report, on_clip=publish, model_lock=GPU_LOCK)
                 self.store.update(job_id, status=JobStatus.done, stage=Stage.done, progress=1.0, clips=clips)
                 return
@@ -343,13 +356,19 @@ class Worker:
                 if job.whisper_model:
                     ingest_options["whisper_model"] = job.whisper_model
                 steer = {**ingest_options, **({"topic": job.topic} if job.topic else {})}
-                if kind == "narrate":
+                if kind == "restore":
+                    from .pipeline import source_archive
+
+                    source_archive.ensure(d, lambda p, m: report(Stage.downloading, p, m))
+                    self.store.update(job_id, status=before or JobStatus.done, stage=Stage.done, progress=1.0,
+                                      source_archived=False, message="Source video restored")
+                elif kind == "narrate":
                     self._narrate(job, d)
                 elif kind == "learn" or (kind == "run" and job.purpose == "learn"):
                     self.steps.learn(source or job.source, d, report, **ingest_options)
                     done = JobStatus.done if kind == "run" else (before or JobStatus.done)
                     self.store.update(job_id, status=done, stage=Stage.done, progress=1.0, learn=True,
-                                      message="Study notes ready")
+                                      source_archived=False, message="Study notes ready")
                 elif kind == "run" and job.mode == JobMode.auto:
                     if self.steps.run is run_pipeline:
                         steer["on_clip"] = publish
@@ -363,6 +382,11 @@ class Worker:
                     self.store.update(job_id, status=JobStatus.review, stage=Stage.selecting, progress=1.0,
                                       clips=clips, message="Review the clips, then create shorts")
                 elif kind == "produce":
+                    from .pipeline import source_archive
+
+                    if source_archive.record(d):
+                        source_archive.ensure(d, lambda p, m: report(Stage.downloading, p, m))
+                        self.store.update(job_id, source_archived=False)
                     clips = self.steps.produce(d, [c.model_copy(deep=True) for c in job.clips], report)
                     self.store.update(job_id, status=JobStatus.done, stage=Stage.done, progress=1.0, clips=clips)
                 elif kind == "render":
@@ -370,6 +394,11 @@ class Worker:
                     clip = next(c for c in job.clips if c.index == index).model_copy(deep=True)
                     message = f"Short {index} re-rendered"
                     try:
+                        from .pipeline import source_archive
+
+                        if source_archive.record(d):
+                            source_archive.ensure(d, lambda p, m: report(Stage.downloading, p, m))
+                            self.store.update(job_id, source_archived=False)
                         self.steps.render_one(d, clip)
                     except Exception as e:
                         clip.render_error = str(e)[:300]

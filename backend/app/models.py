@@ -376,6 +376,7 @@ class Job(BaseModel):
     source: str  # URL or uploaded filename
     title: str = ""  # the video's title (from the batch/Find list, else meta.json once downloaded); "" = not known yet
     channel: str = ""
+    source_archived: bool = False  # source.mp4 removed to save space (source_archive.py); restored on demand
     num_clips: int = 5
     mode: JobMode = JobMode.review
     topic: str = ""  # steers clip selection (highlights.FOCUS); "" = best moments on any subject

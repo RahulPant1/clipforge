@@ -118,6 +118,7 @@ from .pipeline import (
     script_short,
     sfx,
     shots,
+    source_archive,
     story,
     storyboard,
     studio,
@@ -903,9 +904,9 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
     def make_learn(job_id: str) -> Job:
         """Study notes for a job whose video is already here (shorts job or a learn job again): queued."""
         job = editable(job_id)
-        if not (store.dir(job_id) / "source.mp4").is_file():
+        if not (store.dir(job_id) / "source.mp4").is_file() and not source_archive.record(store.dir(job_id)):
             raise HTTPException(400, "no video in this job yet")
-        return worker.submit_learn(job)
+        return worker.submit_learn(job)  # an archived source is fetched again by ingest()
 
     recovery_lock = Lock()
 
@@ -1153,9 +1154,13 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
     @app.get("/api/jobs/{job_id}/waveform")
     def get_waveform(job_id: str) -> dict:
         """Loudness levels (0-100, `rate` per second) of the whole source for the Pick timeline; cached."""
-        if not store.get(job_id) or not (store.dir(job_id) / "source.mp4").is_file():
+        if not store.get(job_id):
             raise HTTPException(404, "no source video yet")
-        return waveform.load(store.dir(job_id))
+        if (store.dir(job_id) / "waveform.json").is_file() or (store.dir(job_id) / "source.mp4").is_file():
+            return waveform.load(store.dir(job_id))  # cached levels survive an archived source
+        if source_archive.record(store.dir(job_id)):
+            raise HTTPException(409, source_archive.RESTORE_HINT)
+        raise HTTPException(404, "no source video yet")
 
     @app.patch("/api/jobs/{job_id}/clips/{index}", response_model=Job)
     def edit_clip(job_id: str, index: int, body: ClipEdit) -> Job:
@@ -1319,8 +1324,36 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
     def source_of(job_id: str) -> Path:
         video = store.dir(job_id) / "source.mp4"
         if not video.is_file():
+            if source_archive.record(store.dir(job_id)):
+                raise HTTPException(409, source_archive.RESTORE_HINT)
             raise HTTPException(409, "the source video isn't there yet")
         return video
+
+    @app.post("/api/maintenance/archive-sources")
+    def archive_sources(apply: bool = False) -> dict:
+        """Drop the source video of finished YouTube jobs (source_archive.py); dry run unless ?apply=true.
+        Goes through the server's own store so its in-memory jobs carry source_archived."""
+        items, freed = [], 0
+        for job in store.list():
+            job_dir = store.dir(job.id)
+            reason = source_archive.eligible(job, job_dir)
+            size = (job_dir / "source.mp4").stat().st_size if (job_dir / "source.mp4").is_file() else 0
+            if not reason and apply:
+                freed += source_archive.archive(job, job_dir)
+                store.update(job.id, source_archived=True)
+            elif not reason:
+                freed += size
+            items.append({"id": job.id, "source": job.source, "bytes": size, "archived": not reason and apply,
+                          "kept_because": reason})
+        return {"applied": apply, "freed_bytes": freed, "jobs": items}
+
+    @app.post("/api/jobs/{job_id}/source/restore", response_model=Job)
+    def restore_source(job_id: str) -> Job:
+        """Queue a re-download of a source video removed to save space (source_archive.py)."""
+        job = editable(job_id)
+        if not source_archive.record(store.dir(job_id)):
+            raise HTTPException(409, "this job's source video is already here")
+        return worker.submit_restore(job)
 
     def data_url(jpeg: bytes) -> str:
         return "data:image/jpeg;base64," + base64.b64encode(jpeg).decode() if jpeg else ""

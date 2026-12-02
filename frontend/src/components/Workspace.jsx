@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
+import SourceArchived from './SourceArchived.jsx'
 import { defaultStep, isBusy, overallProgress, stepStates } from '../util.js'
 import ExportPreview from './ExportPreview.jsx'
 import LearnStep from './steps/LearnStep.jsx'
@@ -167,8 +168,10 @@ export default function Workspace({ job, onChanged }) {
 
       <div className={`source-review-layout ${reviewing && sourceReady ? 'with-player' : ''}`}>
         {sourceReady && <section className="card shared-source-player" hidden={!reviewing}>
-          <video ref={sourcePlayer} src={api.fileUrl(job.id, 'source.mp4')} controls preload="metadata"
-            aria-label="Source review player" onTimeUpdate={updatePlayhead} />
+          {job.source_archived
+            ? <SourceArchived job={job} act={act} busy={busy} />
+            : <video ref={sourcePlayer} src={api.fileUrl(job.id, 'source.mp4')} controls preload="metadata"
+              aria-label="Source review player" onTimeUpdate={updatePlayhead} />}
         </section>}
       <div className="stepbody">
         {step === 'source' && <SourceStep {...props} />}

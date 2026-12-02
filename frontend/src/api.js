@@ -161,6 +161,7 @@ export const api = {
   validation: (id) => req(`/jobs/${id}/validation`),
   learnNotes: (id) => req(`/jobs/${id}/learn`),
   makeLearn: (id) => req(`/jobs/${id}/learn`, { method: 'POST' }),
+  restoreSource: (id) => req(`/jobs/${id}/source/restore`, { method: 'POST' }),
   dub: (id, index) => req(`/jobs/${id}/clips/${index}/dub`),
   putDub: (id, index, body) => req(`/jobs/${id}/clips/${index}/dub`, json('PUT', body)),
   generateDub: (id, index, lines, activate = false) =>

@@ -158,10 +158,25 @@ def blender_path(path, executable):
     return str(path)
 
 
+def default_blender(variable: str) -> str:
+    """$<variable>, else blender on PATH, else the stable install locations (C:\\Tools via WSL, then Linux)."""
+    import shutil
+
+    if os.getenv(variable):
+        return os.environ[variable]
+    if shutil.which("blender"):
+        return "blender"
+    for candidate in (Path("/mnt/c/Tools/blender-4.5.3-windows-x64/blender.exe"),
+                      Path.home() / ".local/share/blender/blender-4.5.3-linux-x64/blender"):
+        if candidate.is_file():
+            return str(candidate)
+    return "blender"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--blender", default=os.getenv("WALKIES_BLENDER", "blender"))
+    parser.add_argument("--blender", default=default_blender("WALKIES_BLENDER"))
     parser.add_argument("--engine", choices=("eevee", "cycles"), default="eevee")
     parser.add_argument("--proof", action="store_true")
     parser.add_argument("--preview", action="store_true")

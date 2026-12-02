@@ -8,7 +8,8 @@ with a slow push-in and writes a 24 fps MP4 into the B-roll library, ready for S
     python scripts/cast/render_3d_shot.py --character Wizard --action Spell1 --kind medium --seconds 4 \\
         --background backend/data/generated_images/<id>.png --out "backend/data/broll/Cast/Wizard spell.mp4"
 
---blender defaults to $CAST_BLENDER or `blender`; a Windows blender.exe works from WSL (paths go through wslpath).
+--blender defaults to $CAST_BLENDER, `blender` on PATH, then C:\\Tools\\blender-4.5.3-windows-x64 (a Windows
+blender.exe works from WSL; paths go through wslpath), then ~/.local/share/blender/blender-4.5.3-linux-x64.
 Use a Blender unpacked by Windows: one unpacked from WSL has case-sensitive folders and its Python cannot start.
 """
 import argparse
@@ -77,6 +78,21 @@ def render(args) -> dict:
     return report
 
 
+def default_blender(variable: str) -> str:
+    """$<variable>, else blender on PATH, else the stable install locations (C:\\Tools via WSL, then Linux)."""
+    import shutil
+
+    if os.getenv(variable):
+        return os.environ[variable]
+    if shutil.which("blender"):
+        return "blender"
+    for candidate in (Path("/mnt/c/Tools/blender-4.5.3-windows-x64/blender.exe"),
+                      Path.home() / ".local/share/blender/blender-4.5.3-linux-x64/blender"):
+        if candidate.is_file():
+            return str(candidate)
+    return "blender"
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--character", choices=sorted(CHARACTERS), required=True)
@@ -88,7 +104,7 @@ def main(argv=None):
     parser.add_argument("--width", type=int, default=720)
     parser.add_argument("--height", type=int, default=1280)
     parser.add_argument("--engine", default="BLENDER_EEVEE_NEXT")
-    parser.add_argument("--blender", default=os.getenv("CAST_BLENDER", "blender"))
+    parser.add_argument("--blender", default=default_blender("CAST_BLENDER"))
     parser.add_argument("--out", type=Path, required=True)
     render(parser.parse_args(argv))
 

@@ -287,6 +287,13 @@ class Library:
             (folder / old).unlink(missing_ok=True)
 
         duration = meta.get("duration") or heard.get("duration")
+        if not duration:  # an archived source keeps its duration in the archive record
+            from .pipeline.source_archive import RECORD
+
+            try:
+                duration = json.loads((job_dir / RECORD).read_text(encoding="utf-8")).get("duration")
+            except (OSError, ValueError):
+                duration = None
         if not duration and (job_dir / "source.mp4").exists():
             from .pipeline.nospeech import probe_duration
 

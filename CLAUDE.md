@@ -287,6 +287,15 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         clipforge-tts; setuptools < 81 for perth). chatterbox:natural / :lively (built-in voice) and
                         chatterbox:<kokoro key> = clone of a cached Kokoro reading (reference()), so dialogue keeps
                         each cast member's voice. Same interface as kokoro.py; _speak/_identity dispatch by prefix
+    source_archive.py   finished YouTube jobs can drop source.mp4 (disk): `python -m app.pipeline.source_archive [--apply]`
+                        (goes through POST /api/maintenance/archive-sources when the server runs — JobStore keeps jobs
+                        in memory). Eligible: done + YouTube link + file not shared with another job (a cache link of
+                        its own goes too). Keeps the link, transcript, clips, renders, posts, waveform.json; writes
+                        source_archive.json {url, bytes, duration} = the truth (JobStore._load derives
+                        Job.source_archived). ensure() re-downloads via ingest_cache.source_for: worker produce/render
+                        do it first (Stage.downloading), POST /jobs/{id}/source/restore = worker task "restore"
+                        (SourceArchived.jsx button); interactive endpoints 409 with RESTORE_HINT. Real restore: 20 MB
+                        in 9.2 s, same size and duration as before
     model_registry.py   app/model_registry.json: every model/tool, version, measured VRAM, licence + licence_checked
                         (true only with a licence_source). `python -m app.model_registry --check` lists entries blocking
                         monetized use (non-commercial or unchecked: all of them until someone reads the licences)
@@ -847,7 +856,9 @@ desktop packaging, video Q&A, Blender and ComfyUI can wait until the narration w
   ~/.local/share/clipforge-ltx-trial (never run; its 18 GB fp32 PixArt T5 was the only unshared part — the ComfyUI LTX
   path uses ai-models/ltx-video-2b). Growth stops: best-of-N deletes rejected takes and pre-mirror originals
   (visuals.discard); benchmarks hard-link stills instead of copying; `python benchmarks/prune.py [--apply]` keeps
-  results/sheets/cuts/wavs only. The Blender ClipForge uses still lives in Windows Temp: move it somewhere stable.
+  results/sheets/cuts/wavs only. Blender moved to C:\\Tools\\blender-4.5.3-windows-x64 (+ Linux copy in
+  ~/.local/share/blender); the scripts find it without CAST_BLENDER / WALKIES_BLENDER. Sources of 7 finished
+  YouTube jobs archived: 1.67 GB (source_archive.py).
 - [x] **3D animated cast (CC0).** scripts/cast/render_3d_shot.py + blender_shot.py: Quaternius "RPG Characters" and
   "Animated Human" (OpenGameArt, CC0 License.txt; backend/data/cast_assets/quaternius, not in git) rendered by Windows
   Blender 4.5.3 Eevee (use the Windows-unpacked copy: a WSL-unpacked one has case-sensitive folders, Python fails)

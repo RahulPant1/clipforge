@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../../api.js'
+import SourceArchived from '../SourceArchived.jsx'
 import { fmt } from '../../util.js'
 
 // YouTube chapter lines: "0:00 Title", hours when the video is that long
@@ -84,7 +85,9 @@ export default function LearnStep({ job, busy, act }) {
   return (
     <div className="learn learn-desktop">
       <div className="learn-top">
-        <video ref={player} src={api.fileUrl(job.id, 'source.mp4')} controls preload="metadata" />
+        {job.source_archived
+          ? <SourceArchived job={job} act={act} busy={busy} />
+          : <video ref={player} src={api.fileUrl(job.id, 'source.mp4')} controls preload="metadata" />}
         <div className="card">
           <div className="learn-h"><h3>Chapters</h3>
             <button className="btn sm ghost" onClick={copy} title="YouTube description format">{copied ? 'Copied' : 'Copy for YouTube'}</button>

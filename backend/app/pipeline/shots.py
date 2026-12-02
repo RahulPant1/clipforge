@@ -4,7 +4,7 @@ A storyboard scene used to be one prompt and one asset. A Shot says what the sce
 members from the cast bible, who speaks, where they look, location, action and the render route. This module
 is the only place that turns a Shot into
   - an image prompt: framing words + look direction + location + action, wrapped by cast.shot_prompt() so each
-    character's fixed description is repeated word for word, and the first character's portrait as reference;
+    character's fixed description is repeated word for word, and the first human's portrait for the face adapter;
   - shot QA inputs for shot_qa.score_cut: the motion band (kind), the eyeline side, and an identity reference
     only for an approved keyframe of the shot itself (SSIM against a cast portrait on grey would be meaningless).
 Older drafts carry no shot: from_scene() reads them as one untyped "insert" with the scene prompt as action.
@@ -53,9 +53,13 @@ def prompt(shot: Shot) -> str:
 
 def visual_prompt(shot: Shot, *, aspect: str = "portrait", seed: int | None = None,
                   reference_image: str | None = None) -> VisualPrompt:
-    """reference_image overrides the cast portrait (e.g. the draft's own continuity image)."""
-    return VisualPrompt(prompt=prompt(shot)[:1000], aspect=aspect, seed=seed,
-                        reference_image=reference_image or cast.reference(shot.cast))
+    """The first human character's portrait goes to the face adapter (identity_image). The portrait is never the
+    img2img start image: at denoise 0.65 that copies its head-and-shoulders layout into every shot. Animated cast
+    get text only — the adapter did not hold their designs at a late start (ipadapter_trial). reference_image =
+    the draft's own continuity image, unchanged."""
+    humans = [ident for ident in shot.cast if cast.get(ident).kind == "human"]
+    return VisualPrompt(prompt=prompt(shot)[:1000], aspect=aspect, seed=seed, reference_image=reference_image,
+                        identity_image=cast.reference(humans) if humans else None)
 
 
 def qa_kind(shot: Shot | None) -> str:

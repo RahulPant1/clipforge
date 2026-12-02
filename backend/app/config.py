@@ -13,6 +13,11 @@ class Settings(BaseSettings):
     comfyui_dir: Path = Path.home() / ".local/share/clipforge-comfy-benchmark"
     kokoro_dir: Path = Path.home() / ".local/share/clipforge-kokoro"
     comfyui_checkpoint: str = "sdxl_lightning_4step.safetensors"
+    # Human cast shots: IP-Adapter plus-face on the cast portrait (benchmarks/ipadapter_trial.py). Starting at 25 % of
+    # the steps keeps the shot's framing; from step 0 every shot turned into the portrait. Needs the IPAdapter nodes.
+    cast_identity: bool = True
+    cast_identity_weight: float = 0.7
+    cast_identity_start: float = 0.25
     # History of every video + its shorts (library.py): readable folders + "ClipForge history.xlsx".
     # Default data/library; e.g. /mnt/c/Users/<you>/Videos/ClipForge to browse it in Windows (files copied there).
     library_dir: Path | None = None

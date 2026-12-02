@@ -667,6 +667,7 @@ class StoryboardRequest(BaseModel):
 class VisualPrompt(BaseModel):
     aspect: StudioAspect = "portrait"
     reference_image: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")
+    identity_image: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")  # a cast portrait for the face adapter
     prompt: str = Field(min_length=1, max_length=1000)
     seed: int | None = Field(None, ge=0, le=2**32 - 1)
 

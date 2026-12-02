@@ -786,7 +786,9 @@ desktop packaging, video Q&A, Blender and ComfyUI can wait until the narration w
   0.15, kitchen 0.29, cafe 0.26). Limits: full-body faces are too small to gain (Asha street 0.36 → 0.38); expressions
   drift toward the portrait's; animated designs (Bolt, Nori) are NOT held at a late start (design is set in the first
   Lightning step). ~7.5 s per adapter image vs 4.7 text, peak 7.66 GB GPU-wide.
-  [ ] Use face 0.7 / start 0.25 for human cast shots in storyboard jobs; [ ] animated cast via 3D assets (Quaternius CC0,
+  [x] Human cast shots in storyboard jobs: VisualPrompt.identity_image = first human's portrait → IPAdapterAdvanced
+  (CAST_IDENTITY / _WEIGHT 0.7 / _START 0.25; ComfyUI loads custom nodes only for such a batch; missing setup →
+  prompt only; scripts/setup_cast_identity.sh). Cast shots never img2img from the portrait. [ ] animated cast via 3D assets (Quaternius CC0,
   Blender path) or a per-character LoRA; [ ] a face pass for wide shots.
 - [ ] **Broader visual continuity.** Check more diverse camera changes and recurring episodes.
 - [ ] **Thumbnail variations.** Compare alternate frames and title treatments together in the publishing review.

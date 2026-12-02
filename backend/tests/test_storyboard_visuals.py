@@ -29,7 +29,7 @@ def test_failed_image_stops_batch_and_preserves_prior_result(monkeypatch, tmp_pa
     from contextlib import nullcontext
 
     monkeypatch.setattr(settings, "data_dir", tmp_path)
-    monkeypatch.setattr(visuals, "_server", lambda: nullcontext((None, "")))
+    monkeypatch.setattr(visuals, "_server", lambda **_: nullcontext((None, "")))
     calls = []
 
     def generate(_session, _base, item):
@@ -74,7 +74,7 @@ def test_gpu_memory_retry_resumes_after_saved_images(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "data_dir", tmp_path)
     attempts = []
 
-    def server(low_memory=False):
+    def server(low_memory=False, custom_nodes=False):
         return nullcontext((low_memory, ""))
 
     def generate(low_memory, _base, item):
@@ -191,3 +191,36 @@ def test_reference_workflow_conditions_landscape_pixels():
     assert anchored["4"]["inputs"]["image"] == "reference.png"
     assert anchored["5"]["inputs"]["latent_image"] == ["8", 0]
     assert anchored["5"]["inputs"]["denoise"] < 1
+
+
+def test_cast_identity_adds_the_face_adapter_or_falls_back(monkeypatch, tmp_path):
+    from contextlib import nullcontext
+
+    graph = visuals._workflow("a woman in a kitchen", 7, identity="asha.png")
+    assert graph["13"]["class_type"] == "IPAdapterAdvanced" and graph["5"]["inputs"]["model"] == ["13", 0]
+    assert graph["13"]["inputs"]["start_at"] == settings.cast_identity_start and graph["12"]["inputs"]["image"] == \
+        "asha.png"
+    assert "13" not in visuals._workflow("a street", 7)
+
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    servers, seen = [], []
+
+    def server(low_memory=False, custom_nodes=False):
+        servers.append(custom_nodes)
+        return nullcontext((None, ""))
+
+    def generate(_session, _base, item):
+        seen.append(item.identity_image)
+        return {"id": item.prompt}
+
+    monkeypatch.setattr(visuals, "_server", server)
+    monkeypatch.setattr(visuals, "_generate", generate)
+    portrait = "a" * 32
+    monkeypatch.setattr(visuals, "identity_setup", lambda: None)
+    visuals.generate([VisualPrompt(prompt="one", identity_image=portrait), VisualPrompt(prompt="two")])
+    assert servers == [True] and seen == [portrait, None]  # custom nodes only load when a shot needs them
+    monkeypatch.setattr(visuals, "identity_setup", lambda: "Cast identity needs the IPAdapter nodes")
+    visuals.generate([VisualPrompt(prompt="one", identity_image=portrait)])
+    assert servers == [True, False] and seen[-1] is None  # missing setup: prompt only, never a failed shot
+    visuals.generate([VisualPrompt(prompt="plain")])
+    assert servers[-1] is False

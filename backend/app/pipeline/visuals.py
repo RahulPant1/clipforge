@@ -102,7 +102,24 @@ def _server(low_memory: bool = False, custom_nodes: bool = False):
                         server.wait()
 
 
-def _workflow(prompt: str, seed: int, *, landscape: bool = False, reference: str | None = None) -> dict:
+IDENTITY_ADAPTER = "ip-adapter-plus-face_sdxl_vit-h.safetensors"
+IDENTITY_ENCODER = "CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors"
+
+
+def identity_setup() -> str | None:
+    """None when the face adapter can run, else what is missing (run scripts/setup_cast_identity.sh)."""
+    root = settings.comfyui_dir.expanduser() / "ComfyUI"
+    needed = {
+        "ComfyUI_IPAdapter_plus nodes": root / "custom_nodes/ComfyUI_IPAdapter_plus/__init__.py",
+        IDENTITY_ADAPTER: root / "models/ipadapter" / IDENTITY_ADAPTER,
+        IDENTITY_ENCODER: root / "models/clip_vision" / IDENTITY_ENCODER,
+    }
+    missing = [name for name, path in needed.items() if not path.is_file()]
+    return f"Cast identity needs {', '.join(missing)}" if missing else None
+
+
+def _workflow(prompt: str, seed: int, *, landscape: bool = False, reference: str | None = None,
+              identity: str | None = None) -> dict:
     width, height = (HEIGHT, WIDTH) if landscape else (WIDTH, HEIGHT)
     graph = {
         "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": settings.comfyui_checkpoint}},
@@ -121,6 +138,15 @@ def _workflow(prompt: str, seed: int, *, landscape: bool = False, reference: str
         graph["4"] = {"class_type": "LoadImage", "inputs": {"image": reference}}
         graph["8"] = {"class_type": "VAEEncode", "inputs": {"pixels": ["4", 0], "vae": ["1", 2]}}
         graph["5"]["inputs"].update(latent_image=["8", 0], denoise=0.65)
+    if identity:
+        graph["10"] = {"class_type": "IPAdapterModelLoader", "inputs": {"ipadapter_file": IDENTITY_ADAPTER}}
+        graph["11"] = {"class_type": "CLIPVisionLoader", "inputs": {"clip_name": IDENTITY_ENCODER}}
+        graph["12"] = {"class_type": "LoadImage", "inputs": {"image": identity}}
+        graph["13"] = {"class_type": "IPAdapterAdvanced", "inputs": {
+            "model": ["1", 0], "ipadapter": ["10", 0], "image": ["12", 0], "clip_vision": ["11", 0],
+            "weight": settings.cast_identity_weight, "weight_type": "linear", "combine_embeds": "concat",
+            "start_at": settings.cast_identity_start, "end_at": 1.0, "embeds_scaling": "V only"}}
+        graph["5"]["inputs"]["model"] = ["13", 0]
     return graph
 
 
@@ -154,7 +180,14 @@ def _generate(session: requests.Session, base: str, item: VisualPrompt) -> dict:
         upload.raise_for_status()
         result = upload.json()
         reference = "/".join(part for part in (result.get("subfolder"), result["name"]) if part)
-    graph = _workflow(prompt, seed, landscape=landscape, reference=reference)
+    identity = None
+    if item.identity_image:
+        upload = session.post(base + "/upload/image", timeout=15, files={
+            "image": ("identity.png", image_path(item.identity_image).read_bytes(), "image/png")})
+        upload.raise_for_status()
+        result = upload.json()
+        identity = "/".join(part for part in (result.get("subfolder"), result["name"]) if part)
+    graph = _workflow(prompt, seed, landscape=landscape, reference=reference, identity=identity)
     response = session.post(base + "/prompt", json={"prompt": graph}, timeout=15)
     response.raise_for_status()
     job_id = response.json()["prompt_id"]
@@ -197,6 +230,12 @@ def generate(images: list[VisualPrompt], *, progress=None) -> list[dict]:
     if any(not item.prompt.strip() for item in images):
         raise ValueError("Enter an image prompt for every selected scene")
     _root().mkdir(parents=True, exist_ok=True)
+    identity = any(item.identity_image for item in images)
+    if identity and (not settings.cast_identity or identity_setup()):
+        logging.info("Cast identity off (%s): generating from the prompt only",
+                     identity_setup() or "CAST_IDENTITY=false")
+        images = [item.model_copy(update={"identity_image": None}) for item in images]
+        identity = False
     results = []
     def render_remaining(session, base):
         for index in range(len(results), len(images)):
@@ -208,12 +247,12 @@ def generate(images: list[VisualPrompt], *, progress=None) -> list[dict]:
                 progress(index, result)
 
     try:
-        with _server() as (session, base):
+        with _server(custom_nodes=identity) as (session, base):
             render_remaining(session, base)
     except ImageMemoryError:
         logging.info("Retrying unfinished images with ComfyUI low-memory mode")
         try:
-            with _server(low_memory=True) as (session, base):
+            with _server(low_memory=True, custom_nodes=identity) as (session, base):
                 render_remaining(session, base)
         except (RuntimeError, OSError, ValueError, KeyError, IndexError) as error:
             results.append({"error": _failure_message(error)})

@@ -35,14 +35,16 @@ def test_prompt_puts_framing_look_and_fixed_traits_together():
     assert "Vikram listening" in reaction
 
 
-def test_visual_prompt_uses_the_portrait_unless_overridden(monkeypatch):
+def test_visual_prompt_sends_the_human_portrait_to_the_face_adapter(monkeypatch):
     portrait = image()
     monkeypatch.setattr(cast, "reference", lambda ids: portrait if ids else None)
-    shot = Shot(kind="wide", cast=["nori", "ott"], action="splashing in puddles")
-    assert shots.visual_prompt(shot, aspect="landscape", seed=5).reference_image == portrait
+    human = shots.visual_prompt(Shot(kind="wide", cast=["nori", "asha"], action="crossing a road"), seed=5)
+    assert human.identity_image == portrait and human.reference_image is None  # never img2img from the portrait
+    animated = shots.visual_prompt(Shot(kind="wide", cast=["nori", "ott"], action="splashing in puddles"))
+    assert animated.identity_image is None and animated.reference_image is None
     own = image()
-    assert shots.visual_prompt(shot, reference_image=own).reference_image == own
-    assert shots.visual_prompt(Shot(kind="insert", action="a key on a table")).reference_image is None
+    assert shots.visual_prompt(Shot(kind="close_up", cast=["mei"]), reference_image=own).reference_image == own
+    assert shots.visual_prompt(Shot(kind="insert", action="a key on a table")).identity_image is None
 
 
 def test_plan_checks():
@@ -121,5 +123,5 @@ def test_storyboard_job_uses_the_shot_and_the_cast_portrait(monkeypatch):
             break
         time.sleep(0.01)
     assert "Mei speaking" in seen[0].prompt and cast.get("mei").description in seen[0].prompt
-    assert seen[0].reference_image == portrait
+    assert seen[0].identity_image == portrait and seen[0].reference_image is None
     assert seen[1].prompt == "A rainy street" and seen[1].reference_image is None

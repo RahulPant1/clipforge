@@ -7,8 +7,8 @@ from threading import Lock
 from uuid import uuid4
 
 from ..files import atomic_output
-from ..models import VisualPrompt
-from . import script_short, visuals
+from ..models import Shot, VisualPrompt
+from . import script_short, shots, visuals
 
 log = logging.getLogger(__name__)
 _PENDING = {"queued", "running"}
@@ -58,10 +58,16 @@ class StoryboardJobs:
         if reference_image:
             visuals.image_path(reference_image)
         seed = draft.get("reference_comparison_seed")
-        requested = [VisualPrompt(prompt=anchor + scenes[index]["prompt"].strip(),
-                                  reference_image=reference_image, aspect=draft.get("aspect", "portrait"),
-                                  seed=(seed + index) % (2**32) if seed is not None else None)
-                     for index in indexes]
+        def request(index):
+            scene_seed = (seed + index) % (2**32) if seed is not None else None
+            shot = scenes[index].get("shot")
+            if shot and shot.get("cast"):  # a cast shot: the characters' fixed traits + their portrait
+                return shots.visual_prompt(Shot.model_validate(shot), aspect=draft.get("aspect", "portrait"),
+                                           seed=scene_seed, reference_image=reference_image)
+            return VisualPrompt(prompt=anchor + scenes[index]["prompt"].strip(), reference_image=reference_image,
+                                aspect=draft.get("aspect", "portrait"), seed=scene_seed)
+
+        requested = [request(index) for index in indexes]
         with self._lock:
             if path in self._active or len(self._active) >= 8:
                 raise RuntimeError("Storyboard generation is already queued or its queue is full.")

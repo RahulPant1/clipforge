@@ -257,6 +257,14 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         reference(ids) = first portrait for img2img. CLI --build/--sheet/--list. Measured: 24 refs in
                         80 s, but portrait vs full body of the SAME character drift (face, clothing colour, Bolt's
                         whole design): text + seed alone don't hold identity → image-conditioned identity is next
+    shots.py            shot spec (plan phase 1): models.Shot = kind (establishing|wide|two_shot|over_shoulder|close_up|
+                        reaction|insert), cast ids, speaker (in cast), look (camera|screen_left|screen_right), location,
+                        action, render (still|pan_zoom|ltx|footage|lip_sync), reference_image (approved keyframe).
+                        StoryboardScene.shot (None = older draft → from_scene() = untyped insert). prompt() = framing +
+                        look + action + location inside cast.shot_prompt(); storyboard_jobs uses it for cast shots
+                        (+ the portrait as reference). qa_inputs() → score_cut kinds/looks/keyframe references
+                        (ScriptShortRequest.shots, excluded from the cut key). check() = unknown cast, empty close-ups,
+                        same-side eyelines on a cut between different characters. API /api/cast, /shots/check
     model_registry.py   app/model_registry.json: every model/tool, version, measured VRAM, licence + licence_checked
                         (true only with a licence_source). `python -m app.model_registry --check` lists entries blocking
                         monetized use (non-commercial or unchecked: all of them until someone reads the licences)

@@ -683,6 +683,32 @@ class SaveVisual(BaseModel):
     motion: bool | SceneMotion = True
 
 
+ShotKind = Literal["establishing", "wide", "two_shot", "over_shoulder", "close_up", "reaction", "insert"]
+ShotLook = Literal["camera", "screen_left", "screen_right"]
+ShotRender = Literal["still", "pan_zoom", "ltx", "footage", "lip_sync"]
+
+
+class Shot(BaseModel):
+    """What one scene shows: framing, who is in it, who speaks, where they look, and what renders it.
+    Cast ids come from the cast bible (pipeline/cast.py); shots.py turns this into prompts and QA inputs."""
+    kind: ShotKind = "insert"
+    cast: list[str] = Field(default_factory=list, max_length=4)
+    speaker: str | None = Field(None, max_length=40)
+    look: ShotLook | None = None
+    location: str = Field("", max_length=200)
+    action: str = Field("", max_length=600)
+    render: ShotRender = "still"
+    reference_image: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")  # approved keyframe for identity QA
+
+    @model_validator(mode="after")
+    def _speaker_in_shot(self):
+        if len(set(self.cast)) != len(self.cast):
+            raise ValueError("List each character once per shot")
+        if self.speaker is not None and self.speaker not in self.cast:
+            raise ValueError("The speaker must be one of the characters in the shot")
+        return self
+
+
 class StoryboardScene(BaseModel):
     line: int = Field(ge=0)
     prompt: str = Field(max_length=600)
@@ -690,6 +716,7 @@ class StoryboardScene(BaseModel):
     text: str = Field("", max_length=4800)
     asset_id: str | None = Field(None, pattern=r"^[0-9a-f]{24}$")
     motion: SceneMotion | None = None
+    shot: Shot | None = None  # None = an older draft: one untyped scene
 
 
 CastKind = Literal["human", "animated"]
@@ -766,6 +793,7 @@ class ScriptShortRequest(ScriptNarrationRequest, ScriptCaptionOptions):
     preview_id: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")
     scene_starts: list[int] | None = Field(None, max_length=6)
     scene_offsets: list[float | None] | None = Field(None, max_length=6)
+    shots: list[Shot | None] | None = Field(None, max_length=6)  # per scene, for Check shots
 
 
 class ScriptShortDraft(ScriptCaptionOptions):

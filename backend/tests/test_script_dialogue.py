@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 
 from app.config import settings
-from app.models import ScriptNarrationRequest, ScriptShortRequest
+from app.models import ScriptNarrationRequest, ScriptShortRequest, Shot
 from app.pipeline import caption_layout, dub, kokoro, script_short, shot_qa, tts
 
 pytestmark = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
@@ -211,7 +211,11 @@ def test_captions_move_off_faces_per_scene(engines, tmp_path, monkeypatch):
     layout = json.loads((cached / "caption_layout.json").read_text())
     assert [item["position"] for item in layout] == ["bottom", "low"]
     report = script_short.check_cut(request.model_copy(update={"cut_token": token}))
-    assert len(report["shots"]) == 2
+    assert len(report["shots"]) == 2 and {shot["kind"] for shot in report["shots"]} == {"any"}
+    planned = request.model_copy(update={"cut_token": token, "shots": [
+        Shot(kind="establishing", render="pan_zoom"), Shot(kind="reaction", cast=["asha"], render="ltx")]})
+    assert script_short._cut_key(planned) == token  # shot metadata does not invalidate the cached cut
+    assert [shot["kind"] for shot in script_short.check_cut(planned)["shots"]] == ["establishing", "reaction"]
 
     monkeypatch.setattr(settings, "script_captions_avoid_faces", False)
     assert script_short._cut_key(request) != token  # the setting is part of the cached cut

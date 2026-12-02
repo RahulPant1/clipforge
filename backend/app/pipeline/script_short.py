@@ -39,6 +39,7 @@ from . import (
     script_graphics,
     sfx,
     shot_qa,
+    shots,
     studio,
     tts,
 )
@@ -564,7 +565,8 @@ def _cut_key(request: ScriptShortRequest) -> str | None:
             paths.append(track)
         stamps = [(str(path.resolve()), _file_stamp(path)) for path in paths]
         narration_source = _narration_settings(request)[0]
-        mix = request.model_dump(mode="json", exclude={"cut_token", "title", "publish", "draft_id", "previous_id"})
+        mix = request.model_dump(mode="json", exclude={"cut_token", "title", "publish", "draft_id", "previous_id",
+                                                           "shots"})
         style = [brand.load().model_dump(mode="json"), repr(get_preset(request.caption_preset)),
                  settings.script_captions_avoid_faces]
         return _voice_key([_CUT_SESSION, mix, stamps, narration_source, style])
@@ -661,7 +663,11 @@ def check_cut(request: ScriptShortRequest) -> dict:
             positions = [request.caption_position] * len(starts)
         height = 608 if request.aspect == "landscape" else 1920
         bands = [shot_qa.caption_band(position, request.caption_preset, height=height) for position in positions]
-    report = shot_qa.score_cut(path / "short.mp4", starts, bands=bands)
+    kinds = looks = references = None
+    if request.shots and len(request.shots) == len(starts):
+        kinds, looks, references = shots.qa_inputs(request.shots)
+    report = shot_qa.score_cut(path / "short.mp4", starts, bands=bands, kinds=kinds, looks=looks,
+                               references=references)
     report.pop("video", None)
     return report
 

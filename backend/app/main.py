@@ -28,6 +28,7 @@ from .models import (
     BrandKit,
     BrandVoice,
     BrollPlacement,
+    CastMember,
     Clip,
     ClipAdd,
     ClipEdit,
@@ -72,6 +73,7 @@ from .models import (
     Segment,
     SentencePickup,
     SentencePickups,
+    Shot,
     SmartJudge,
     SmartTopic,
     SpeakRequest,
@@ -95,6 +97,7 @@ from .pipeline import (
     broll,
     broll_plan,
     capture,
+    cast,
     cover,
     discover,
     downloader_runtime,
@@ -112,6 +115,7 @@ from .pipeline import (
     scenes,
     script_short,
     sfx,
+    shots,
     storyboard,
     studio,
     themes,
@@ -647,6 +651,40 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
         if token:
             headers["X-Cut-Token"] = token
         return Response(video, media_type="video/mp4", headers=headers)
+
+    @app.get("/api/cast")
+    def list_cast() -> dict:
+        return {"items": [member.model_dump() for member in cast.members()], "styles": cast.styles()}
+
+    @app.put("/api/cast/{ident}")
+    def save_cast_member(ident: str, body: CastMember) -> dict:
+        if body.id != ident:
+            raise HTTPException(400, "The character id does not match the address")
+        return cast.save(body).model_dump()
+
+    @app.post("/api/cast/build")
+    def build_cast(ids: list[str]) -> dict:
+        known = {member.id for member in cast.members()}
+        if not ids or any(ident not in known for ident in ids):
+            raise HTTPException(400, "Choose characters from the cast")
+        try:
+            built = gpu_work(lambda: cast.build(ids))
+        except RuntimeError as error:
+            raise HTTPException(502, str(error)) from None
+        return {"items": [member.model_dump() for member in built]}
+
+    @app.post("/api/script-shorts/shots/check")
+    def check_shot_plan(body: list[Shot | None]) -> dict:
+        if len(body) > 6:
+            raise HTTPException(400, "A short has up to six shots")
+        problems = shots.check(body)
+        prompts = []
+        for shot in body:
+            try:
+                prompts.append(shots.prompt(shot) if shot else None)
+            except KeyError:
+                prompts.append(None)
+        return {"problems": problems, "prompts": prompts}
 
     @app.post("/api/script-shorts/check-cut")
     def check_script_cut(body: ScriptShortRequest) -> dict:

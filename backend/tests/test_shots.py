@@ -1,0 +1,125 @@
+"""Shot spec: validation, prompts, plan checks, QA inputs, older drafts, API and storyboard jobs."""
+import uuid
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+from pydantic import ValidationError
+
+from app.models import Shot, StoryboardScene
+from app.pipeline import cast, shots, visuals
+
+
+def image() -> str:
+    ident = uuid.uuid4().hex
+    visuals._root().mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (48, 64), "grey").save(visuals._root() / f"{ident}.png")
+    return ident
+
+
+def test_shot_validation():
+    with pytest.raises(ValidationError, match="speaker must be one of"):
+        Shot(kind="close_up", cast=["asha"], speaker="vikram")
+    with pytest.raises(ValidationError, match="once per shot"):
+        Shot(kind="two_shot", cast=["asha", "asha"])
+
+
+def test_prompt_puts_framing_look_and_fixed_traits_together():
+    shot = Shot(kind="close_up", cast=["asha"], speaker="asha", look="screen_left",
+                location="a small kitchen at night", action="holding a brass key")
+    text = shots.prompt(shot)
+    assert text.startswith(cast.styles()["photo"])
+    assert "close-up shot, head and shoulders, Asha speaking, looking toward screen left, holding a brass key, " \
+           "in a small kitchen at night. Featuring Asha: " + cast.get("asha").description in text
+    reaction = shots.action_text(Shot(kind="reaction", cast=["vikram"], speaker="vikram"))
+    assert "Vikram listening" in reaction
+
+
+def test_visual_prompt_uses_the_portrait_unless_overridden(monkeypatch):
+    portrait = image()
+    monkeypatch.setattr(cast, "reference", lambda ids: portrait if ids else None)
+    shot = Shot(kind="wide", cast=["nori", "ott"], action="splashing in puddles")
+    assert shots.visual_prompt(shot, aspect="landscape", seed=5).reference_image == portrait
+    own = image()
+    assert shots.visual_prompt(shot, reference_image=own).reference_image == own
+    assert shots.visual_prompt(Shot(kind="insert", action="a key on a table")).reference_image is None
+
+
+def test_plan_checks():
+    plan = [Shot(kind="close_up", cast=["asha"], speaker="asha", look="screen_left"),
+            Shot(kind="close_up", cast=["vikram"], speaker="vikram", look="screen_left"),
+            Shot(kind="reaction"), Shot(kind="two_shot", cast=["mei"]), Shot(cast=["ghost"]), None]
+    problems = shots.check(plan)
+    assert any("Shots 1 and 2" in p and "face each other" in p for p in problems)
+    assert any("Shot 3: a reaction needs a character" in p for p in problems)
+    assert any("Shot 4: a two-shot needs two characters" in p for p in problems)
+    assert any("Shot 5: unknown character ghost" in p for p in problems)
+    fixed = [plan[0], plan[1].model_copy(update={"look": "screen_right"})]
+    assert shots.check(fixed) == []
+
+
+def test_qa_inputs_map_kinds_looks_and_keyframes():
+    keyframe = image()
+    plan = [Shot(kind="establishing", render="ltx"), Shot(kind="close_up", cast=["asha"], speaker="asha",
+                                                         look="screen_right", render="lip_sync"),
+            Shot(kind="reaction", cast=["vikram"], look="camera", render="ltx", reference_image=keyframe),
+            Shot(kind="insert", render="still"), None]
+    kinds, looks, references = shots.qa_inputs(plan)
+    assert kinds == ["establishing", "speaking", "reaction", "still", "any"]
+    assert looks == [None, "screen_right", None, None, None]  # "camera" has no side to check
+    assert references[2] == visuals.image_path(keyframe) and references.count(None) == 4
+
+
+def test_older_scenes_read_as_untyped_inserts():
+    old = StoryboardScene(line=0, prompt="a lighthouse at dusk", motion="still")
+    assert shots.from_scene(old) == Shot(kind="insert", action="a lighthouse at dusk", render="still")
+    typed = StoryboardScene(line=1, prompt="", shot=Shot(kind="wide", cast=["pip"]))
+    assert shots.from_scene(typed).cast == ["pip"]
+
+
+def test_api_lists_cast_and_checks_a_plan(monkeypatch):
+    from app.main import create_app
+
+    client = TestClient(create_app(start_worker=False))
+    listed = client.get("/api/cast").json()
+    assert {"asha", "bolt"} <= {item["id"] for item in listed["items"]} and "photo" in listed["styles"]
+    saved = client.put("/api/cast/ravi", json={"id": "ravi", "name": "Ravi", "description": "curly hair"})
+    assert saved.status_code == 200 and not saved.json()["starter"]
+    assert client.put("/api/cast/ravi", json={"id": "other", "name": "X", "description": "y"}).status_code == 400
+    checked = client.post("/api/script-shorts/shots/check", json=[
+        {"kind": "close_up", "cast": ["ravi"], "speaker": "ravi"}, None]).json()
+    assert checked["problems"] == [] and "Featuring Ravi: curly hair" in checked["prompts"][0]
+    assert checked["prompts"][1] is None
+    assert client.post("/api/cast/build", json=["nobody"]).status_code == 400
+
+
+def test_storyboard_job_uses_the_shot_and_the_cast_portrait(monkeypatch):
+    import time
+
+    from app.models import ScriptShortDraft
+    from app.pipeline import script_short
+    from app.pipeline.storyboard_jobs import StoryboardJobs
+
+    portrait = image()
+    monkeypatch.setattr(cast, "reference", lambda ids: portrait if ids else None)
+    draft = script_short.save_draft(ScriptShortDraft(storyboard=[
+        {"line": 0, "prompt": "old prompt", "shot": {"kind": "close_up", "cast": ["mei"], "speaker": "mei"}},
+        {"line": 1, "prompt": "A rainy street"},
+    ]))
+    seen = []
+
+    def generate(items, *, progress):
+        seen.extend(items)
+        for index in range(len(items)):
+            progress(index, {"id": image()})
+
+    monkeypatch.setattr(visuals, "generate", generate)
+    jobs = StoryboardJobs()
+    jobs.submit(draft["id"], [0, 1], lambda fn: fn())
+    for _ in range(200):
+        if jobs.get(draft["id"])["status"] == "ready":
+            break
+        time.sleep(0.01)
+    assert "Mei speaking" in seen[0].prompt and cast.get("mei").description in seen[0].prompt
+    assert seen[0].reference_image == portrait
+    assert seen[1].prompt == "A rainy street" and seen[1].reference_image is None

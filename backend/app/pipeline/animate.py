@@ -9,6 +9,10 @@ ComfyUI (visuals._server(video=True)):
        0.3 holds the face without freezing motion) brings the last frame back to the still.
   wan  Wan 2.2 TI2V 5B (Apache-2.0) as GGUF Q5_K_M + UMT5 GGUF + Wan 2.2 VAE, native Wan22ImageToVideoLatent
        with the still as the start image, at PORTRAIT_WAN.
+Measured on two run-5 stills (2.7-2.9 s each): LTX ~20 s per shot, 7.3 GB peak, faces 0.58 / 0.54, a head turn
+with a blurred moving hand; Wan ~225 s per shot (11x), 6.7 GB peak but WSL MemAvailable down to 131 MiB, faces
+0.62 / 0.58 and natural speaking gestures with sharp hands. LTX is the default; Wan is for final renders once
+WSL has more memory (.wslconfig).
 The clip is scaled to the short's frame (720x1280 / 1280x720) and saved as B-roll "Generated/AI motion …". Cast
 identity through the clip is checked afterwards by Check shots (face_id.cast_match on the cut), like any shot.
 """
@@ -52,6 +56,12 @@ def setup(engine: str) -> str | None:
     missing = [name for folder, name in files.items() if not (root / folder / name).exists()]
     if engine == "wan" and not (root.parent / "custom_nodes/ComfyUI-GGUF/__init__.py").is_file():
         missing.append("ComfyUI-GGUF nodes")
+    if engine == "wan":  # the GGUF UMT5 tokenizer needs protobuf + sentencepiece in ComfyUI's venv
+        python = settings.comfyui_dir.expanduser() / "venv/bin/python"
+        found = python.is_file() and not subprocess.run(
+            [str(python), "-c", "import google.protobuf, sentencepiece"], capture_output=True).returncode
+        if not found:
+            missing.append("protobuf + sentencepiece in ComfyUI's venv")
     return f"{engine.upper()} motion needs {', '.join(missing)}" if missing else None
 
 

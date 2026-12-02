@@ -296,6 +296,21 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         do it first (Stage.downloading), POST /jobs/{id}/source/restore = worker task "restore"
                         (SourceArchived.jsx button); interactive endpoints 409 with RESTORE_HINT. Real restore: 20 MB
                         in 9.2 s, same size and duration as before
+    ambient_bed.py      room tone under story shorts (requests with shot specs; SCRIPT_ROOM_TONE): kind_for(location) →
+                        room | rain | city | outdoors, numpy-shaped noise (swells, droplets) at -50 / -44 / -42 / -37 dBFS
+                        RMS, crossfaded on scene boundaries, seeded → mixed as the ambience input; kinds join the cut key
+    animate.py          AI motion = image-to-video from a checked still ("ai-motion" SceneMotion, POST .../broll under
+                        gpu_work; story_e2e --motion ltx|wan): LTX 2B (default, ~20 s per 2.7 s shot, end guide 0.3,
+                        upscaler + refine, 256x448 → 720x1280) or Wan 2.2 5B GGUF (MOTION_ENGINE=wan, ~225 s/shot,
+                        WSL RAM down to 131 MiB — raise .wslconfig memory first). Clips are cast-checked and re-rendered
+                        with a new seed (attempts); AI motion clips HOLD their last frame, never loop (_fill_mode)
+    explainer.py        whiteboard explainer (the wa1 format, CPU only): story model plans a beat per narration line
+                        (heading, 1-3 emoji icons, optional code) → Pillow frames (heading writes on, icons wipe in,
+                        code types, drawn marker pen) → MP4 with the levelled narration. python -m app.pipeline.explainer
+                        Measured: 33 s DNS explainer in 30 s end to end, -15.9 LUFS
+  workers/lipsync_worker.py  EXPERIMENTAL (not wired in): MuseTalk 1.5 on our YuNet crops in the Chatterbox env (+ cv2,
+                        torchvision 0.21). 43 frames in 26 s, 5.1 GB, but the mouth came out blurred/darker with little
+                        shaping (256 px model, no landmark alignment) — worse than the un-synced Wan clip
     model_registry.py   app/model_registry.json: every model/tool, version, measured VRAM, licence + licence_checked
                         (true only with a licence_source). `python -m app.model_registry --check` lists entries blocking
                         monetized use (non-commercial or unchecked: all of them until someone reads the licences)
@@ -859,6 +874,14 @@ desktop packaging, video Q&A, Blender and ComfyUI can wait until the narration w
   results/sheets/cuts/wavs only. Blender moved to C:\Tools\blender-4.5.3-windows-x64 (+ Linux copy in
   ~/.local/share/blender); the scripts find it without CAST_BLENDER / WALKIES_BLENDER. Sources of 7 finished
   YouTube jobs archived: 1.67 GB (source_archive.py).
+- [x] **Gap-closing pass vs the WhatsApp samples (2026-12-03).** Writing: subtext rules + 2-14-word lines, markdown
+  stripped. Sound: ambient_bed.py room tone per scene + optional ACE-Step score (story_e2e --music). Two-shots: per-face
+  pass (visuals._refine_faces: 1024 px crop, masked repaint from the portrait, IP-Adapter weight 1.0, denoise 0.7 —
+  0.8 = 0.7 on Lightning) with faces matched to characters by face + clothing colour (face_id.assign; screen side
+  swapped faces once). Real two-shots: 0.31-0.39 → 0.49-0.71; one of two passed in 3 attempts (profiles score low),
+  clothing can still drift. Motion: animate.py (LTX default, Wan opt-in). Explainer: explainer.py. Lip-sync: MuseTalk
+  trial failed on quality (workers/lipsync_worker.py kept as an experiment). Story run 7 (LTX, two-shots, room tone,
+  score): every shot moves, 11 s; two two-shot clips lost a face to 0.48 → animate_many retries per clip.
 - [x] **3D animated cast (CC0).** scripts/cast/render_3d_shot.py + blender_shot.py: Quaternius "RPG Characters" and
   "Animated Human" (OpenGameArt, CC0 License.txt; backend/data/cast_assets/quaternius, not in git) rendered by Windows
   Blender 4.5.3 Eevee (use the Windows-unpacked copy: a WSL-unpacked one has case-sensitive folders, Python fails)

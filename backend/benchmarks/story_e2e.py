@@ -30,6 +30,9 @@ def main():
     parser.add_argument("--seed", type=int, default=7100)
     parser.add_argument("--model", default=settings.story_model, help="Ollama model that writes the story")
     parser.add_argument("--attempts", type=int, default=3, help="best-of-N takes per shot (1 = off)")
+    parser.add_argument("--expressive", action="store_true", help="Chatterbox clones of the cast's Kokoro voices")
+    parser.add_argument("--motion", choices=("auto", "parallax", "push", "pan-zoom"), default="auto")
+    parser.add_argument("--upscale", action="store_true", help="Real-ESRGAN 2x stills")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
@@ -43,7 +46,11 @@ def main():
         llm.unload()
     timings["story_s"] = round(time.monotonic() - began, 1)
     plan = [Shot.model_validate(shot) for shot in planned["shots"]]
-    requests = [shots.visual_prompt(shot, seed=args.seed + index) for index, shot in enumerate(plan)]
+    requests = [shots.visual_prompt(shot, seed=args.seed + index).model_copy(update={"upscale": args.upscale})
+                for index, shot in enumerate(plan)]
+    if args.expressive:
+        planned["line_voices"] = {line: voice.replace("kokoro:", "chatterbox:")
+                                  for line, voice in planned["line_voices"].items()}
     planned["prompts"] = [item.prompt for item in requests]
     planned["identity"] = [item.identity_image for item in requests]
     (args.out / "story.json").write_text(json.dumps(planned, indent=2, ensure_ascii=False) + "\n")
@@ -62,8 +69,9 @@ def main():
     planned["best_of"] = [{"passed": item.get("passed"), "attempts": item.get("attempts")} for item in images]
     for index, item in enumerate(images):
         shutil.copyfile(visuals.image_path(item["id"]), args.out / f"shot-{index + 1}.png")
-        assets.append(visuals.save(item["id"], "pan-zoom" if plan[index].kind in ("wide", "establishing")
-                                   else "push")["id"])
+        motion = args.motion if args.motion != "auto" else (
+            "pan-zoom" if plan[index].kind in ("wide", "establishing") else "push")
+        assets.append(visuals.save(item["id"], motion)["id"])
     timings["broll_s"] = round(time.monotonic() - began, 1)
     (args.out / "story.json").write_text(json.dumps(planned, indent=2, ensure_ascii=False) + "\n")
 

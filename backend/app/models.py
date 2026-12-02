@@ -668,6 +668,8 @@ class VisualPrompt(BaseModel):
     aspect: StudioAspect = "portrait"
     reference_image: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")
     identity_image: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")  # a cast portrait for the face adapter
+    model: Literal["sdxl", "flux"] | None = None  # None = settings.image_model
+    upscale: bool | None = None  # None = settings.image_upscale
     prompt: str = Field(min_length=1, max_length=1000)
     seed: int | None = Field(None, ge=0, le=2**32 - 1)
 
@@ -676,7 +678,7 @@ class VisualBatch(BaseModel):
     images: list[VisualPrompt] = Field(min_length=1, max_length=6)
 
 
-SceneMotion = Literal["pan-zoom", "push", "pan", "still"]
+SceneMotion = Literal["pan-zoom", "push", "pan", "still", "parallax"]
 
 
 class SaveVisual(BaseModel):

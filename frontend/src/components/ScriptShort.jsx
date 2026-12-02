@@ -825,7 +825,7 @@ export default function ScriptShort({ openDraftId }) {
             {voices.length > 0 && <optgroup label="Your trained voices">
               {voices.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </optgroup>}
-            {kokoroVoices.length > 0 && <optgroup label="Kokoro preset voices">
+            {kokoroVoices.length > 0 && <optgroup label="Preset voices">
               {kokoroVoices.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </optgroup>}
           </select></label>

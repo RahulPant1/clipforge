@@ -99,6 +99,7 @@ from .pipeline import (
     broll_plan,
     capture,
     cast,
+    chatterbox,
     cover,
     discover,
     downloader_runtime,
@@ -447,7 +448,7 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
     def list_script_shorts() -> dict:
         return {"items": script_short.recent(), "assets": script_short.assets(),
                 "max_seconds": script_short.MAX_SECONDS, "image_generation": visuals.status(),
-                "kokoro_voices": kokoro.voices(), "music_generation": music.available()}
+                "kokoro_voices": kokoro.voices() + chatterbox.voices(), "music_generation": music.available()}
 
     @app.get("/api/script-shorts/themes")
     def theme_library() -> dict:

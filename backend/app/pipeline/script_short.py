@@ -33,6 +33,7 @@ from . import (
     broll,
     caption_layout,
     captions,
+    chatterbox,
     dub,
     kokoro,
     narration_review,
@@ -131,6 +132,8 @@ def _identity(voice_id: str, version: int | None) -> tuple[list, int | None, Dub
     """What makes a recording in this voice reproducible, the version used, and its pronunciation scope."""
     if kokoro.is_preset(voice_id):
         return [voice_id, kokoro.fingerprint(voice_id)], None, DubScript(clip=0)
+    if chatterbox.is_preset(voice_id):
+        return [voice_id, chatterbox.fingerprint(voice_id)], None, DubScript(clip=0)
     voice = tts.load(voice_id)
     build = tts.build_for(voice, version)
     if not build:
@@ -282,6 +285,8 @@ def _speak(request: ScriptNarrationRequest, lines: list[str], work: Path, names:
         texts, files = [lines[i] for i in indices], [names[i] for i in indices]
         if kokoro.is_preset(name):
             kokoro.speak(name, texts, work, files)
+        elif chatterbox.is_preset(name):
+            chatterbox.speak(name, texts, work, files)
         else:
             tts.speak(name, texts, out_dir=work, names=files, version=built)
 

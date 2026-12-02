@@ -12,12 +12,21 @@ class Settings(BaseSettings):
     broll_dir: Path | None = None  # local MP4 library (defaults to data/broll)
     comfyui_dir: Path = Path.home() / ".local/share/clipforge-comfy-benchmark"
     kokoro_dir: Path = Path.home() / ".local/share/clipforge-kokoro"
+    chatterbox_dir: Path = Path.home() / ".local/share/clipforge-chatterbox"
     comfyui_checkpoint: str = "sdxl_lightning_4step.safetensors"
     # Human cast shots: IP-Adapter plus-face on the cast portrait (benchmarks/ipadapter_trial.py). Starting at 25 % of
     # the steps keeps the shot's framing; from step 0 every shot turned into the portrait. Needs the IPAdapter nodes.
     cast_identity: bool = True
     cast_identity_weight: float = 0.7
     cast_identity_start: float = 0.25
+    # Image model for generated stills: "sdxl" (SDXL Lightning, default) or "flux" (FLUX.1-schnell GGUF via the
+    # ComfyUI-GGUF nodes, CLIP-L + the T5 shared with LTX). Shots with a cast face always use SDXL (IP-Adapter).
+    image_model: str = "sdxl"
+    flux_unet: str = "flux1-schnell-Q4_K_S.gguf"
+    flux_t5: str = "t5xxl_fp8_e4m3fn.safetensors"
+    # Real-ESRGAN x4 then halve: stills come out at 2x (1536x2048) for sharper B-roll crops and pushes.
+    image_upscale: bool = False
+    upscale_model: str = "RealESRGAN_x4plus.pth"
     shot_attempts: int = 3  # best-of-N: takes per storyboard shot until cast face + eyeline pass
     # History of every video + its shorts (library.py): readable folders + "ClipForge history.xlsx".
     # Default data/library; e.g. /mnt/c/Users/<you>/Videos/ClipForge to browse it in Windows (files copied there).

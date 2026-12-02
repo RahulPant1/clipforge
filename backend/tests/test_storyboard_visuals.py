@@ -246,3 +246,29 @@ def test_best_of_n_retries_with_new_seeds_and_keeps_the_best(monkeypatch, tmp_pa
     assert seeds == [10, 10 + step, 20, 20 + step, 20 + 2 * step]  # "a" stops at its first pass
     assert results[0]["id"] == "a-2" and results[0]["passed"] and len(results[0]["attempts"]) == 2
     assert results[1]["id"] == "b-3" and not results[1]["passed"] and len(results[1]["attempts"]) == 3
+
+
+def test_flux_and_upscale_workflows_and_fallbacks(monkeypatch, tmp_path):
+    from contextlib import nullcontext
+
+    flux = visuals._workflow("a lighthouse", 3, model="flux", upscale=True)
+    assert flux["1"]["class_type"] == "UnetLoaderGGUF" and flux["1c"]["inputs"]["type"] == "flux"
+    assert flux["4"]["class_type"] == "EmptySD3LatentImage" and flux["6"]["inputs"]["vae"] == ["1v", 0]
+    assert flux["5"]["inputs"]["scheduler"] == "simple" and flux["7"]["inputs"]["images"] == ["22", 0]
+    assert flux["22"]["inputs"]["scale_by"] == 0.5
+    with_face = visuals._workflow("Asha", 3, model="flux", identity="asha.png")
+    assert with_face["1"]["class_type"] == "CheckpointLoaderSimple"  # the face adapter is SDXL-only
+    img2img = visuals._workflow("x", 3, model="flux", reference="ref.png")
+    assert img2img["4"]["class_type"] == "LoadImage" and img2img["8"]["inputs"]["vae"] == ["1v", 0]
+
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    servers, seen = [], []
+    monkeypatch.setattr(visuals, "_server", lambda **kw: servers.append(kw) or nullcontext((None, "")))
+    monkeypatch.setattr(visuals, "_generate", lambda s, b, item: seen.append((item.model, item.upscale)) or {"id": "x"})
+    monkeypatch.setattr(visuals, "flux_setup", lambda: "FLUX needs ae.safetensors")
+    monkeypatch.setattr(visuals, "upscale_setup", lambda: "Upscaling needs RealESRGAN_x4plus.pth")
+    visuals.generate([VisualPrompt(prompt="a", model="flux", upscale=True)])
+    assert seen[-1] == ("sdxl", False) and servers[-1]["custom_nodes"] is False  # missing files: plain SDXL
+    monkeypatch.setattr(visuals, "flux_setup", lambda: None)
+    visuals.generate([VisualPrompt(prompt="a", model="flux")])
+    assert seen[-1][0] == "flux" and servers[-1]["custom_nodes"] is True  # GGUF nodes load only for FLUX

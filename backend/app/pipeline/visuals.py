@@ -23,7 +23,7 @@ from . import broll
 WIDTH, HEIGHT = 768, 1024
 _ID = re.compile(r"[0-9a-f]{32}")
 _POLL_SECONDS = 0.25
-_MAX_PNG_BYTES = 8 * 2**20
+_MAX_PNG_BYTES = 24 * 2**20  # a 2x Real-ESRGAN still is ~6-9 MB
 
 
 def status() -> dict:
@@ -118,8 +118,53 @@ def identity_setup() -> str | None:
     return f"Cast identity needs {', '.join(missing)}" if missing else None
 
 
+def flux_setup() -> str | None:
+    """None when FLUX.1-schnell can run, else what is missing."""
+    root = settings.comfyui_dir.expanduser() / "ComfyUI"
+    needed = {
+        "ComfyUI-GGUF nodes": root / "custom_nodes/ComfyUI-GGUF/__init__.py",
+        settings.flux_unet: root / "models/unet" / settings.flux_unet,
+        settings.flux_t5: root / "models/text_encoders" / settings.flux_t5,
+        "clip_l.safetensors": root / "models/clip/clip_l.safetensors",
+        "ae.safetensors": root / "models/vae/ae.safetensors",
+    }
+    missing = [name for name, path in needed.items() if not path.exists()]
+    return f"FLUX needs {', '.join(missing)}" if missing else None
+
+
+def upscale_setup() -> str | None:
+    path = settings.comfyui_dir.expanduser() / "ComfyUI/models/upscale_models" / settings.upscale_model
+    return None if path.is_file() else f"Upscaling needs {settings.upscale_model}"
+
+
+def _flux(graph: dict, prompt: str) -> None:
+    """Swap the SDXL loader for FLUX.1-schnell: GGUF UNet, T5 + CLIP-L, the FLUX VAE, a 16-channel latent and
+    the simple scheduler (schnell is distilled for 1-4 steps at cfg 1)."""
+    graph["1"] = {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": settings.flux_unet}}
+    graph["1c"] = {"class_type": "DualCLIPLoader", "inputs": {
+        "clip_name1": settings.flux_t5, "clip_name2": "clip_l.safetensors", "type": "flux"}}
+    graph["1v"] = {"class_type": "VAELoader", "inputs": {"vae_name": "ae.safetensors"}}
+    graph["2"]["inputs"]["clip"] = ["1c", 0]
+    graph["3"]["inputs"]["clip"] = ["1c", 0]
+    if graph["4"]["class_type"] == "EmptyLatentImage":
+        graph["4"]["class_type"] = "EmptySD3LatentImage"
+    graph["5"]["inputs"]["scheduler"] = "simple"
+    graph["6"]["inputs"]["vae"] = ["1v", 0]
+    if "8" in graph:
+        graph["8"]["inputs"]["vae"] = ["1v", 0]
+
+
+def _upscale(graph: dict) -> None:
+    """Real-ESRGAN x4, then lanczos down by half: a 2x still with restored detail."""
+    graph["20"] = {"class_type": "UpscaleModelLoader", "inputs": {"model_name": settings.upscale_model}}
+    graph["21"] = {"class_type": "ImageUpscaleWithModel", "inputs": {"upscale_model": ["20", 0], "image": ["6", 0]}}
+    graph["22"] = {"class_type": "ImageScaleBy", "inputs": {"image": ["21", 0], "upscale_method": "lanczos",
+                                                            "scale_by": 0.5}}
+    graph["7"]["inputs"]["images"] = ["22", 0]
+
+
 def _workflow(prompt: str, seed: int, *, landscape: bool = False, reference: str | None = None,
-              identity: str | None = None) -> dict:
+              identity: str | None = None, model: str = "sdxl", upscale: bool = False) -> dict:
     width, height = (HEIGHT, WIDTH) if landscape else (WIDTH, HEIGHT)
     graph = {
         "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": settings.comfyui_checkpoint}},
@@ -147,6 +192,10 @@ def _workflow(prompt: str, seed: int, *, landscape: bool = False, reference: str
             "weight": settings.cast_identity_weight, "weight_type": "linear", "combine_embeds": "concat",
             "start_at": settings.cast_identity_start, "end_at": 1.0, "embeds_scaling": "V only"}}
         graph["5"]["inputs"]["model"] = ["13", 0]
+    if model == "flux" and not identity:  # the face adapter is SDXL-only
+        _flux(graph, prompt)
+    if upscale:
+        _upscale(graph)
     return graph
 
 
@@ -187,7 +236,12 @@ def _generate(session: requests.Session, base: str, item: VisualPrompt) -> dict:
         upload.raise_for_status()
         result = upload.json()
         identity = "/".join(part for part in (result.get("subfolder"), result["name"]) if part)
-    graph = _workflow(prompt, seed, landscape=landscape, reference=reference, identity=identity)
+    model = item.model or settings.image_model
+    upscale = settings.image_upscale if item.upscale is None else item.upscale
+    graph = _workflow(prompt, seed, landscape=landscape, reference=reference, identity=identity,
+                      model=model, upscale=upscale)
+    if upscale:
+        dimensions = (dimensions[0] * 2, dimensions[1] * 2)
     response = session.post(base + "/prompt", json={"prompt": graph}, timeout=15)
     response.raise_for_status()
     job_id = response.json()["prompt_id"]
@@ -257,6 +311,13 @@ def generate(images: list[VisualPrompt], *, progress=None, judge=None, attempts:
                      identity_setup() or "CAST_IDENTITY=false")
         images = [item.model_copy(update={"identity_image": None}) for item in images]
         identity = False
+    if any((item.model or settings.image_model) == "flux" for item in images) and flux_setup():
+        logging.info("FLUX unavailable (%s): using SDXL", flux_setup())
+        images = [item.model_copy(update={"model": "sdxl"}) for item in images]
+    if any(settings.image_upscale if item.upscale is None else item.upscale for item in images) and upscale_setup():
+        logging.info("%s: stills stay at 1x", upscale_setup())
+        images = [item.model_copy(update={"upscale": False}) for item in images]
+    nodes = identity or any((item.model or settings.image_model) == "flux" for item in images)
     results = []
     def render_remaining(session, base):
         for index in range(len(results), len(images)):
@@ -271,12 +332,12 @@ def generate(images: list[VisualPrompt], *, progress=None, judge=None, attempts:
                 progress(index, result)
 
     try:
-        with _server(custom_nodes=identity) as (session, base):
+        with _server(custom_nodes=nodes) as (session, base):
             render_remaining(session, base)
     except ImageMemoryError:
         logging.info("Retrying unfinished images with ComfyUI low-memory mode")
         try:
-            with _server(low_memory=True, custom_nodes=identity) as (session, base):
+            with _server(low_memory=True, custom_nodes=nodes) as (session, base):
                 render_remaining(session, base)
         except (RuntimeError, OSError, ValueError, KeyError, IndexError) as error:
             results.append({"error": _failure_message(error)})
@@ -310,10 +371,27 @@ def image_path(ident: str) -> Path:
 def save(ident: str, motion: bool | SceneMotion, aspect: StudioAspect = "portrait") -> dict:
     image = image_path(ident).resolve()
     selected = "pan-zoom" if motion is True else "still" if motion is False else motion
-    label = {"pan-zoom": "pan and zoom", "still": "still", "push": "slow push", "pan": "side pan"}[selected]
+    if selected == "parallax":
+        from . import parallax
+
+        try:
+            depth = parallax.depth_map(image)
+        except (RuntimeError, OSError, subprocess.SubprocessError) as error:
+            logging.warning("Depth parallax unavailable (%s): using a slow push", error)
+            selected, depth = "push", None
+    label = {"pan-zoom": "pan and zoom", "still": "still", "push": "slow push", "pan": "side pan",
+             "parallax": "depth parallax"}[selected]
     suffix = ", landscape" if aspect == "landscape" else ""
     relative = Path("Generated") / f"AI image {ident[:12]} ({label}{suffix}).mp4"
     output = broll.library_root() / relative
+    if not output.is_file() and selected == "parallax":
+        output.parent.mkdir(parents=True, exist_ok=True)
+        width, height = (1280, 720) if aspect == "landscape" else (720, 1280)
+        with atomic_output(output) as staged:
+            try:
+                parallax.render(image, depth, staged, frames=192, size=(width, height))
+            except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+                raise RuntimeError("Could not turn the generated image into parallax B-roll") from error
     if not output.is_file():
         output.parent.mkdir(parents=True, exist_ok=True)
         frames = 192

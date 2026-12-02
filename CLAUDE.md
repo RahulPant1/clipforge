@@ -275,6 +275,16 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         cast_match(video, start, end, portraits) → best similarity per human in the shot; passes at
                         CAST_MATCH 0.5 (generated characters reach 0.495 against each other; OpenCV's 0.363 passed a
                         two-shot with Asha's face on both people). shots.portraits(shot); conftest stubs _models
+    parallax.py         depth parallax motion ("parallax" SceneMotion): workers/depth_worker.py (Depth Anything V2
+                        Small, Apache-2.0 — Base/Large are NC) runs in ComfyUI's venv on CPU (~7 s incl. load) →
+                        <still>.depth.png cached; render() = cv2.remap dolly (scale ∝ nearness) + sideways orbit
+                        (near and far slide apart) on a cosine cycle, so B-roll loops seamlessly; 192 frames in
+                        ~2.4 s. visuals.save falls back to a slow push when depth is unavailable
+    chatterbox.py       expressive narration presets (Chatterbox, MIT, retired research, PerTh watermark): own env
+                        (CHATTERBOX_DIR, scripts/setup_chatterbox.sh; torch 2.6 cu124 + transformers 5.2 clash with
+                        clipforge-tts; setuptools < 81 for perth). chatterbox:natural / :lively (built-in voice) and
+                        chatterbox:<kokoro key> = clone of a cached Kokoro reading (reference()), so dialogue keeps
+                        each cast member's voice. Same interface as kokoro.py; _speak/_identity dispatch by prefix
     model_registry.py   app/model_registry.json: every model/tool, version, measured VRAM, licence + licence_checked
                         (true only with a licence_source). `python -m app.model_registry --check` lists entries blocking
                         monetized use (non-commercial or unchecked: all of them until someone reads the licences)
@@ -819,6 +829,17 @@ desktop packaging, video Q&A, Blender and ComfyUI can wait until the narration w
   come back to stay, Dad." / "Then why did you bring the key?"), gemma4 e4b stiff padded ones ("I will definitely
   start using a proper manager"), qwen3.5:4b logic slips. 4-7 s per story warm for all. STORY_MODEL=qwen3:8b (all
   three were already in Ollama), Gemma if it is not installed; a story under MIN_WORDS 38 (~15 s) is asked for once more.
+- [x] **Quality options measured (2026-12-02), all off by default unless noted.** Inventory first: qwen3:8b, the
+  LTX T5 fp8 (shared with FLUX via a symlink) and GFPGAN v1.4 (Windows, unused) were already on the machine.
+  - Images (benchmarks/image_model_compare.py, 4 prompts): SDXL Lightning 2.3 s/image; FLUX.1-schnell Q4_K_S GGUF
+    ~31 s, peak 7.4 GB, WSL MemAvailable down to 643 MiB. FLUX follows prompts far better (key ON the table, the
+    message IN the bottle, a scene not a framed poster) but runs darker and once drew a fake watermark. IMAGE_MODEL=flux
+    uses it for stills without a cast face (the face adapter is SDXL-only). IMAGE_UPSCALE: Real-ESRGAN x4 → half =
+    2x stills, +8 s each, visibly finer hair/fabric.
+  - Voice (benchmarks/voice_delivery_compare.py, 6 emotional lines): pitch variation Kokoro 3.0 st, Chatterbox 0.5
+    5.1 st (Whisper read-back 100 %), 0.9 4.2 st with one garbled word → presets stop at 0.7.
+  - Story run 6 (--expressive --motion parallax --upscale): every check passes, 15.9 s, 3.8 min total (narration
+    81 s incl. Chatterbox load + reference readings, images 91 s, parallax 31 s) vs ~1.5 min plain.
 - [x] **3D animated cast (CC0).** scripts/cast/render_3d_shot.py + blender_shot.py: Quaternius "RPG Characters" and
   "Animated Human" (OpenGameArt, CC0 License.txt; backend/data/cast_assets/quaternius, not in git) rendered by Windows
   Blender 4.5.3 Eevee (use the Windows-unpacked copy: a WSL-unpacked one has case-sensitive folders, Python fails)

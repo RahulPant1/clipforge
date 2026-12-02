@@ -692,6 +692,23 @@ class StoryboardScene(BaseModel):
     motion: SceneMotion | None = None
 
 
+CastKind = Literal["human", "animated"]
+
+
+class CastMember(BaseModel):
+    """A recurring character (cast bible). `description` = stable traits injected into every shot prompt that
+    features them; `images` = generated reference ids (first = portrait, second = full body)."""
+    id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,39}$")
+    name: str = Field(min_length=1, max_length=40)
+    kind: CastKind = "human"
+    style: str = Field("photo", max_length=300)  # a key of the starter styles, or a style prompt of your own
+    description: str = Field(min_length=1, max_length=350)
+    voice: str = Field("", max_length=40)  # kokoro:<preset> or a Voice Library id
+    seed: int = Field(0, ge=0, le=2**32 - 1)
+    images: list[str] = Field(default_factory=list, max_length=6)
+    starter: bool = False  # from app/cast_starter.json (edits are saved as your own copy)
+
+
 class ThemeAsset(BaseModel):
     theme: str = Field(min_length=1, max_length=80)
     kind: Literal["image", "music", "video"]

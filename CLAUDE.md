@@ -250,6 +250,13 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         presets.placement values (not UI options). build_ass(placements=) = a style per moved span;
                         caption_layout.json in the cut → Check shots uses those bands. Landscape captions are scaled
                         √(608/1920) like feed versions. SCRIPT_CAPTIONS_AVOID_FACES. Spare Key close-up: 17.6 % → 1.8 %
+    cast.py             cast bible: app/cast_starter.json = 12 original characters (6 human "photo", 6 animated) with
+                        fixed descriptions, Kokoro voice, seed; your characters/edits → data/cast.json. build() = one
+                        ComfyUI session: portrait (seed) + full body (seed+1000) on grey → images (first = canonical
+                        reference). shot_prompt(ids, action) = style + action + each description word for word;
+                        reference(ids) = first portrait for img2img. CLI --build/--sheet/--list. Measured: 24 refs in
+                        80 s, but portrait vs full body of the SAME character drift (face, clothing colour, Bolt's
+                        whole design): text + seed alone don't hold identity → image-conditioned identity is next
     model_registry.py   app/model_registry.json: every model/tool, version, measured VRAM, licence + licence_checked
                         (true only with a licence_source). `python -m app.model_registry --check` lists entries blocking
                         monetized use (non-commercial or unchecked: all of them until someone reads the licences)

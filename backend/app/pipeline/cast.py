@@ -1,0 +1,196 @@
+"""Cast bible: recurring characters with fixed descriptions, voices and locally generated reference images.
+
+Starter cast = app/cast_starter.json (original characters, 6 human + 6 animated). Your own characters and your
+edits to starter ones live in data/cast.json (an edit to a starter character is saved there as your copy, keyed
+by the same id). Reference images go through visuals.generate (local ComfyUI, the configured SDXL checkpoint):
+a head-and-shoulders portrait and a full-body view on a plain background, from a fixed seed, so a rebuild gives
+the same person. shot_prompt() puts the style and each featured character's description into a shot prompt;
+reference() hands the portrait to visuals as the img2img reference for that shot.
+
+    python -m app.pipeline.cast --build            # references for every cast member that has none
+    python -m app.pipeline.cast --build asha bolt  # (re)build these
+    python -m app.pipeline.cast --sheet cast.jpg   # labelled contact sheet of the portraits
+"""
+import argparse
+import json
+from pathlib import Path
+from threading import Lock
+
+from ..config import settings
+from ..files import atomic_output
+from ..models import CastMember, VisualPrompt
+from . import visuals
+
+STARTER = Path(__file__).resolve().parents[1] / "cast_starter.json"
+VIEWS = (
+    ("portrait", "character reference portrait, head and shoulders, three-quarter view, looking at the camera, "
+                 "neutral expression"),
+    ("full body", "character reference, full body standing pose, front view, arms relaxed at the sides"),
+)
+BACKDROP = "plain light grey studio background, even soft lighting, sharp focus, single character only"
+_lock = Lock()
+
+
+def _starter() -> dict:
+    return json.loads(STARTER.read_text(encoding="utf-8"))
+
+
+def styles() -> dict[str, str]:
+    return _starter()["styles"]
+
+
+def _path() -> Path:
+    return settings.data_dir / "cast.json"
+
+
+def _saved() -> dict[str, dict]:
+    path = _path()
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+
+
+def _existing(images: list[str]) -> list[str]:
+    kept = []
+    for ident in images:
+        try:
+            visuals.image_path(ident)
+        except KeyError:
+            continue
+        kept.append(ident)
+    return kept
+
+
+def members() -> list[CastMember]:
+    """Starter cast (with your edits applied) followed by your own characters."""
+    saved = _saved()
+    result = []
+    for record in _starter()["cast"]:
+        merged = {**record, "starter": True, **saved.get(record["id"], {})}
+        result.append(CastMember.model_validate(merged))
+    starter_ids = {member.id for member in result}
+    result.extend(CastMember.model_validate(record) for ident, record in saved.items() if ident not in starter_ids)
+    for member in result:
+        member.images = _existing(member.images)
+    return result
+
+
+def get(ident: str) -> CastMember:
+    for member in members():
+        if member.id == ident:
+            return member
+    raise KeyError(ident)
+
+
+def save(member: CastMember) -> CastMember:
+    starter_ids = {record["id"] for record in _starter()["cast"]}
+    member = member.model_copy(update={"starter": member.id in starter_ids,
+                                       "images": _existing(member.images)})
+    with _lock:
+        saved = _saved()
+        saved[member.id] = member.model_dump(exclude={"starter"})
+        _path().parent.mkdir(parents=True, exist_ok=True)
+        with atomic_output(_path()) as staged:
+            staged.write_text(json.dumps(saved, ensure_ascii=False, indent=1), encoding="utf-8")
+    return member
+
+
+def style_prompt(member: CastMember) -> str:
+    return styles().get(member.style, member.style)
+
+
+def reference_prompts(member: CastMember) -> list[VisualPrompt]:
+    style = style_prompt(member)
+    return [VisualPrompt(prompt=f"{style}, {view}, {member.description}, {BACKDROP}", seed=member.seed + 1000 * index)
+            for index, (_, view) in enumerate(VIEWS)]
+
+
+def build(ids: list[str] | None = None, *, rebuild: bool = False, progress=None) -> list[CastMember]:
+    """Generate reference images for these cast members (default: every one without images)."""
+    chosen = [member for member in members() if (ids is None or member.id in ids)
+              and (rebuild or ids is not None or not member.images)]
+    prompts = [prompt for member in chosen for prompt in reference_prompts(member)]
+    if not prompts:
+        return []
+    per = len(VIEWS)
+    built = []
+
+    def finished(index, result):  # one ComfyUI session for the whole cast; save each member as it completes
+        if result is None or "error" in result or (index + 1) % per:
+            return
+        member = chosen[index // per]
+        images = [item["id"] for item in results_so_far[index + 1 - per:index + 1]]
+        built.append(save(member.model_copy(update={"images": images})))
+        if progress:
+            progress(built[-1])
+
+    results_so_far: list[dict] = []
+
+    def track(index, result):
+        if result is not None:
+            results_so_far.append(result)
+        finished(index, result)
+
+    results = visuals.generate(prompts, progress=track)
+    failed = [item["error"] for item in results if "error" in item]
+    if failed:
+        raise RuntimeError(f"Built {len(built)} of {len(chosen)} cast members; then: {failed[0]}")
+    return built
+
+
+def shot_prompt(ids: list[str], action: str) -> str:
+    """Style first (from the first featured character), then the action, then each character's fixed
+    description, so every shot of a character repeats the same traits word for word."""
+    featured = [get(ident) for ident in ids]
+    if not featured:
+        return action
+    people = "; ".join(f"{member.name}: {member.description}" for member in featured)
+    return f"{style_prompt(featured[0])}, {action.strip().rstrip('.')}. Featuring {people}"
+
+
+def reference(ids: list[str]) -> str | None:
+    """The first featured character's portrait, as an img2img reference image id."""
+    for ident in ids:
+        images = get(ident).images
+        if images:
+            return images[0]
+    return None
+
+
+def contact_sheet(output: Path, ids: list[str] | None = None) -> Path:
+    from PIL import Image, ImageDraw
+
+    chosen = [member for member in members() if member.images and (ids is None or member.id in ids)]
+    if not chosen:
+        raise ValueError("No cast member has reference images yet; run --build first")
+    tile_w, tile_h = 256, 341
+    columns = min(6, len(chosen))
+    rows = -(-len(chosen) // columns)
+    sheet = Image.new("RGB", (tile_w * columns, (tile_h + 28) * rows), "white")
+    draw = ImageDraw.Draw(sheet)
+    for index, member in enumerate(chosen):
+        x, y = index % columns * tile_w, index // columns * (tile_h + 28)
+        with Image.open(visuals.image_path(member.images[0])) as image:
+            sheet.paste(image.convert("RGB").resize((tile_w, tile_h)), (x, y))
+        draw.text((x + 8, y + tile_h + 6), f"{member.name} ({member.kind})", fill="black")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(output, quality=90)
+    return output
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--build", nargs="*", metavar="ID", help="generate references (no ids: missing ones)")
+    parser.add_argument("--sheet", type=Path, help="write a labelled contact sheet of the portraits")
+    parser.add_argument("--list", action="store_true")
+    args = parser.parse_args(argv)
+    if args.build is not None:
+        build(args.build or None, progress=lambda m: print(f"built {m.id}: {m.images}", flush=True))
+    if args.sheet:
+        print(contact_sheet(args.sheet))
+    if args.list or (args.build is None and not args.sheet):
+        for member in members():
+            print(f"{member.id:8} {member.kind:9} images={len(member.images)} voice={member.voice}  {member.name}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

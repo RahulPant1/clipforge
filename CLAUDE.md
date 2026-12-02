@@ -856,7 +856,7 @@ desktop packaging, video Q&A, Blender and ComfyUI can wait until the narration w
   ~/.local/share/clipforge-ltx-trial (never run; its 18 GB fp32 PixArt T5 was the only unshared part — the ComfyUI LTX
   path uses ai-models/ltx-video-2b). Growth stops: best-of-N deletes rejected takes and pre-mirror originals
   (visuals.discard); benchmarks hard-link stills instead of copying; `python benchmarks/prune.py [--apply]` keeps
-  results/sheets/cuts/wavs only. Blender moved to C:\\Tools\\blender-4.5.3-windows-x64 (+ Linux copy in
+  results/sheets/cuts/wavs only. Blender moved to C:\Tools\blender-4.5.3-windows-x64 (+ Linux copy in
   ~/.local/share/blender); the scripts find it without CAST_BLENDER / WALKIES_BLENDER. Sources of 7 finished
   YouTube jobs archived: 1.67 GB (source_archive.py).
 - [x] **3D animated cast (CC0).** scripts/cast/render_3d_shot.py + blender_shot.py: Quaternius "RPG Characters" and

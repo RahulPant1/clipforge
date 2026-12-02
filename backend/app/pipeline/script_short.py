@@ -29,6 +29,7 @@ from ..models import (
     Word,
 )
 from . import (
+    ambient_bed,
     brand,
     broll,
     caption_layout,
@@ -544,6 +545,7 @@ def _render_cut(request: ScriptShortRequest, scene_index: int | None = None):
         graphics = script_graphics.make_ass(request.graphics, narration, height=608 if landscape else 1920) \
             if request.graphics else None
         visuals = [library[key][0] for key in request.assets]
+        bed = _room_tone(work, request, frames)
         span = None
         if scene_index is not None:
             first, last = frames[scene_index:scene_index + 2]
@@ -551,7 +553,7 @@ def _render_cut(request: ScriptShortRequest, scene_index: int | None = None):
             visuals = [visuals[scene_index]]
             frames = [0, last - first]
         _render(work, output, visuals, words, frames, request, music_track, duration, graphics,
-                span=span, landscape=landscape)
+                span=span, landscape=landscape, bed=bed)
         yield output, duration, version, frames
 
 
@@ -573,7 +575,7 @@ def _cut_key(request: ScriptShortRequest) -> str | None:
         mix = request.model_dump(mode="json", exclude={"cut_token", "title", "publish", "draft_id", "previous_id",
                                                            "shots"})
         style = [brand.load().model_dump(mode="json"), repr(get_preset(request.caption_preset)),
-                 settings.script_captions_avoid_faces]
+                 settings.script_captions_avoid_faces, _room_kinds(request)]
         return _voice_key([_CUT_SESSION, mix, stamps, narration_source, style])
     except (OSError, ValueError, KeyError):
         return None
@@ -818,10 +820,27 @@ def _fill_mode(asset: Path, frames: int) -> str:
     return "hold" if frames - available <= HOLD_MAX_SECONDS * FPS else "loop"
 
 
+def _room_kinds(request) -> list[str] | None:
+    shots_ = getattr(request, "shots", None)
+    if not settings.script_room_tone or not shots_ or len(shots_) != len(request.assets):
+        return None
+    return [ambient_bed.kind_for(shot.location if shot else "") for shot in shots_]
+
+
+def _room_tone(work: Path, request, frames: list[int]) -> Path | None:
+    """Story shorts (shot specs present): a room-tone bed over the whole cut, one ambience per scene."""
+    kinds = _room_kinds(request)
+    if kinds is None:
+        return None
+    scenes = [((end - start) / FPS, kind) for start, end, kind in zip(frames, frames[1:], kinds, strict=False)]
+    seed = int(hashlib.sha256((request.preview_id or request.text).encode()).hexdigest()[:8], 16)
+    return ambient_bed.render(scenes, work / "room.wav", seed=seed)
+
+
 def _render(work: Path, output: Path, visuals: list[Path], words: list[Word], boundaries: list[int],
             options: ScriptCaptionOptions, music_track: Path | None, duration: float,
             graphics: tuple[str, str] | None, *, span: tuple[float, float] | None = None,
-            landscape: bool = False) -> None:
+            landscape: bool = False, bed: Path | None = None) -> None:
     size = "1280:720" if landscape else SIZE
     names = []
     for index, asset in enumerate(visuals):
@@ -886,10 +905,13 @@ def _render(work: Path, output: Path, visuals: list[Path], words: list[Word], bo
         # Evaluate ASS events on the full-cut clock, then restore scene-local timestamps.
         filters = [f"setpts=PTS+{span[0]:.9f}/TB", *filters, "setpts=PTS-STARTPTS"]
     music_input = ["-stream_loop", "-1", "-i", str(music_track.resolve())] if music_track else []
+    bed_input = ["-i", str(bed.resolve())] if bed else []
     voice = _level_voice(work)
     trim = f"atrim=start={span[0]:.9f}:end={span[1]:.9f},asetpts=PTS-STARTPTS" if span else ""
-    if music_track:
-        graph = sfx.audio_graph([], 2, None, duration, voice_src="1:a", music_gain_db=options.music_gain_db)
+    if music_track or bed:
+        graph = sfx.audio_graph([], 2 if music_track else None, None, duration, voice_src="1:a",
+                                music_gain_db=options.music_gain_db,
+                                ambience_input=(3 if music_track else 2) if bed else None, ambience_level=1.0)
         # Trim after ducking so music phase, fades, and the compressor state match the full cut.
         audio = ["-filter_complex", f"{graph};[aout]{trim}[scene_audio]" if trim else graph,
                  "-map", "[scene_audio]" if trim else "[aout]"]
@@ -899,7 +921,7 @@ def _render(work: Path, output: Path, visuals: list[Path], words: list[Word], bo
         "-c:v", "libx264", "-preset", "veryfast", "-threads:v", "2", "-pix_fmt", "yuv420p",
     ]
     _ffmpeg(work, [
-        "-f", "concat", "-safe", "1", "-i", "scenes.txt", "-i", voice, *music_input,
+        "-f", "concat", "-safe", "1", "-i", "scenes.txt", "-i", voice, *music_input, *bed_input,
         "-map", "0:v:0", *audio, *(["-vf", ",".join(filters)] if filters else []),
         *video_codec, "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(output / "short.mp4"),
     ], timeout=600 if landscape else 180)

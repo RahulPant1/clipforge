@@ -212,10 +212,38 @@ def test_captions_move_off_faces_per_scene(engines, tmp_path, monkeypatch):
     assert [item["position"] for item in layout] == ["bottom", "low"]
     report = script_short.check_cut(request.model_copy(update={"cut_token": token}))
     assert len(report["shots"]) == 2 and {shot["kind"] for shot in report["shots"]} == {"any"}
-    planned = request.model_copy(update={"cut_token": token, "shots": [
+    planned = request.model_copy(update={"shots": [
         Shot(kind="establishing", render="pan_zoom"), Shot(kind="reaction", cast=["asha"], render="ltx")]})
-    assert script_short._cut_key(planned) == token  # shot metadata does not invalidate the cached cut
+    assert script_short._cut_key(planned) != token  # shots choose the room tone, so they are part of the cut
+    _, _, planned_token = script_short.preview_cut(planned)
+    planned = planned.model_copy(update={"cut_token": planned_token})
     assert [shot["kind"] for shot in script_short.check_cut(planned)["shots"]] == ["establishing", "reaction"]
 
     monkeypatch.setattr(settings, "script_captions_avoid_faces", False)
     assert script_short._cut_key(request) != token  # the setting is part of the cached cut
+
+
+def test_story_shorts_get_room_tone_in_the_pauses(engines, tmp_path, monkeypatch):
+    library = tmp_path / "footage"
+    library.mkdir()
+    monkeypatch.setattr(settings, "broll_dir", library)
+    clip(library / "take.mp4", "red", "green", seconds=1.0)
+    asset = script_short.assets()[0]["id"]
+    base = dict(text="You kept the key. I do.", voice=BROTHER, assets=[asset, asset], caption_style="none",
+                pauses={1: 1.5}, scene_starts=[0, 1])
+
+    def quiet_level(request):
+        request.preview_id = script_short.preview(request)["id"]
+        video, starts, _ = script_short.preview_cut(request)
+        path = tmp_path / f"{request.preview_id}.mp4"
+        path.write_bytes(video)
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-f", "s16le", "-ac", "1", "-ar", "48000",
+                              "-"], capture_output=True, check=True).stdout
+        audio = np.frombuffer(raw, "<i2") / 32768
+        gap = audio[int((starts[1] - 1.2) * 48000):int((starts[1] - 0.3) * 48000)]  # inside the 1.5 s pause
+        return 20 * np.log10(np.sqrt(np.mean(gap ** 2)) + 1e-12)
+
+    narrator = quiet_level(ScriptShortRequest(**base))
+    story = quiet_level(ScriptShortRequest(**base, shots=[Shot(kind="wide", location="a rainy street"),
+                                                          Shot(kind="wide", location="a rainy street")]))
+    assert narrator < -70 and -45 < story < -30  # silence before, rain bed now

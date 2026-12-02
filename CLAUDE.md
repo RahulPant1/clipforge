@@ -777,6 +777,17 @@ desktop packaging, video Q&A, Blender and ComfyUI can wait until the narration w
   the existing scene review and carry the approved result through preview and export.
 - [ ] **Hosted audio-driven speaking shot.** Standalone comparison harness prepared and tested locally.
   Live evaluation is deferred while the workflow stays local.
+- [x] **Cast identity trial (IP-Adapter).** backend/benchmarks/ipadapter_trial.py: 6 cast members x 3 shots (wide
+  street, speaking close-up, seated side view), text-only vs IP-Adapter plus-face / plus SDXL (Apache-2.0 tag; ComfyUI
+  nodes cubiq/ComfyUI_IPAdapter_plus, GPL-3.0; visuals._server(custom_nodes=True)), human faces scored with OpenCV SFace
+  (Apache-2.0; same person ≥ 0.363) plus face height as a framing check. Text only: SFace 0.44, 7/9 same person. Adapter
+  from step 0 (0.7 / 0.6): 0.64-0.65, 9/9, but every shot collapses into the frontal portrait (street face height 0.11 →
+  0.28-0.40; animated shots copy the grey studio background). Start at 0.25 (face 0.7): 0.57, 9/9, framing kept (street
+  0.15, kitchen 0.29, cafe 0.26). Limits: full-body faces are too small to gain (Asha street 0.36 → 0.38); expressions
+  drift toward the portrait's; animated designs (Bolt, Nori) are NOT held at a late start (design is set in the first
+  Lightning step). ~7.5 s per adapter image vs 4.7 text, peak 7.66 GB GPU-wide.
+  [ ] Use face 0.7 / start 0.25 for human cast shots in storyboard jobs; [ ] animated cast via 3D assets (Quaternius CC0,
+  Blender path) or a per-character LoRA; [ ] a face pass for wide shots.
 - [ ] **Broader visual continuity.** Check more diverse camera changes and recurring episodes.
 - [ ] **Thumbnail variations.** Compare alternate frames and title treatments together in the publishing review.
 - [ ] **Repurpose Studio exports.** Send landscape explainers to the existing Shorts workflow with their source context.

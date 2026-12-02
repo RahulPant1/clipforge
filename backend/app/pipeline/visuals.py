@@ -37,7 +37,7 @@ def status() -> dict:
 
 
 @contextmanager
-def _server(low_memory: bool = False):
+def _server(low_memory: bool = False, custom_nodes: bool = False):
     setup = status()["setup"]
     if setup:
         raise ValueError(setup)
@@ -64,7 +64,8 @@ def _server(low_memory: bool = False):
             try:
                 server = subprocess.Popen([
                     str(directory / "venv/bin/python"), "main.py", "--listen", "127.0.0.1",
-                    "--port", str(port), "--offline", "--disable-all-custom-nodes",
+                    "--port", str(port), "--offline",
+                    *([] if custom_nodes else ["--disable-all-custom-nodes"]),
                     "--output-directory", str(work / "output"), "--temp-directory", str(work / "temp"),
                     "--user-directory", str(work / "user"), "--input-directory", str(work / "input"),
                     *flags,

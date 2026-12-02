@@ -24,6 +24,7 @@ from .llm import LLM
 from .script_short import script_lines
 
 STORY_WORDS = (30, 80)
+MIN_WORDS = 38  # ~15 s at Kokoro's pace
 TURN_PAUSE = 0.3  # seconds before a line when the speaker changes
 
 
@@ -157,4 +158,14 @@ def write(brief: str, ids: list[str], llm: LLM) -> dict:
         raise ValueError("Choose one to four different characters")
     members = [cast.get(ident) for ident in ids]
     raw = llm.chat_json(_prompt(brief, members), _schema(ids), temperature=0.6, think=settings.content_think)
-    return build(raw, ids)
+    result = build(raw, ids)
+    if result["words"] < MIN_WORDS:  # qwen3:8b often writes 30-40 words (~12-15 s): ask once for a fuller scene
+        longer = _prompt(brief, members) + (f"\nYour last draft had only {result['words']} words. Write a fuller "
+                                            f"scene of {MIN_WORDS + 10}-{STORY_WORDS[1]} words.")
+        try:
+            retry = build(llm.chat_json(longer, _schema(ids), temperature=0.6, think=settings.content_think), ids)
+        except RuntimeError:
+            return result
+        if retry["words"] > result["words"]:
+            return retry
+    return result

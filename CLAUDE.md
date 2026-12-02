@@ -814,6 +814,11 @@ desktop packaging, video Q&A, Blender and ComfyUI can wait until the narration w
   the judge now scores the output geometry. Run 5: all 5 shots pass every check first time, 17.2 s, ~94 s total.
   Not measured: clothing drift (face adapter holds faces only), "over_shoulder" stills show no shoulder. Also fixed: levelled narration resampled back to 24 kHz
   overshot to 0 dBTP → 48 kHz + alimiter (-2.5 dBFS): 12 narrations -1.8 to -2.5 dBTP after AAC.
+- [x] **Story writer model (2026-12-02).** benchmarks/story_llm_compare.py, 3 briefs (password, cat vs fox pizza,
+  father/daughter spare key), thinking off, same story.py prompt: qwen3:8b wrote natural lines with subtext ("I didn't
+  come back to stay, Dad." / "Then why did you bring the key?"), gemma4 e4b stiff padded ones ("I will definitely
+  start using a proper manager"), qwen3.5:4b logic slips. 4-7 s per story warm for all. STORY_MODEL=qwen3:8b (all
+  three were already in Ollama), Gemma if it is not installed; a story under MIN_WORDS 38 (~15 s) is asked for once more.
 - [x] **3D animated cast (CC0).** scripts/cast/render_3d_shot.py + blender_shot.py: Quaternius "RPG Characters" and
   "Animated Human" (OpenGameArt, CC0 License.txt; backend/data/cast_assets/quaternius, not in git) rendered by Windows
   Blender 4.5.3 Eevee (use the Windows-unpacked copy: a WSL-unpacked one has case-sensitive folders, Python fails)

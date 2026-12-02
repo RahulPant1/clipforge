@@ -17,6 +17,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path.cwd()))
+from app.config import settings  # noqa: E402
 from app.models import ScriptShortRequest, Shot  # noqa: E402
 from app.pipeline import script_short, shots, story, visuals  # noqa: E402
 from app.pipeline.llm import OllamaClient  # noqa: E402
@@ -27,6 +28,7 @@ def main():
     parser.add_argument("--brief", required=True)
     parser.add_argument("--cast", nargs="+", required=True)
     parser.add_argument("--seed", type=int, default=7100)
+    parser.add_argument("--model", default=settings.story_model, help="Ollama model that writes the story")
     parser.add_argument("--attempts", type=int, default=3, help="best-of-N takes per shot (1 = off)")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
@@ -34,7 +36,7 @@ def main():
     timings = {}
 
     began = time.monotonic()
-    llm = OllamaClient()
+    llm = OllamaClient(model=args.model or None)
     try:
         planned = story.write(args.brief, args.cast, llm)
     finally:

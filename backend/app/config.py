@@ -35,6 +35,10 @@ class Settings(BaseSettings):
     # LLM (Gemma via Ollama)
     ollama_url: str = "http://localhost:11434"
     gemma_model: str = "gemma3:4b"
+    # Story dialogue (story.py): benchmarks/story_llm_compare.py on 3 briefs, thinking off — qwen3:8b wrote natural
+    # lines with subtext, gemma4 e4b stiff padded ones, qwen3.5:4b logic slips. Falls back to GEMMA_MODEL when the
+    # model is not installed in Ollama. "" = always GEMMA_MODEL.
+    story_model: str = "qwen3:8b"
     ollama_num_ctx: int = 8192
     ollama_temperature: float = 0.3
     ollama_timeout: int = 900

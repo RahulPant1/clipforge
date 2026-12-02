@@ -680,7 +680,24 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
         known = {member.id for member in cast.members()}
         if any(ident not in known for ident in body.cast):
             raise HTTPException(400, "Choose characters from the cast")
-        return gemma_review(lambda llm: story.write(body.brief, body.cast, llm))
+        def run(llm):
+            writer = OllamaClient(model=settings.story_model) if settings.story_model and \
+                llm_factory is OllamaClient else llm
+            try:
+                return story.write(body.brief, body.cast, writer)
+            except RuntimeError as error:
+                if writer is llm or "not found" not in str(error).lower():
+                    raise
+                logging.info("Story model %s is not installed; writing with %s", settings.story_model, llm.model)
+                return story.write(body.brief, body.cast, llm)
+            finally:
+                if writer is not llm:
+                    try:
+                        writer.unload()
+                    except (OSError, RuntimeError):
+                        pass
+
+        return gemma_review(run)
 
     @app.post("/api/script-shorts/shots/check")
     def check_shot_plan(body: list[Shot | None]) -> dict:

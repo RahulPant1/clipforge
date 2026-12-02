@@ -71,3 +71,52 @@ def test_write_calls_gemma_with_the_cast_and_rejects_bad_output():
     long = {**RAW, "lines": [{"speaker": "asha", "text": "word " * 40 + "."}] * 3}
     with pytest.raises(RuntimeError, match="too long"):
         story.build(long, ["asha", "kabir"])
+
+
+def test_story_endpoint_uses_the_story_model_and_falls_back(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app import main
+    from app.config import settings
+
+    used, unloaded = [], []
+
+    class Client(Gemma):
+        model = "gemma"
+
+        def __init__(self, url=None, model=None):
+            super().__init__(RAW)
+            self.model = model or "gemma"
+
+        def chat_json(self, prompt, schema, temperature=None, think=None, images=None):
+            used.append(self.model)
+            if self.model == "missing:1b":
+                raise RuntimeError("Ollama 404: model 'missing:1b' not found")
+            return self.raw
+
+        def unload(self):
+            unloaded.append(self.model)
+
+    monkeypatch.setattr(main, "OllamaClient", Client)
+    client = TestClient(main.create_app(start_worker=False, llm_factory=Client))
+    monkeypatch.setattr(settings, "story_model", "qwen3:8b")
+    assert client.post("/api/script-shorts/story", json={"brief": "passwords", "cast": ["asha", "kabir"]}).json()[
+        "title"] == "The sticky note"
+    assert set(used) == {"qwen3:8b"} and "qwen3:8b" in unloaded  # (a short story is asked for once more)
+    monkeypatch.setattr(settings, "story_model", "missing:1b")
+    assert client.post("/api/script-shorts/story", json={"brief": "x", "cast": ["asha", "kabir"]}).status_code == 200
+    assert "missing:1b" in used and used[-1] == "gemma"  # not installed: Gemma writes it
+
+
+def test_a_short_story_is_asked_for_again_once():
+    short = {**RAW, "lines": [{"speaker": "asha", "text": "Kabir, your password is weak."},
+                              {"speaker": "kabir", "text": "Fine, I will change it."}]}
+
+    class Twice(Gemma):
+        def chat_json(self, prompt, schema, temperature=None, think=None, images=None):
+            self.prompts.append((prompt, schema))
+            return short if len(self.prompts) == 1 else RAW
+
+    gemma = Twice(None)
+    assert story.write("passwords", ["asha", "kabir"], gemma)["words"] == story.build(RAW, ["asha", "kabir"])["words"]
+    assert len(gemma.prompts) == 2 and "only 10 words" in gemma.prompts[1][0]

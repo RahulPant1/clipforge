@@ -120,3 +120,42 @@ def cast_match(video: Path, start: float, end: float, portraits: dict[str, Path]
 def available() -> bool:
     return _models() is not None
 
+
+
+def as_shown(frame, size: tuple[int, int] | None):
+    """The still as the B-roll shows it: centre crop to the output aspect, scaled to the output size. Scores
+    differ by geometry alone (story run 4: 0.554 on the 3:4 still, 0.505 cropped, 0.404 at 720x1280), so the
+    best-of-N judge must see the same pixels Check shots will."""
+    import cv2
+
+    if frame is None or size is None:
+        return frame
+    height, width = frame.shape[:2]
+    target = size[0] / size[1]
+    if width / height > target:
+        crop = round(height * target)
+        frame = frame[:, (width - crop) // 2:(width - crop) // 2 + crop]
+    else:
+        crop = round(width / target)
+        frame = frame[(height - crop) // 2:(height - crop) // 2 + crop]
+    return cv2.resize(frame, size, interpolation=cv2.INTER_LANCZOS4)
+
+
+def image_match(image: Path, portraits: dict[str, Path],
+                size: tuple[int, int] | None = None) -> tuple[dict | None, bool | None]:
+    """cast_match for one still (best-of-N judging before anything renders); size = the output frame."""
+    import cv2
+
+    if not portraits or _models() is None:
+        return None, None
+    frame = as_shown(cv2.imread(str(image)), size)
+    seen = features(frame) if frame is not None else []
+    references = {ident: image_feature(path) for ident, path in portraits.items()}
+    references = {ident: feature for ident, feature in references.items() if feature is not None}
+    if not references:
+        return None, None
+    if not seen:
+        return {ident: 0.0 for ident in references}, False
+    best = {ident: round(max(similarity(reference, face) for face in seen), 3)
+            for ident, reference in references.items()}
+    return best, all(value >= CAST_MATCH for value in best.values())

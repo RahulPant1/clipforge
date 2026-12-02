@@ -1,5 +1,5 @@
 """End-to-end story short through the app's own code: brief → Gemma dialogue + shot list → cast shots with the
-face adapter → B-roll → two-voice Kokoro narration → full cut → Check shots.
+face adapter, best-of-N on cast face + eyeline → B-roll → two-voice Kokoro narration → full cut → Check shots.
 
     cd backend && python benchmarks/story_e2e.py --brief "..." --cast asha kabir --out data/story-tests/run1
 
@@ -27,6 +27,7 @@ def main():
     parser.add_argument("--brief", required=True)
     parser.add_argument("--cast", nargs="+", required=True)
     parser.add_argument("--seed", type=int, default=7100)
+    parser.add_argument("--attempts", type=int, default=3, help="best-of-N takes per shot (1 = off)")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
@@ -48,7 +49,7 @@ def main():
                      ensure_ascii=False), flush=True)
 
     began = time.monotonic()
-    images = visuals.generate(requests)
+    images = shots.best_of(requests, plan, attempts=args.attempts)
     failed = [item["error"] for item in images if "error" in item]
     if failed:
         raise SystemExit(f"Image generation failed: {failed[0]}")
@@ -56,11 +57,8 @@ def main():
 
     began = time.monotonic()
     assets = []
-    planned["eyeline"] = []
+    planned["best_of"] = [{"passed": item.get("passed"), "attempts": item.get("attempts")} for item in images]
     for index, item in enumerate(images):
-        image, turn, mirrored = shots.match_eyeline(item["id"], plan[index])
-        planned["eyeline"].append({"turn": turn, "mirrored": mirrored})
-        item["id"] = image
         shutil.copyfile(visuals.image_path(item["id"]), args.out / f"shot-{index + 1}.png")
         assets.append(visuals.save(item["id"], "pan-zoom" if plan[index].kind in ("wide", "establishing")
                                    else "push")["id"])

@@ -224,3 +224,25 @@ def test_cast_identity_adds_the_face_adapter_or_falls_back(monkeypatch, tmp_path
     assert servers == [True, False] and seen[-1] is None  # missing setup: prompt only, never a failed shot
     visuals.generate([VisualPrompt(prompt="plain")])
     assert servers[-1] is False
+
+
+def test_best_of_n_retries_with_new_seeds_and_keeps_the_best(monkeypatch, tmp_path):
+    from contextlib import nullcontext
+
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    monkeypatch.setattr(visuals, "_server", lambda **_: nullcontext((None, "")))
+    seeds = []
+
+    def generate(_session, _base, item):
+        seeds.append(item.seed)
+        return {"id": f"{item.prompt}-{len(seeds)}", "seed": item.seed}
+
+    scores = {"a-1": (False, 0.2), "a-2": (True, 0.6), "b-3": (False, 0.4), "b-4": (False, 0.1), "b-5": (False, 0.3)}
+    monkeypatch.setattr(visuals, "_generate", generate)
+    results = visuals.generate(
+        [VisualPrompt(prompt="a", seed=10), VisualPrompt(prompt="b", seed=20)], attempts=3,
+        judge=lambda index, result: {"passed": scores[result["id"]][0], "score": scores[result["id"]][1]})
+    step = visuals.RETRY_SEED_STEP
+    assert seeds == [10, 10 + step, 20, 20 + step, 20 + 2 * step]  # "a" stops at its first pass
+    assert results[0]["id"] == "a-2" and results[0]["passed"] and len(results[0]["attempts"]) == 2
+    assert results[1]["id"] == "b-3" and not results[1]["passed"] and len(results[1]["attempts"]) == 3

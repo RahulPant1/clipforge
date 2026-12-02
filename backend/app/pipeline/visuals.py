@@ -226,7 +226,28 @@ def _generate(session: requests.Session, base: str, item: VisualPrompt) -> dict:
     return {"id": ident, "seed": seed}
 
 
-def generate(images: list[VisualPrompt], *, progress=None) -> list[dict]:
+RETRY_SEED_STEP = 7919  # a prime: retries of neighbouring shots never share a seed
+
+
+def _best_of(session, base, item: VisualPrompt, index: int, judge, attempts: int) -> dict:
+    """Generate up to `attempts` takes of one image, judging each (judge(index, result) → {"id", "passed",
+    "score", ...}); stop at the first pass, else keep the best score. The result records every attempt."""
+    seed = item.seed if item.seed is not None else secrets.randbits(32)
+    best, tried = None, []
+    for attempt in range(max(1, attempts)):
+        take = item.model_copy(update={"seed": (seed + attempt * RETRY_SEED_STEP) % 2**32})
+        result = _generate(session, base, take)
+        verdict = {**result, **judge(index, result)}
+        tried.append({key: verdict.get(key) for key in ("id", "seed", "passed", "score", "checks")})
+        if best is None or verdict.get("score", 0) > best.get("score", 0):
+            best = verdict
+        if verdict.get("passed"):
+            break
+    return {**best, "attempts": tried}
+
+
+def generate(images: list[VisualPrompt], *, progress=None, judge=None, attempts: int = 1) -> list[dict]:
+    """judge + attempts > 1 = best-of-N per image (shots.judge: cast face + eyeline), same ComfyUI session."""
     if any(not item.prompt.strip() for item in images):
         raise ValueError("Enter an image prompt for every selected scene")
     _root().mkdir(parents=True, exist_ok=True)
@@ -241,7 +262,10 @@ def generate(images: list[VisualPrompt], *, progress=None) -> list[dict]:
         for index in range(len(results), len(images)):
             if progress:
                 progress(index, None)
-            result = _generate(session, base, images[index])
+            if judge is not None:
+                result = _best_of(session, base, images[index], index, judge, attempts)
+            else:
+                result = _generate(session, base, images[index])
             results.append(result)
             if progress:
                 progress(index, result)

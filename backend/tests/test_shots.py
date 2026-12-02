@@ -112,10 +112,11 @@ def test_storyboard_job_uses_the_shot_and_the_cast_portrait(monkeypatch):
     ]))
     seen = []
 
-    def generate(items, *, progress):
+    def generate(items, *, progress, judge=None, attempts=1):
         seen.extend(items)
         for index in range(len(items)):
-            progress(index, {"id": image()})
+            result = {"id": image()}
+            progress(index, {**result, **judge(index, result)} if judge else result)
 
     monkeypatch.setattr(visuals, "generate", generate)
     jobs = StoryboardJobs()
@@ -149,3 +150,29 @@ def test_portraits_cover_human_cast_with_references(monkeypatch):
     found = shots.portraits(Shot(kind="two_shot", cast=["asha", "bolt", "mei"]))
     assert found == {"asha": visuals.image_path(portrait)}  # animated and reference-less cast are skipped
     assert shots.portraits(Shot(kind="insert")) is None and shots.portraits(None) is None
+
+
+def test_judge_combines_cast_face_and_eyeline(monkeypatch):
+    from app.pipeline import face_id
+
+    still = image()
+    portrait = image()
+    monkeypatch.setattr(shots, "portraits", lambda shot: {"asha": visuals.image_path(portrait)} if shot.cast else None)
+    monkeypatch.setattr(face_id, "available", lambda: True)
+    shot = Shot(kind="close_up", cast=["asha"], speaker="asha", look="screen_right")
+    monkeypatch.setattr(face_id, "image_match", lambda path, expected, size=None: ({"asha": 0.62}, True))
+    monkeypatch.setattr(shots, "head_turn", lambda path: 0.2)
+    verdict = shots.judge(still, shot)
+    assert verdict["passed"] and verdict["id"] == still and verdict["score"] == pytest.approx(0.82)
+    monkeypatch.setattr(shots, "head_turn", lambda path: -0.2)  # wrong way: mirrored, then it passes
+    mirrored = shots.judge(still, shot)
+    assert mirrored["passed"] and mirrored["id"] != still and mirrored["checks"]["turn"] == 0.2
+    monkeypatch.setattr(shots, "head_turn", lambda path: 0.01)  # facing the camera: retry
+    assert not shots.judge(still, shot)["passed"]
+    monkeypatch.setattr(face_id, "image_match", lambda path, expected, size=None: ({"asha": 0.41}, False))
+    monkeypatch.setattr(shots, "head_turn", lambda path: 0.2)
+    assert not shots.judge(still, shot)["passed"]  # someone else's face
+    monkeypatch.setattr(shots, "head_turn", lambda path: None)  # no face at all in a close-up
+    monkeypatch.setattr(face_id, "image_match", lambda path, expected, size=None: ({"asha": 0.0}, False))
+    assert not shots.judge(still, shot)["passed"]
+    assert shots.judge(still, Shot(kind="wide", action="a street"))["passed"]  # nothing to check

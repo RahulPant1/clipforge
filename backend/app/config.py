@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     cast_identity: bool = True
     cast_identity_weight: float = 0.7
     cast_identity_start: float = 0.25
+    shot_attempts: int = 3  # best-of-N: takes per storyboard shot until cast face + eyeline pass
     # History of every video + its shorts (library.py): readable folders + "ClipForge history.xlsx".
     # Default data/library; e.g. /mnt/c/Users/<you>/Videos/ClipForge to browse it in Windows (files copied there).
     library_dir: Path | None = None

@@ -84,17 +84,17 @@ class StoryboardJobs:
 
     def _process(self, path, record, requested, run, specs=None):
         def progress(index, result):
-            mirrored = False
-            if result is not None and result.get("id") and specs and specs[index] is not None:
-                # Image models ignore "looking toward screen left": mirror a still that turns the wrong way.
-                image, _, mirrored = shots.match_eyeline(result["id"], specs[index])
-                result = {**result, "id": image}
+            # Best-of-N already mirrored a still that turned the wrong way (shots.judge).
+            mirrored = bool(result and (result.get("checks") or {}).get("mirrored"))
             with self._lock:
                 scene = record["scenes"][index]
                 if result is None:
                     scene["status"] = "running"
                 elif result.get("id"):
-                    scene.update(status="ready", image_id=result["id"], **({"mirrored": True} if mirrored else {}))
+                    extra = {"mirrored": True} if mirrored else {}
+                    if "passed" in result:
+                        extra.update(checks_passed=result["passed"], attempts=len(result.get("attempts", [])))
+                    scene.update(status="ready", image_id=result["id"], **extra)
                 else:
                     scene.update(status="failed", error=result["error"])
                 self._write(path, record)
@@ -103,6 +103,8 @@ class StoryboardJobs:
             with self._lock:
                 record["status"] = "running"
                 self._write(path, record)
+            if specs and any(spec is not None for spec in specs):  # cast shots: best-of-N on face + eyeline
+                return shots.best_of(requested, specs, progress=progress)
             return visuals.generate(requested, progress=progress)
 
         message = "An earlier scene failed. Retry these scenes when ready."

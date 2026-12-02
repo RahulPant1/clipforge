@@ -806,7 +806,13 @@ desktop packaging, video Q&A, Blender and ComfyUI can wait until the narration w
   over-the-shoulder singles, shots.match_eyeline mirrors a still whose head turns the wrong way (storyboard jobs too).
   Run 3: 5 singles, 17.8 s, cast check 0.55-0.71 on every shot, ~95 s brief → checked cut (Gemma 15 s, 5 images
   58 s, narration 11 s, cut 3 s, check 6 s). Open: frontal faces (turn ≈ 0) cannot be mirrored → best-of-N regenerate;
-  dialogue reads stiff ("a serious digital mistake"). Also fixed: levelled narration resampled back to 24 kHz
+  dialogue reads stiff ("a serious digital mistake"). [x] Best-of-N (SHOT_ATTEMPTS 3): visuals.generate(judge=,
+  attempts=) regenerates a shot in the same ComfyUI session (seed + 7919k) until shots.judge passes (mirror, cast face
+  ≥ 0.5 on the still AS SHOWN — 9:16 crop at 720x1280 —, head turn ≥ LOOK_MIN toward the planned side; a face shot
+  with no face fails), else keeps the best score. Run 4: 2 of 6 shots retried (frontal Asha → turned), but the
+  video check still failed one: SFace on one face moved 0.554 (3:4 still) → 0.505 (crop) → 0.404 (720x1280), so
+  the judge now scores the output geometry. Run 5: all 5 shots pass every check first time, 17.2 s, ~94 s total.
+  Not measured: clothing drift (face adapter holds faces only), "over_shoulder" stills show no shoulder. Also fixed: levelled narration resampled back to 24 kHz
   overshot to 0 dBTP → 48 kHz + alimiter (-2.5 dBFS): 12 narrations -1.8 to -2.5 dBTP after AAC.
 - [x] **3D animated cast (CC0).** scripts/cast/render_3d_shot.py + blender_shot.py: Quaternius "RPG Characters" and
   "Animated Human" (OpenGameArt, CC0 License.txt; backend/data/cast_assets/quaternius, not in git) rendered by Windows

@@ -173,3 +173,51 @@ def match_eyeline(image_id: str, shot: Shot | None) -> tuple[str, float | None, 
     with Image.open(visuals.image_path(image_id)) as source, atomic_output(visuals._root() / f"{ident}.png") as out:
         ImageOps.mirror(source).save(out, format="PNG")
     return ident, turn, True
+
+
+FACE_SHOTS = ("close_up", "over_shoulder", "reaction", "two_shot")
+
+
+OUTPUT = {"portrait": (720, 1280), "landscape": (1280, 720)}  # script_short frame sizes
+
+
+def judge(image_id: str, shot: Shot | None, aspect: str = "portrait") -> dict:
+    """Best-of-N verdict for one generated still: mirror it if the head turns the wrong way, then check the cast
+    face (face_id.CAST_MATCH vs the portrait) and the eyeline (head turn toward the planned side ≥ LOOK_MIN).
+    A face shot of a human with no detectable face fails (it is the wrong picture). Unmeasurable parts (no model,
+    animated cast) count as passed. → {"id" (maybe mirrored), "passed", "score", "checks"}."""
+    from . import face_id
+    from .shot_qa import LOOK_MIN
+
+    if shot is None:
+        return {"id": image_id, "passed": True, "score": 0.0, "checks": {}}
+    image_id, turn, mirrored = match_eyeline(image_id, shot)
+    checks, score, passed = {"mirrored": mirrored}, 0.0, True
+    expected = portraits(shot)
+    if expected:
+        best, ok = face_id.image_match(visuals.image_path(image_id), expected, OUTPUT.get(aspect))
+        checks["cast"] = best
+        if ok is not None:
+            passed &= ok
+            score += min(best.values())
+    if shot.look in ("screen_left", "screen_right"):
+        if mirrored:
+            turn = -turn
+        wanted = 1 if shot.look == "screen_right" else -1
+        checks["turn"] = None if turn is None else round(turn, 3)
+        humans_in_face_shot = expected and shot.kind in FACE_SHOTS
+        if turn is not None:
+            ok = turn * wanted >= LOOK_MIN
+            passed &= ok
+            score += max(-0.3, min(0.3, turn * wanted))
+        elif humans_in_face_shot and face_id.available():
+            passed = False
+    return {"id": image_id, "passed": bool(passed), "score": round(score, 3), "checks": checks}
+
+
+def best_of(images: list[VisualPrompt], specs: list[Shot | None], *, attempts: int | None = None, progress=None):
+    """visuals.generate with shots.judge as the best-of-N gate (settings.shot_attempts)."""
+    from ..config import settings
+
+    return visuals.generate(images, progress=progress, attempts=attempts or settings.shot_attempts,
+                            judge=lambda index, result: judge(result["id"], specs[index], images[index].aspect))

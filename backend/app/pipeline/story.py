@@ -14,6 +14,7 @@ is then fixed by rule, not trusted:
 The result plugs straight into a Script → Short request: text, line_voices, pauses, scene_starts, shots.
 """
 import json
+import re
 
 from pydantic import BaseModel, Field, ValidationError
 
@@ -69,10 +70,17 @@ def _prompt(brief: str, members) -> str:
     people = [{"id": m.id, "name": m.name, "looks": m.description} for m in members]
     return (
         "Write a 15-30 second dialogue scene for a vertical short, from the brief below, using ONLY these "
-        f"characters. {STORY_WORDS[0] + 15}-{STORY_WORDS[1]} spoken words in total, 4-8 lines, each line ONE "
-        "full sentence of 6-14 words said by one character (speaker = their id); no one-word replies. "
-        "Open with a hook in the first line, build a small "
-        "turn, end on a payoff line. No narrator, no stage directions inside the lines.\n"
+        f"characters. {STORY_WORDS[0] + 15}-{STORY_WORDS[1]} spoken words in total, 5-8 lines, each line said by "
+        "one character (speaker = their id), 2-14 words. No narrator, no stage directions inside the lines.\n"
+        "Write it like a screenwriter, with subtext:\n"
+        "- Start in the middle of the moment; the first line is a hook that raises a question.\n"
+        "- Each character wants something different; the scene turns once and ends on a decision or reveal.\n"
+        "- People do not explain their feelings or the backstory; they deflect, answer a question with a question, "
+        "or say less than they mean. Short lines hit harder than speeches.\n"
+        "- Never state the brief's lesson out loud; let the last line imply it.\n"
+        "Example of the style (different topic, do not reuse): "
+        "A: \"You kept the receipt.\" B: \"In case it didn't fit.\" A: \"It fits.\" B: \"Then why is it in "
+        "the box?\"\n"
         "Then plan 3-6 shots like a film editor: each shot starts at a line (first_line, 0 first, increasing) and "
         "lasts until the next shot. Open on the first speaker, then only singles: a close_up or over_shoulder on "
         "whoever speaks and a reaction shot of the listener for the key line (ONE character per shot). "
@@ -103,7 +111,8 @@ def build(raw: dict, ids: list[str]) -> dict:
         if line.speaker not in allowed:
             raise RuntimeError(f"Gemma gave a line to an unknown character ({line.speaker})")
         first_index.append(len(lines))
-        for part in script_lines(line.text.replace("\n", " ")):
+        clean = re.sub(r"[*_`#]+", "", line.text.replace("\n", " "))  # qwen marks emphasis (*for*): TTS reads it
+        for part in script_lines(clean):
             lines.append(part.strip())
             speakers.append(line.speaker)
     words = sum(len(line.split()) for line in lines)

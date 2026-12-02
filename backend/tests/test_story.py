@@ -120,3 +120,9 @@ def test_a_short_story_is_asked_for_again_once():
     gemma = Twice(None)
     assert story.write("passwords", ["asha", "kabir"], gemma)["words"] == story.build(RAW, ["asha", "kabir"])["words"]
     assert len(gemma.prompts) == 2 and "only 10 words" in gemma.prompts[1][0]
+
+
+def test_markdown_emphasis_is_stripped_from_lines():
+    raw = {**RAW, "lines": [{"speaker": "asha", "text": "I waited *for* it, _Kabir_."},
+                            {"speaker": "kabir", "text": "Then **take** it."}]}
+    assert story.build(raw, ["asha", "kabir"])["text"] == "I waited for it, Kabir.\nThen take it."

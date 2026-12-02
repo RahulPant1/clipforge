@@ -157,6 +157,8 @@ def main():
             with Image.open(portrait_path) as portrait:
                 reference, _ = faces.feature(portrait.convert("RGB"))
             conditions = ["text", "face", "plus"] if member.kind == "human" else ["text", "plus"]
+            if not (settings.comfyui_dir.expanduser() / "ComfyUI/models/ipadapter" / ADAPTERS["plus"]).is_file():
+                conditions.remove("plus")  # removed to save 0.85 GB: the app uses only the face adapter
             for shot_name, spec in SHOTS.items():
                 spec = dict(spec)
                 if spec["kind"] == "two_shot":  # one character here: keep the side view, not a second person

@@ -93,6 +93,7 @@ from .models import (
     WordEdit,
 )
 from .pipeline import (
+    animate,
     batch,
     brand,
     broll,
@@ -557,6 +558,16 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
 
     @app.post("/api/script-shorts/images/{ident}/broll")
     def save_script_image(ident: str, body: SaveVisual) -> dict:
+        if body.motion == "ai-motion":  # image-to-video on the GPU (animate.py)
+            try:
+                visuals.image_path(ident)
+            except KeyError:
+                raise HTTPException(404, "Generated image not found") from None
+            result = gpu_work(lambda: animate.animate_many([(ident, body.prompt, body.seconds)],
+                                                           engine=settings.motion_engine, aspect=body.aspect))[0]
+            if "error" in result:
+                raise HTTPException(502, result["error"])
+            return {"id": result["asset"], "name": result["name"]}
         try:
             return visuals.save(ident, body.motion, body.aspect)
         except KeyError:

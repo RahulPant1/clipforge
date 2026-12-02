@@ -26,12 +26,14 @@ _POLL_SECONDS = 0.25
 _MAX_PNG_BYTES = 24 * 2**20  # a 2x Real-ESRGAN still is ~6-9 MB
 
 
-def _run_graph(session: requests.Session, base: str, graph: dict, output: str = "7") -> bytes:
-    """Queue a ComfyUI graph and return the PNG bytes its SaveImage node `output` wrote."""
+def _run_graph(session: requests.Session, base: str, graph: dict, output: str = "7", *, timeout: float = 180,
+               limit: int | None = None) -> bytes:
+    """Queue a ComfyUI graph and return the file its Save node `output` wrote (PNG, or MP4 for SaveVideo)."""
     response = session.post(base + "/prompt", json={"prompt": graph}, timeout=15)
-    response.raise_for_status()
+    if not response.ok:
+        raise RuntimeError(f"ComfyUI refused the workflow: {response.text[:300]}")
     job_id = response.json()["prompt_id"]
-    deadline = time.monotonic() + 180
+    deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
             response = session.get(base + f"/history/{job_id}", timeout=5)
@@ -53,8 +55,8 @@ def _run_graph(session: requests.Session, base: str, graph: dict, output: str = 
         data = bytearray()
         for chunk in response.iter_content(64 * 1024):
             data.extend(chunk)
-            if len(data) > _MAX_PNG_BYTES:
-                raise RuntimeError("ComfyUI returned an oversized image")
+            if len(data) > (limit or _MAX_PNG_BYTES):
+                raise RuntimeError("ComfyUI returned an oversized file")
     return bytes(data)
 
 
@@ -155,7 +157,7 @@ def status() -> dict:
 
 
 @contextmanager
-def _server(low_memory: bool = False, custom_nodes: bool = False):
+def _server(low_memory: bool = False, custom_nodes: bool = False, video: bool = False):
     setup = status()["setup"]
     if setup:
         raise ValueError(setup)
@@ -178,6 +180,8 @@ def _server(low_memory: bool = False, custom_nodes: bool = False):
                 if path and not any(f"/nvidia/{library}/lib" in path for library in ("cublas", "cudnn"))
             )
         flags = ["--disable-dynamic-vram", "--lowvram", "--reserve-vram", "1.5"] if low_memory else []
+        if video and not low_memory:  # the LTX trials: dynamic VRAM, 1.5 GB headroom, nothing cached in RAM
+            flags = ["--enable-dynamic-vram", "--reserve-vram", "1.5", "--cache-none"]
         with log_path.open("wb") as log:
             try:
                 server = subprocess.Popen([
@@ -479,6 +483,8 @@ def image_path(ident: str) -> Path:
 def save(ident: str, motion: bool | SceneMotion, aspect: StudioAspect = "portrait") -> dict:
     image = image_path(ident).resolve()
     selected = "pan-zoom" if motion is True else "still" if motion is False else motion
+    if selected == "ai-motion":  # image-to-video needs the GPU: main.py routes it to animate.py
+        raise ValueError("AI motion is rendered by animate.animate_many, not visuals.save")
     if selected == "parallax":
         from . import parallax
 

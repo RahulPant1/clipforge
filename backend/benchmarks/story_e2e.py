@@ -18,8 +18,8 @@ from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path.cwd()))
 from app.config import settings  # noqa: E402
-from app.models import ScriptShortRequest, Shot  # noqa: E402
-from app.pipeline import script_short, shots, story, visuals  # noqa: E402
+from app.models import ScriptNarrationRequest, ScriptShortRequest, Shot  # noqa: E402
+from app.pipeline import animate, music, script_short, shots, story, visuals  # noqa: E402
 from app.pipeline.llm import OllamaClient  # noqa: E402
 
 
@@ -31,7 +31,9 @@ def main():
     parser.add_argument("--model", default=settings.story_model, help="Ollama model that writes the story")
     parser.add_argument("--attempts", type=int, default=3, help="best-of-N takes per shot (1 = off)")
     parser.add_argument("--expressive", action="store_true", help="Chatterbox clones of the cast's Kokoro voices")
-    parser.add_argument("--motion", choices=("auto", "parallax", "push", "pan-zoom"), default="auto")
+    parser.add_argument("--motion", choices=("auto", "parallax", "push", "pan-zoom", "ltx", "wan"), default="auto",
+                        help="ltx / wan = image-to-video: the characters move (animate.py)")
+    parser.add_argument("--music", action="store_true", help="a generated score (ACE-Step) ducked under the voices")
     parser.add_argument("--upscale", action="store_true", help="Real-ESRGAN 2x stills")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
@@ -64,27 +66,61 @@ def main():
         raise SystemExit(f"Image generation failed: {failed[0]}")
     timings["images_s"] = round(time.monotonic() - began, 1)
 
-    began = time.monotonic()
-    assets = []
     planned["best_of"] = [{"passed": item.get("passed"), "attempts": item.get("attempts")} for item in images]
     for index, item in enumerate(images):
         shot_file = args.out / f"shot-{index + 1}.png"
         shot_file.unlink(missing_ok=True)
         os.link(visuals.image_path(item["id"]), shot_file)  # a second name for the still, not a copy
-        motion = args.motion if args.motion != "auto" else (
-            "pan-zoom" if plan[index].kind in ("wide", "establishing") else "push")
-        assets.append(visuals.save(item["id"], motion)["id"])
+
+    # Narration first: AI motion is rendered to each scene's real length.
+    first_voice = planned["line_voices"].get(0) or next(iter(planned["line_voices"].values()))
+    began = time.monotonic()
+    narration = ScriptNarrationRequest(text=planned["text"], voice=first_voice, line_voices=planned["line_voices"],
+                                       pauses=planned["pauses"])
+    preview_id = script_short.preview(narration)["id"]
+    timings["narration_s"] = round(time.monotonic() - began, 1)
+    meta = script_short._preview_metadata(preview_id)
+    edges = [meta["lines"][line]["start"] for line in planned["scene_starts"]] + [meta["duration"]]
+    edges[0] = 0.0
+    lengths = [round(b - a, 2) for a, b in zip(edges, edges[1:], strict=False)]
+
+    began = time.monotonic()
+    if args.motion in ("ltx", "wan"):
+        moved = animate.animate_many([(item["id"], requests[i].prompt, lengths[i]) for i, item in enumerate(images)],
+                                     engine=args.motion, seed=args.seed, attempts=args.attempts,
+                                     portraits=[shots.portraits(shot) for shot in plan])
+        failed = [item["error"] for item in moved if "error" in item]
+        if failed:
+            raise SystemExit(f"{args.motion} motion failed: {failed[0]}")
+        assets = [item["asset"] for item in moved]
+        planned["motion"] = [{k: item.get(k) for k in ("seconds", "frames", "cast", "passed", "tries")}
+                             for item in moved]
+    else:
+        assets = []
+        for index, item in enumerate(images):
+            motion = args.motion if args.motion != "auto" else (
+                "pan-zoom" if plan[index].kind in ("wide", "establishing") else "push")
+            assets.append(visuals.save(item["id"], motion)["id"])
     timings["broll_s"] = round(time.monotonic() - began, 1)
     (args.out / "story.json").write_text(json.dumps(planned, indent=2, ensure_ascii=False) + "\n")
 
-    first_voice = planned["line_voices"].get(0) or next(iter(planned["line_voices"].values()))
+    music_track = ""
+    if args.music:
+        began = time.monotonic()
+        llm = OllamaClient()
+        try:
+            prompt = music.suggest(planned["text"], llm)
+        finally:
+            llm.unload()
+        music_track = music.generate(prompt, min(30, max(10, round(meta["duration"]) + 1)))
+        planned["music_prompt"] = prompt
+        timings["music_s"] = round(time.monotonic() - began, 1)
+        (args.out / "story.json").write_text(json.dumps(planned, indent=2, ensure_ascii=False) + "\n")
+
     request = ScriptShortRequest(
         text=planned["text"], voice=first_voice, line_voices=planned["line_voices"], pauses=planned["pauses"],
         assets=assets, scene_starts=planned["scene_starts"], shots=plan, caption_style="karaoke",
-        title=planned["title"])
-    began = time.monotonic()
-    request.preview_id = script_short.preview(request)["id"]
-    timings["narration_s"] = round(time.monotonic() - began, 1)
+        title=planned["title"], preview_id=preview_id, music=music_track, music_gain_db=-4 if music_track else 0)
     began = time.monotonic()
     video, starts, token = script_short.preview_cut(request)
     timings["cut_s"] = round(time.monotonic() - began, 1)

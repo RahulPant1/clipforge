@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     # Real-ESRGAN x4 then halve: stills come out at 2x (1536x2048) for sharper B-roll crops and pushes.
     image_upscale: bool = False
     upscale_model: str = "RealESRGAN_x4plus.pth"
+    motion_engine: str = "ltx"  # "ai-motion" scenes: ltx (LTX 2B, ~20 s per shot) or wan (Wan 2.2 5B GGUF)
     shot_attempts: int = 3  # best-of-N: takes per storyboard shot until cast face + eyeline pass
     # History of every video + its shorts (library.py): readable folders + "ClipForge history.xlsx".
     # Default data/library; e.g. /mnt/c/Users/<you>/Videos/ClipForge to browse it in Windows (files copied there).

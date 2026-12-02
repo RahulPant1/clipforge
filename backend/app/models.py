@@ -686,12 +686,14 @@ class VisualBatch(BaseModel):
     images: list[VisualPrompt] = Field(min_length=1, max_length=6)
 
 
-SceneMotion = Literal["pan-zoom", "push", "pan", "still", "parallax"]
+SceneMotion = Literal["pan-zoom", "push", "pan", "still", "parallax", "ai-motion"]
 
 
 class SaveVisual(BaseModel):
     aspect: StudioAspect = "portrait"
     motion: bool | SceneMotion = True
+    prompt: str = Field("", max_length=1000)  # ai-motion: what the shot shows (the scene's image prompt)
+    seconds: float = Field(3.0, ge=1.0, le=6.0)  # ai-motion: clip length (longer scenes hold the last frame)
 
 
 ShotKind = Literal["establishing", "wide", "two_shot", "over_shoulder", "close_up", "reaction", "insert"]

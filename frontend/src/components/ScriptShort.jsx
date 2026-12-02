@@ -367,7 +367,7 @@ export default function ScriptShort({ openDraftId }) {
   const useStoryboard = async (scenes = storyboard) => {
     const generatedAssets = []
     for (const scene of scenes) {
-      generatedAssets.push(scene.asset_id || (await api.saveScriptImage(scene.image_id, scene.motion ?? imageMotion, aspect)).id)
+      generatedAssets.push(scene.asset_id || (await api.saveScriptImage(scene.image_id, scene.motion ?? imageMotion, aspect, scene.prompt ?? '')).id)
     }
     const take = preview ?? await api.previewScriptNarration(narration())
     setPreview(take)

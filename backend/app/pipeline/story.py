@@ -45,7 +45,7 @@ class _Shot(BaseModel):
 
 class _Story(BaseModel):
     title: str = Field(min_length=1, max_length=120)
-    lines: list[_Line] = Field(min_length=2, max_length=10)
+    lines: list[_Line] = Field(min_length=2, max_length=12)
     shots: list[_Shot] = Field(min_length=1, max_length=8)
 
 
@@ -53,7 +53,7 @@ def _schema(ids: list[str]) -> dict:
     kinds = ["establishing", "wide", "two_shot", "over_shoulder", "close_up", "reaction", "insert"]
     return {"type": "object", "required": ["title", "lines", "shots"], "properties": {
         "title": {"type": "string", "minLength": 1, "maxLength": 120},
-        "lines": {"type": "array", "minItems": 3, "maxItems": 8, "items": {
+        "lines": {"type": "array", "minItems": 4, "maxItems": 10, "items": {
             "type": "object", "required": ["speaker", "text"], "properties": {
                 "speaker": {"type": "string", "enum": ids}, "text": {"type": "string", "minLength": 1}}}},
         "shots": {"type": "array", "minItems": 3, "maxItems": 6, "items": {
@@ -70,7 +70,7 @@ def _prompt(brief: str, members) -> str:
     people = [{"id": m.id, "name": m.name, "looks": m.description} for m in members]
     return (
         "Write a 15-30 second dialogue scene for a vertical short, from the brief below, using ONLY these "
-        f"characters. {STORY_WORDS[0] + 15}-{STORY_WORDS[1]} spoken words in total, 5-8 lines, each line said by "
+        f"characters. {STORY_WORDS[0] + 15}-{STORY_WORDS[1]} spoken words in total, 6-10 lines, each line said by "
         "one character (speaker = their id), 2-14 words. No narrator, no stage directions inside the lines.\n"
         "Write it like a screenwriter, with subtext:\n"
         "- Start in the middle of the moment; the first line is a hook that raises a question.\n"

@@ -817,6 +817,8 @@ def _fill_mode(asset: Path, frames: int) -> str:
         return "loop"
     if available >= frames:
         return "fits"
+    if (Path("Generated") / "AI motion").as_posix() in asset.as_posix():
+        return "hold"  # image-to-video starts and ends on different frames: a loop would visibly restart
     return "hold" if frames - available <= HOLD_MAX_SECONDS * FPS else "loop"
 
 

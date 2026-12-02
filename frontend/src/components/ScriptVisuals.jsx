@@ -150,6 +150,7 @@ export default function ScriptVisuals({ setup, script, scenes, setScenes, busy, 
               <option value="push">Slow push</option>
               <option value="pan">Side pan</option>
               <option value="parallax">Depth parallax</option>
+              <option value="ai-motion">AI motion (people move, ~20 s per scene)</option>
             </select></label>
             <button type="button" className="btn ghost" disabled={!!busy || generating}
               onClick={() => run('reference', async () => {

@@ -238,6 +238,8 @@ def test_best_of_n_retries_with_new_seeds_and_keeps_the_best(monkeypatch, tmp_pa
         return {"id": f"{item.prompt}-{len(seeds)}", "seed": item.seed}
 
     scores = {"a-1": (False, 0.2), "a-2": (True, 0.6), "b-3": (False, 0.4), "b-4": (False, 0.1), "b-5": (False, 0.3)}
+    discarded = []
+    monkeypatch.setattr(visuals, "discard", discarded.append)
     monkeypatch.setattr(visuals, "_generate", generate)
     results = visuals.generate(
         [VisualPrompt(prompt="a", seed=10), VisualPrompt(prompt="b", seed=20)], attempts=3,
@@ -246,6 +248,7 @@ def test_best_of_n_retries_with_new_seeds_and_keeps_the_best(monkeypatch, tmp_pa
     assert seeds == [10, 10 + step, 20, 20 + step, 20 + 2 * step]  # "a" stops at its first pass
     assert results[0]["id"] == "a-2" and results[0]["passed"] and len(results[0]["attempts"]) == 2
     assert results[1]["id"] == "b-3" and not results[1]["passed"] and len(results[1]["attempts"]) == 3
+    assert sorted(discarded) == ["a-1", "b-4", "b-5"]  # only the chosen takes stay on disk
 
 
 def test_flux_and_upscale_workflows_and_fallbacks(monkeypatch, tmp_path):
@@ -272,3 +275,14 @@ def test_flux_and_upscale_workflows_and_fallbacks(monkeypatch, tmp_path):
     monkeypatch.setattr(visuals, "flux_setup", lambda: None)
     visuals.generate([VisualPrompt(prompt="a", model="flux")])
     assert seen[-1][0] == "flux" and servers[-1]["custom_nodes"] is True  # GGUF nodes load only for FLUX
+
+
+def test_discard_removes_only_generated_stills(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    visuals._root().mkdir(parents=True)
+    ident = "d" * 32
+    for name in (f"{ident}.png", f"{ident}.depth.png"):
+        (visuals._root() / name).write_bytes(b"x")
+    visuals.discard(ident)
+    visuals.discard("../../etc")  # not an id: ignored
+    assert not any(visuals._root().iterdir())

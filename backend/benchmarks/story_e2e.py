@@ -8,7 +8,7 @@ and timings.json. Needs Ollama (GEMMA_MODEL), local ComfyUI and Kokoro; run with
 """
 import argparse
 import json
-import shutil
+import os
 import subprocess
 import sys
 import time
@@ -68,7 +68,9 @@ def main():
     assets = []
     planned["best_of"] = [{"passed": item.get("passed"), "attempts": item.get("attempts")} for item in images]
     for index, item in enumerate(images):
-        shutil.copyfile(visuals.image_path(item["id"]), args.out / f"shot-{index + 1}.png")
+        shot_file = args.out / f"shot-{index + 1}.png"
+        shot_file.unlink(missing_ok=True)
+        os.link(visuals.image_path(item["id"]), shot_file)  # a second name for the still, not a copy
         motion = args.motion if args.motion != "auto" else (
             "pan-zoom" if plan[index].kind in ("wide", "establishing") else "push")
         assets.append(visuals.save(item["id"], motion)["id"])
@@ -101,7 +103,9 @@ def main():
         frame = args.out / f"frame-{index + 1}.png"
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{middle:.2f}", "-i", str(args.out / "short.mp4"),
                         "-frames:v", "1", "-vf", "scale=270:480", str(frame)], check=True)
-        tiles.append(Image.open(frame).convert("RGB"))
+        with Image.open(frame) as image:
+            tiles.append(image.convert("RGB"))
+        frame.unlink()  # only the contact sheet is kept
     sheet = Image.new("RGB", (270 * len(tiles), 480 + 40), "white")
     draw = ImageDraw.Draw(sheet)
     for index, tile in enumerate(tiles):

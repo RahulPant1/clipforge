@@ -9,6 +9,7 @@ including ComfyUI startup, peak GPU-wide memory (nvidia-smi) and the lowest MemA
 """
 import argparse
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -80,7 +81,8 @@ def main():
         for (label, _), result in zip(PROMPTS, results, strict=False):
             if "id" in result:
                 target = args.out / f"{label}-{name}.png"
-                target.write_bytes(visuals.image_path(result["id"]).read_bytes())
+                target.unlink(missing_ok=True)
+                os.link(visuals.image_path(result["id"]), target)  # a second name, not a copy
                 entry["files"].append(target.name)
         report.append(entry)
         print(json.dumps({k: v for k, v in entry.items() if k != "files"}), flush=True)

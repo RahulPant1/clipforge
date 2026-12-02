@@ -109,3 +109,54 @@ def source_cache_usage() -> dict:
         if info.st_nlink == 1:
             reclaimable += info.st_size
     return {"dir": str(root.resolve()), "bytes": total, "reclaimable_bytes": reclaimable}
+
+
+def dedupe_sources() -> dict:
+    """Hard-link byte-identical source.mp4 files (jobs made before the shared cache, or a video downloaded
+    twice) to one copy. Same bytes, same path for every job, so nothing changes for the app; a job reading the
+    old file keeps its open inode. Only files of equal size are hashed. → {"groups", "linked", "saved_bytes"}."""
+    from collections import defaultdict
+
+    data = settings.data_dir
+    candidates = [*data.glob("jobs/*/source.mp4"), *data.glob("cache/sources/*/source.mp4")]
+    by_size: dict[int, list[Path]] = defaultdict(list)
+    for path in candidates:
+        try:
+            by_size[path.stat().st_size].append(path)
+        except FileNotFoundError:
+            continue
+    groups = linked = saved = 0
+    for size, paths in by_size.items():
+        if len({path.stat().st_ino for path in paths}) < 2:
+            continue
+        by_hash: dict[str, list[Path]] = defaultdict(list)
+        for path in paths:
+            digest = hashlib.sha256()
+            with path.open("rb") as stream:
+                for chunk in iter(lambda: stream.read(8 << 20), b""):
+                    digest.update(chunk)
+            by_hash[digest.hexdigest()].append(path)
+        for same in by_hash.values():
+            keep = min(same, key=lambda path: path.stat().st_mtime)
+            others = [path for path in same if path.stat().st_ino != keep.stat().st_ino]
+            if not others:
+                continue
+            groups += 1
+            for path in others:
+                temporary = path.with_name(f".{path.name}.dedupe")
+                os.link(keep, temporary)
+                os.replace(temporary, path)  # atomic: the path always names a complete copy
+                linked += 1
+                saved += size
+    return {"groups": groups, "linked": linked, "saved_bytes": saved}
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Shared source/transcript cache maintenance")
+    parser.add_argument("--dedupe", action="store_true", help="hard-link identical source videos to one copy")
+    args = parser.parse_args()
+    if args.dedupe:
+        print(json.dumps(dedupe_sources()))
+    print(json.dumps(source_cache_usage()))

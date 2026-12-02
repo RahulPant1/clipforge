@@ -287,17 +287,31 @@ def _best_of(session, base, item: VisualPrompt, index: int, judge, attempts: int
     """Generate up to `attempts` takes of one image, judging each (judge(index, result) → {"id", "passed",
     "score", ...}); stop at the first pass, else keep the best score. The result records every attempt."""
     seed = item.seed if item.seed is not None else secrets.randbits(32)
-    best, tried = None, []
-    for attempt in range(max(1, attempts)):
-        take = item.model_copy(update={"seed": (seed + attempt * RETRY_SEED_STEP) % 2**32})
-        result = _generate(session, base, take)
-        verdict = {**result, **judge(index, result)}
-        tried.append({key: verdict.get(key) for key in ("id", "seed", "passed", "score", "checks")})
-        if best is None or verdict.get("score", 0) > best.get("score", 0):
-            best = verdict
-        if verdict.get("passed"):
-            break
+    best, tried, made = None, [], set()
+    try:
+        for attempt in range(max(1, attempts)):
+            take = item.model_copy(update={"seed": (seed + attempt * RETRY_SEED_STEP) % 2**32})
+            result = _generate(session, base, take)
+            made.add(result["id"])
+            verdict = {**result, **judge(index, result)}
+            made.add(verdict["id"])  # a mirrored take is a new file; its unmirrored original is in `made` too
+            tried.append({key: verdict.get(key) for key in ("id", "seed", "passed", "score", "checks")})
+            if best is None or verdict.get("score", 0) > best.get("score", 0):
+                best = verdict
+            if verdict.get("passed"):
+                break
+    finally:
+        # Only the chosen take is kept: rejected takes and pre-mirror originals are referenced by nothing.
+        for ident in made - ({best["id"]} if best else set()):
+            discard(ident)
     return {**best, "attempts": tried}
+
+
+def discard(ident: str) -> None:
+    """Delete a generated still and its cached depth map (never a file outside generated_images)."""
+    if _ID.fullmatch(ident):
+        for path in (_root() / f"{ident}.png", _root() / f"{ident}.depth.png"):
+            path.unlink(missing_ok=True)
 
 
 def generate(images: list[VisualPrompt], *, progress=None, judge=None, attempts: int = 1) -> list[dict]:

@@ -58,7 +58,9 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
     ingest_cache.py     shared cache in data/cache: sources/<key> (YouTube id or URL + max_height + cookies digest, or
                         sha256 of a local file) hard-linked into the job as source.mp4; transcripts/<key> (video digest +
                         Whisper settings + hotwords) COPIED in, so caption edits / Hinglish stay per job.
-                        source_cache_usage() → History sidebar "reclaimable" (st_nlink == 1). Clear: delete data/cache
+                        source_cache_usage() → History sidebar "reclaimable" (st_nlink == 1). Clear: delete data/cache.
+                        `python -m app.pipeline.ingest_cache --dedupe` hard-links byte-identical source.mp4 (jobs from
+                        before the cache, a video fetched twice) to one copy (size groups → sha256, atomic replace)
     transcript_edit.py  caption fixes: set_word(seg, i), replace_all(find, replace) (phrases merge into one word,
                         each occurrence keeps its own trailing punctuation), rebuild seg.text; transcript.json atomic
     hinglish.py         Devanagari → Hinglish (Latin) per word, timings kept: rule-based map + schwa deletion
@@ -840,6 +842,12 @@ desktop packaging, video Q&A, Blender and ComfyUI can wait until the narration w
     5.1 st (Whisper read-back 100 %), 0.9 4.2 st with one garbled word → presets stop at 0.7.
   - Story run 6 (--expressive --motion parallax --upscale): every check passes, 15.9 s, 3.8 min total (narration
     81 s incl. Chatterbox load + reference readings, images 91 s, parallax 31 s) vs ~1.5 min plain.
+- [x] **Disk use (2026-12-02).** ~25 GB reclaimed with no feature lost: download caches, the unused Qwen3-TTS
+  0.6B CustomVoice, Blender archives + the broken WSL-unpacked Windows copy, the trial-only IP-Adapter plus model, and
+  ~/.local/share/clipforge-ltx-trial (never run; its 18 GB fp32 PixArt T5 was the only unshared part — the ComfyUI LTX
+  path uses ai-models/ltx-video-2b). Growth stops: best-of-N deletes rejected takes and pre-mirror originals
+  (visuals.discard); benchmarks hard-link stills instead of copying; `python benchmarks/prune.py [--apply]` keeps
+  results/sheets/cuts/wavs only. The Blender ClipForge uses still lives in Windows Temp: move it somewhere stable.
 - [x] **3D animated cast (CC0).** scripts/cast/render_3d_shot.py + blender_shot.py: Quaternius "RPG Characters" and
   "Animated Human" (OpenGameArt, CC0 License.txt; backend/data/cast_assets/quaternius, not in git) rendered by Windows
   Blender 4.5.3 Eevee (use the Windows-unpacked copy: a WSL-unpacked one has case-sensitive folders, Python fails)

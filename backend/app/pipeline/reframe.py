@@ -120,9 +120,12 @@ class FaceDetector:
                 self.yunet = cv2.FaceDetectorYN.create(str(model), "", (320, 320), 0.6, 0.3, 50)
             except Exception as e:  # old OpenCV etc.
                 log.warning("YuNet unavailable (%s), using Haar cascade", e)
-        if self.yunet is None:
+        self.haar = None
+        if self.yunet is None and hasattr(cv2, "CascadeClassifier"):  # OpenCV 5 dropped the Haar cascades
             self.haar = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
-        self.kind = "yunet" if self.yunet is not None else "haar"
+        elif self.yunet is None:
+            log.warning("No face detector: YuNet did not load and this OpenCV has no Haar cascade")
+        self.kind = "yunet" if self.yunet is not None else "haar" if self.haar is not None else "none"
 
     @staticmethod
     def _ensure_model(model_dir: Path) -> Path | None:
@@ -154,6 +157,8 @@ class FaceDetector:
             # row: x, y, w, h, right eye xy, left eye xy, nose xy, mouth corners xy ×2, score
             return [((f[0] + f[2] / 2) / w, (f[2] * f[3]) / (w * h), float(f[-1]), (f[1] + f[3] / 2) / h, f[3] / h,
                      head_turn(f[4], f[6], f[8])) for f in faces]
+        if self.haar is None:
+            raise RuntimeError("no face detector available")  # reframe → centre crop, captions stay put
         gray = self.cv2.cvtColor(img, self.cv2.COLOR_BGR2GRAY)
         with self._detect_lock:
             rects = self.haar.detectMultiScale(gray, 1.1, 6, minSize=(max(24, w // 25),) * 2)

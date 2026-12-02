@@ -28,7 +28,20 @@ from ..models import (
     ScriptShortRequest,
     Word,
 )
-from . import brand, broll, captions, dub, kokoro, narration_review, script_graphics, sfx, shot_qa, studio, tts
+from . import (
+    brand,
+    broll,
+    caption_layout,
+    captions,
+    dub,
+    kokoro,
+    narration_review,
+    script_graphics,
+    sfx,
+    shot_qa,
+    studio,
+    tts,
+)
 from .fonts import font_for, fontsdir_option
 from .presets import get_preset
 
@@ -552,7 +565,8 @@ def _cut_key(request: ScriptShortRequest) -> str | None:
         stamps = [(str(path.resolve()), _file_stamp(path)) for path in paths]
         narration_source = _narration_settings(request)[0]
         mix = request.model_dump(mode="json", exclude={"cut_token", "title", "publish", "draft_id", "previous_id"})
-        style = [brand.load().model_dump(mode="json"), repr(get_preset(request.caption_preset))]
+        style = [brand.load().model_dump(mode="json"), repr(get_preset(request.caption_preset)),
+                 settings.script_captions_avoid_faces]
         return _voice_key([_CUT_SESSION, mix, stamps, narration_source, style])
     except (OSError, ValueError, KeyError):
         return None
@@ -635,12 +649,19 @@ def check_cut(request: ScriptShortRequest) -> dict:
     if not cached:
         raise ValueError("Play the current full cut first, then check it")
     path, record = cached
-    band = None
-    if request.caption_style != "none":
-        band = shot_qa.caption_band(request.caption_position, request.caption_preset,
-                                    height=608 if request.aspect == "landscape" else 1920)
     starts = [frame / FPS for frame in record["frames"][:-1]]
-    report = shot_qa.score_cut(path / "short.mp4", starts, band=band)
+    bands = None
+    if request.caption_style != "none":
+        try:  # the position each scene's captions were actually moved to
+            positions = [item["position"] for item in
+                         json.loads((path / "caption_layout.json").read_text(encoding="utf-8"))]
+        except (OSError, ValueError, KeyError, TypeError):
+            positions = []
+        if len(positions) != len(starts):
+            positions = [request.caption_position] * len(starts)
+        height = 608 if request.aspect == "landscape" else 1920
+        bands = [shot_qa.caption_band(position, request.caption_preset, height=height) for position in positions]
+    report = shot_qa.score_cut(path / "short.mp4", starts, bands=bands)
     report.pop("video", None)
     return report
 
@@ -823,8 +844,19 @@ def _render(work: Path, output: Path, visuals: list[Path], words: list[Word], bo
         if kit.enabled and kit.accent and kit.accent_captions:
             preset = replace(preset, active=brand.ass_colour(kit.accent))
         font = font_for("".join(word.word for word in words), preset.font)
+        height = 608 if landscape else 1920
+        if landscape:  # like the 4:5 / 1:1 feed versions: the 9:16 size covers too much of a 16:9 frame
+            preset = replace(preset, size=captions.text_scale(preset.size, height))
+        placements = None
+        if settings.script_captions_avoid_faces:
+            layout = caption_layout.plan([work / name for name in names], options.caption_position,
+                                         options.caption_preset, height, landscape)
+            offset = span[0] if span else 0.0
+            placements = [(boundaries[index] / FPS + offset, boundaries[index + 1] / FPS + offset, item["position"])
+                          for index, item in enumerate(layout)]
+            (output / "caption_layout.json").write_text(json.dumps(layout), encoding="utf-8")
         ass = captions.build_ass(words, [], preset=preset, font=font, position=options.caption_position,
-                                 animate=options.caption_style == "karaoke", height=608 if landscape else 1920)
+                                 animate=options.caption_style == "karaoke", height=height, placements=placements)
         (work / "captions.ass").write_text(ass, encoding="utf-8")
         filters.append(f"ass=captions.ass{fontsdir_option(font)}")
     if graphics:

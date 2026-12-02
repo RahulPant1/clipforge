@@ -1,5 +1,6 @@
 """Script → Short dialogue: per-line voices, pauses between lines, and footage that holds its last frame instead of
 restarting. The voice engines and Whisper are faked; ffmpeg is real."""
+import json
 import math
 import shutil
 import subprocess
@@ -11,7 +12,7 @@ import pytest
 
 from app.config import settings
 from app.models import ScriptNarrationRequest, ScriptShortRequest
-from app.pipeline import dub, kokoro, script_short, shot_qa, tts
+from app.pipeline import caption_layout, dub, kokoro, script_short, shot_qa, tts
 
 pytestmark = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
 
@@ -191,3 +192,26 @@ def test_check_cut_endpoint_needs_a_played_cut(engines):
         response = client.post("/api/script-shorts/check-cut",
                                json={"text": TEXT, "voice": engines[0], "assets": ["0" * 24]})
     assert response.status_code == 409 and "full cut first" in response.json()["detail"]
+
+
+def test_captions_move_off_faces_per_scene(engines, tmp_path, monkeypatch):
+    library = tmp_path / "footage"
+    library.mkdir()
+    monkeypatch.setattr(settings, "broll_dir", library)
+    clip(library / "take.mp4", "red", "green", seconds=1.0)
+    asset = script_short.assets()[0]["id"]
+    close_up = (0.35, 0.15, 0.65, 0.75)  # a face reaching down into the bottom caption band
+    monkeypatch.setattr(caption_layout, "scene_faces",
+                        lambda video, sample_fps=2: [close_up] if video.name == "scene-1.mp4" else [])
+    request = ScriptShortRequest(text="You kept the key. I do.", voice=BROTHER, assets=[asset, asset],
+                                 aspect="landscape", caption_style="simple")
+    request.preview_id = script_short.preview(request)["id"]
+    _, _, token = script_short.preview_cut(request)
+    cached, _ = script_short._read_cut(token)
+    layout = json.loads((cached / "caption_layout.json").read_text())
+    assert [item["position"] for item in layout] == ["bottom", "low"]
+    report = script_short.check_cut(request.model_copy(update={"cut_token": token}))
+    assert len(report["shots"]) == 2
+
+    monkeypatch.setattr(settings, "script_captions_avoid_faces", False)
+    assert script_short._cut_key(request) != token  # the setting is part of the cached cut

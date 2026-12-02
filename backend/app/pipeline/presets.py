@@ -128,4 +128,10 @@ def placement(position: str | None, height: int = 1920) -> tuple[int, int]:
     position = position or settings.caption_position
     if position == "middle":  # centre of the canvas: under the chin in a tracked talking head
         return 5, 0
+    # "top" / "low" are internal: caption_layout moves a scene's captions there when a face would sit under
+    # them (Script → Short). Not offered as options: in face-tracked shorts the hook card owns the top.
+    if position == "top":
+        return 8, round(settings.hook_margin_v * height / 1920)
+    if position == "low":
+        return 2, round(0.04 * height)
     return 2, round(settings.caption_margin_v * height / 1920)

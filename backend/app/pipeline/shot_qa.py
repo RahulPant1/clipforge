@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import re
 import statistics
 import subprocess
@@ -29,6 +30,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from . import presets
+
+log = logging.getLogger(__name__)
 
 IDENTITY_MIN = 0.8
 MOTION = {  # mean |frame difference| in luma levels (0-255), per shot kind
@@ -127,9 +130,12 @@ def caption_band(position: str | None = None, preset: str | None = None, height:
     """(x0, y0, x1, y1) as fractions of the frame where burned-in captions sit (centred text ~70 % wide)."""
     style = presets.get_preset(preset)
     alignment, margin = presets.placement(position, height)
-    text = style.size * 1.25 * lines / height
+    size = style.size if height == 1920 else round(style.size * (height / 1920) ** 0.5)  # = captions.text_scale
+    text = size * 1.25 * lines / height
     if alignment == 5:
         y0 = 0.5 - text / 2
+    elif alignment == 8:
+        y0 = margin / height
     else:
         y0 = 1 - margin / height - text
     return 0.15, max(0.0, y0), 0.85, min(1.0, y0 + text)
@@ -163,7 +169,11 @@ def eyeline(looks: list[float], side: str) -> tuple[float | None, bool | None]:
 def _faces(video: Path, start: float, end: float):
     from .reframe import get_detector, sample_faces
 
-    samples, _, _ = sample_faces(video, start, end, get_detector())
+    try:
+        samples, _, _ = sample_faces(video, start, end, get_detector())
+    except RuntimeError as error:  # no detector: eyeline / caption checks report passed None
+        log.warning("Shot QA: no face samples (%s)", error)
+        return []
     return samples
 
 
@@ -211,9 +221,11 @@ def score_shot(video: Path, *, start: float = 0.0, end: float | None = None, kin
 
 def score_cut(video: Path, boundaries: list[float], *, kinds: list[str] | None = None,
               references: list[Path | None] | None = None, looks: list[str | None] | None = None,
-              band: tuple[float, float, float, float] | None = None) -> dict:
+              band: tuple[float, float, float, float] | None = None,
+              bands: list[tuple[float, float, float, float] | None] | None = None) -> dict:
     """Per-shot checks for a cut whose shots start at `boundaries` (seconds; the first is 0), plus
-    loudness and whether every detected cut falls on a planned boundary."""
+    loudness and whether every detected cut falls on a planned boundary. `bands` = a caption band per shot
+    (captions moved off faces per scene), else `band` for all."""
     _, _, fps, duration = probe(video)
     edges = [*boundaries, duration]
     tolerance = CUT_TOLERANCE / fps
@@ -225,7 +237,8 @@ def score_cut(video: Path, boundaries: list[float], *, kinds: list[str] | None =
             video, start=start, end=end, jumps=inside,
             kind=(kinds or [])[index] if index < len(kinds or []) else "any",
             reference=(references or [])[index] if index < len(references or []) else None,
-            look=(looks or [])[index] if index < len(looks or []) else None, band=band))
+            look=(looks or [])[index] if index < len(looks or []) else None,
+            band=bands[index] if bands is not None and index < len(bands) else band))
     integrated, peak = loudness(video)
     overall = [
         Check("loudness", integrated, f"{LOUDNESS[0]} to {LOUDNESS[1]} LUFS",

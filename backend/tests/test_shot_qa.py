@@ -72,14 +72,14 @@ def test_loudness_and_missing_audio(clips):
 
 
 def test_caption_band_faces_and_eyeline():
-    x0, y0, x1, y1 = shot_qa.caption_band("bottom", height=608)  # Script → Short landscape canvas
-    assert (x0, x1) == (0.15, 0.85) and y0 == pytest.approx(0.62, abs=0.01) and y1 == pytest.approx(0.78, abs=0.01)
+    x0, y0, x1, y1 = shot_qa.caption_band("bottom", height=608)  # Script → Short landscape (text scaled √(608/1920))
+    assert (x0, x1) == (0.15, 0.85) and y0 == pytest.approx(0.69, abs=0.01) and y1 == pytest.approx(0.78, abs=0.01)
     middle = shot_qa.caption_band("middle", height=1920)
     assert middle[1] < 0.5 < middle[3]
 
     chin = shot_qa.face_box((0.5, 0.18, 1.0, 0.45, 0.6))  # a close-up: 30 % wide, 60 % tall, centred at 45 %
     assert chin == pytest.approx((0.35, 0.15, 0.65, 0.75))
-    assert shot_qa.covered_share(chin, (x0, y0, x1, y1)) == pytest.approx(0.13 / 0.6, abs=0.02)
+    assert shot_qa.covered_share(chin, (x0, y0, x1, y1)) == pytest.approx(0.06 / 0.6, abs=0.02)
     assert shot_qa.covered_share((0.1, 0.1, 0.3, 0.3), (x0, y0, x1, y1)) == 0
     assert shot_qa.face_box((0.5, 0.1, 1.0)) is None  # simple detectors without a box
 

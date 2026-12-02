@@ -244,6 +244,12 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         gaze), face share under the caption band (caption_band() mirrors presets.placement), loudness
                         + true peak. score_cut(boundaries) → per-shot + overall JSON; `python -m app.pipeline.shot_qa`.
                         Unmeasurable checks report passed None and never fail. Thresholds from the Spare Key review
+    caption_layout.py   Script → Short captions off faces: each rendered scene sampled at 2 fps (YuNet, faces ≥ 8 %
+                        of the height) → first position in CANDIDATES (bottom → low (landscape only) → top → middle)
+                        covering ≤ CAPTION_FACE_MAX of every face, else the least covered. "top"/"low" are internal
+                        presets.placement values (not UI options). build_ass(placements=) = a style per moved span;
+                        caption_layout.json in the cut → Check shots uses those bands. Landscape captions are scaled
+                        √(608/1920) like feed versions. SCRIPT_CAPTIONS_AVOID_FACES. Spare Key close-up: 17.6 % → 1.8 %
     model_registry.py   app/model_registry.json: every model/tool, version, measured VRAM, licence + licence_checked
                         (true only with a licence_source). `python -m app.model_registry --check` lists entries blocking
                         monetized use (non-commercial or unchecked: all of them until someone reads the licences)

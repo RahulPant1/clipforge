@@ -136,6 +136,7 @@ class Settings(BaseSettings):
     # Script → Short exports: the narration is levelled to this integrated loudness (online platforms normalise
     # near -14) with a -1.5 dBTP true-peak limit, once per render. None = leave the narration as recorded.
     script_loudness_lufs: float | None = -14.0
+    script_captions_avoid_faces: bool = True  # Script → Short: move a scene's captions off faces
     music_lufs: float = -30.0  # every track is loudness-normalised to this (speech sits ~-16), then ducked ~7-10 dB
                                # under speech — the file's own loudness doesn't matter
     # Colour emoji (emoji.py, Noto Color Emoji downloaded once to data/emoji): one above a caption line when a word

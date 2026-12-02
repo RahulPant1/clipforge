@@ -121,9 +121,11 @@ def _line(chunk: Chunk, active: int, keywords: set[str], pop: bool, preset: Capt
 
 def build_ass(words: list[Word], keywords: list[str], n: int | None = None, middle: bool = False,
               preset: CaptionPreset | None = None, position: str | None = None, animate: bool = True,
-              font: str | None = None, height: int = 1920) -> str:
+              font: str | None = None, height: int = 1920,
+              placements: list[tuple[float, float, str]] | None = None) -> str:
     """Karaoke captions (animate=True: one event per word, active word + keywords coloured) or, animate=False,
-    one plain line per chunk in the preset's look (the "simple" caption style)."""
+    one plain line per chunk in the preset's look (the "simple" caption style).
+    placements = (start, end, position) spans: events starting inside one use that position (its own style)."""
     p = preset or get_preset()
     ks = keyword_set(keywords, words)
     chunks = chunk_words(words, n or p.words)
@@ -144,8 +146,22 @@ def build_ass(words: list[Word], keywords: list[str], n: int | None = None, midd
     for cur, nxt in zip(events, events[1:], strict=False):
         if 0 < nxt[0] - cur[1] < 0.6:
             cur[1] = nxt[0]
-    body = "\n".join(f"Dialogue: 0,{ts_ass(s)},{ts_ass(e)},Default,,0,0,0,,{t}" for s, e, t in events)
-    return _ass_header(p, position, middle, font, height) + body + "\n"
+    current = position or settings.caption_position
+    spans = [] if middle else [(a, b, place) for a, b, place in placements or [] if place != current]
+
+    def style(start: float) -> str:  # the two-speaker seam (middle=True) always wins
+        return next((place for first, last, place in spans if first <= start < last), "Default")
+
+    body = "\n".join(f"Dialogue: 0,{ts_ass(s)},{ts_ass(e)},{style(s)},,0,0,0,,{t}" for s, e, t in events)
+    header = _ass_header(p, position, middle, font, height)
+    default = next(line for line in header.splitlines() if line.startswith("Style: Default,"))
+    styles = [default]
+    for place in sorted({place for _, _, place in spans}):
+        parts = default.split(",")  # …, Alignment, MarginL, MarginR, MarginV, Encoding
+        align, margin_v = placement(place, height)
+        parts[0], parts[-5], parts[-2] = f"Style: {place}", str(align), str(margin_v)
+        styles.append(",".join(parts))
+    return header.replace(default, "\n".join(styles)) + body + "\n"
 
 
 # ---------------------------------------------------------------- hook title (first seconds)

@@ -48,7 +48,7 @@ def test_story_lines_voices_and_scene_starts():
 
 
 def test_story_shots_are_repaired_and_face_each_other():
-    result = story.build(RAW, ["asha", "kabir"])
+    result = story.build(RAW, ["asha", "kabir"], two_shots=False)  # no face adapter: two-shots become singles
     plan = [Shot.model_validate(shot) for shot in result["shots"]]
     assert (plan[0].kind, plan[0].cast, plan[0].speaker) == ("over_shoulder", ["asha"], "asha")  # one face per shot
     assert "over the blurred shoulder of Kabir" in plan[0].action
@@ -126,3 +126,8 @@ def test_markdown_emphasis_is_stripped_from_lines():
     raw = {**RAW, "lines": [{"speaker": "asha", "text": "I waited *for* it, _Kabir_."},
                             {"speaker": "kabir", "text": "Then **take** it."}]}
     assert story.build(raw, ["asha", "kabir"])["text"] == "I waited for it, Kabir.\nThen take it."
+
+
+def test_two_shots_keep_both_people_in_speaking_order():
+    plan = [Shot.model_validate(shot) for shot in story.build(RAW, ["kabir", "asha"], two_shots=True)["shots"]]
+    assert (plan[0].kind, plan[0].cast, plan[0].speaker) == ("two_shot", ["asha", "kabir"], None)  # Asha speaks first

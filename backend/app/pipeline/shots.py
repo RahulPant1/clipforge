@@ -12,7 +12,7 @@ Older drafts carry no shot: from_scene() reads them as one untyped "insert" with
 import uuid
 from pathlib import Path
 
-from ..models import Shot, StoryboardScene, VisualPrompt
+from ..models import FaceRef, Shot, StoryboardScene, VisualPrompt
 from . import cast, visuals
 
 FRAMING = {
@@ -41,6 +41,9 @@ def action_text(shot: Shot) -> str:
         parts.append(f"{speaker} speaking" if shot.kind != "reaction" else f"{speaker} listening")
     if shot.look:
         parts.append(LOOK[shot.look])
+    if len(shot.cast) >= 2 and shot.kind in ("two_shot", "wide", "establishing"):
+        names = [cast.get(ident).name for ident in shot.cast]
+        parts.append(f"{names[0]} on the left, {names[1]} on the right, facing each other")
     if shot.action.strip():
         parts.append(shot.action.strip().rstrip("."))
     if shot.location.strip():
@@ -61,8 +64,19 @@ def visual_prompt(shot: Shot, *, aspect: str = "portrait", seed: int | None = No
     humans = [ident for ident in shot.cast if cast.get(ident).kind == "human"]
     # One identity per image: with two people in frame the adapter put the same face on both (story_e2e run 1).
     alone = len(shot.cast) == 1 and len(humans) == 1
+    # Two or more humans: a per-face pass instead, matched to cast order = screen order left to right.
+    faces = []
+    if len(humans) >= 2 and len(humans) == len(shot.cast):
+        for ident in shot.cast:
+            portrait = cast.reference([ident])
+            if portrait:
+                member = cast.get(ident)
+                faces.append(FaceRef(portrait=portrait, prompt=f"{cast.style_prompt(member)}, close-up of the face "
+                                                              f"of {member.description}"[:600]))
+        if len(faces) != len(humans):
+            faces = []
     return VisualPrompt(prompt=prompt(shot)[:1000], aspect=aspect, seed=seed, reference_image=reference_image,
-                        identity_image=cast.reference(humans) if alone else None)
+                        identity_image=cast.reference(humans) if alone else None, faces=faces)
 
 
 def qa_kind(shot: Shot | None) -> str:

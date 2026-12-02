@@ -176,3 +176,15 @@ def test_judge_combines_cast_face_and_eyeline(monkeypatch):
     monkeypatch.setattr(face_id, "image_match", lambda path, expected, size=None: ({"asha": 0.0}, False))
     assert not shots.judge(still, shot)["passed"]
     assert shots.judge(still, Shot(kind="wide", action="a street"))["passed"]  # nothing to check
+
+
+def test_two_shot_sends_one_face_reference_per_person_in_screen_order(monkeypatch):
+    portraits = {"asha": image(), "kabir": image()}
+    monkeypatch.setattr(cast, "reference", lambda ids: portraits.get(ids[0]) if ids else None)
+    shot = Shot(kind="two_shot", cast=["asha", "kabir"], location="a kitchen")
+    request = shots.visual_prompt(shot)
+    assert request.identity_image is None and [f.portrait for f in request.faces] == [portraits["asha"],
+                                                                                    portraits["kabir"]]
+    assert "Asha on the left, Kabir on the right" in request.prompt
+    assert cast.get("kabir").description in request.faces[1].prompt
+    assert shots.visual_prompt(Shot(kind="two_shot", cast=["asha", "bolt"])).faces == []  # animated: no face pass

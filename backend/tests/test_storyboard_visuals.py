@@ -1,6 +1,7 @@
 """Scene alignment, sequential image batches, and generated assets entering the B-roll library."""
 import shutil
 import subprocess
+import uuid
 
 import pytest
 from PIL import Image
@@ -286,3 +287,70 @@ def test_discard_removes_only_generated_stills(monkeypatch, tmp_path):
     visuals.discard(ident)
     visuals.discard("../../etc")  # not an id: ignored
     assert not any(visuals._root().iterdir())
+
+
+def test_face_pass_repaints_each_face_from_its_own_portrait(monkeypatch, tmp_path):
+    from io import BytesIO
+
+    from PIL import Image
+
+    from app.models import FaceRef
+    from app.pipeline import face_id
+
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    visuals._root().mkdir(parents=True)
+    portraits = []
+    for colour in ("red", "blue"):
+        ident = uuid.uuid4().hex
+        Image.new("RGB", (64, 64), colour).save(visuals._root() / f"{ident}.png")
+        portraits.append(ident)
+    shot = Image.new("RGB", (768, 1024), "grey")
+    monkeypatch.setattr(face_id, "boxes", lambda picture: [(520, 300, 120, 150), (130, 320, 110, 140)])
+    monkeypatch.setattr(face_id, "assign", lambda picture, found, portraits: [1, 0])  # first portrait = left face
+    uploaded = []
+
+    class Session:
+        def post(self, url, files=None, **kwargs):
+            name, data, _ = files["image"]
+            uploaded.append((name, data))
+
+            class Response:
+                def raise_for_status(self):
+                    pass
+
+                def json(self):
+                    return {"name": name}
+            return Response()
+
+    def run_graph(session, base, graph, output="7"):  # "repaint" the crop in its identity's colour
+        identity = next(data for name, data in uploaded if name == graph["12"]["inputs"]["image"])
+        colour = Image.open(BytesIO(identity)).getpixel((0, 0))
+        return visuals._png(Image.new("RGB", (visuals.FACE_CROP, visuals.FACE_CROP), colour))
+
+    monkeypatch.setattr(visuals, "_run_graph", run_graph)
+    refs = [FaceRef(portrait=portraits[0], prompt="a"), FaceRef(portrait=portraits[1], prompt="b")]
+    result = Image.open(BytesIO(visuals._refine_faces(Session(), "", visuals._png(shot), refs, 7)))
+    assert result.getpixel((185, 390))[0] > 200  # left face (x 130-240) → the first portrait (red)
+    assert result.getpixel((580, 375))[2] > 200  # right face → the second (blue)
+    assert result.getpixel((10, 10)) == (128, 128, 128) and result.getpixel((384, 900)) == (128, 128, 128)
+    monkeypatch.setattr(face_id, "boxes", lambda picture: [(520, 300, 120, 150)])
+    assert visuals._refine_faces(Session(), "", visuals._png(shot), refs, 7) == visuals._png(shot)  # one face
+
+
+def test_faces_are_matched_to_characters_by_clothing_not_screen_side(tmp_path):
+    from PIL import Image, ImageDraw
+
+    from app.pipeline import face_id
+
+    scene = Image.new("RGB", (768, 1024), (200, 200, 200))
+    draw = ImageDraw.Draw(scene)
+    draw.rectangle((40, 420, 330, 900), fill=(40, 140, 50))  # green hoodie on the LEFT person
+    draw.rectangle((420, 420, 720, 900), fill=(230, 190, 30))  # yellow kurta on the RIGHT person
+    found = [(140, 250, 100, 120), (520, 250, 100, 120)]
+    portraits = []
+    for name, colour in (("asha", (230, 190, 30)), ("kabir", (40, 140, 50))):
+        portrait = Image.new("RGB", (768, 1024), (200, 200, 200))
+        ImageDraw.Draw(portrait).rectangle((0, 760, 768, 1024), fill=colour)
+        portrait.save(tmp_path / f"{name}.png")
+        portraits.append(tmp_path / f"{name}.png")
+    assert face_id.assign(scene, found, portraits) == [1, 0]  # Asha (yellow) is the right-hand face

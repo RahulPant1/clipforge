@@ -10,6 +10,8 @@ import logging
 from functools import cache
 from pathlib import Path
 
+import numpy as np
+
 from ..config import settings
 from .reframe import YUNET_URL
 
@@ -159,3 +161,68 @@ def image_match(image: Path, portraits: dict[str, Path],
     best = {ident: round(max(similarity(reference, face) for face in seen), 3)
             for ident, reference in references.items()}
     return best, all(value >= CAST_MATCH for value in best.values())
+
+
+def boxes(picture) -> list[tuple[float, float, float, float]]:
+    """(x, y, w, h) pixel boxes of faces ≥ MIN_FACE of the height in a PIL image or BGR array."""
+    import cv2
+
+    models = _models()
+    if models is None:
+        return []
+    frame = picture if isinstance(picture, np.ndarray) else cv2.cvtColor(np.asarray(picture), cv2.COLOR_RGB2BGR)
+    height, width = frame.shape[:2]
+    detector = models[0]
+    detector.setInputSize((width, height))
+    _, faces = detector.detect(frame)
+    if faces is None:
+        return []
+    return [tuple(float(v) for v in face[:4]) for face in faces if face[3] / height >= MIN_FACE]
+
+
+def _clothes(frame, region) -> "np.ndarray | None":
+    """Hue/saturation histogram of a BGR region (clothing colour), normalised; None when empty."""
+    import cv2
+
+    x0, y0, x1, y1 = (int(round(v)) for v in region)
+    height, width = frame.shape[:2]
+    x0, y0, x1, y1 = max(0, x0), max(0, y0), min(width, x1), min(height, y1)
+    if x1 - x0 < 8 or y1 - y0 < 8:
+        return None
+    hsv = cv2.cvtColor(frame[y0:y1, x0:x1], cv2.COLOR_BGR2HSV)
+    histogram = cv2.calcHist([hsv], [0, 1], None, [16, 8], [0, 180, 0, 256])
+    return cv2.normalize(histogram, histogram).flatten()
+
+
+def assign(picture, found: list[tuple[float, float, float, float]], portraits: list[Path]) -> list[int]:
+    """Which found face is which character: result[i] = index into `found` for portraits[i]. Scored by face
+    similarity to the portrait plus clothing colour just below the face against the portrait's lower part —
+    screen position is NOT trusted (SDXL put Kabir left when the prompt said right; faces were swapped)."""
+    import itertools
+
+    import cv2
+
+    frame = picture if isinstance(picture, np.ndarray) else cv2.cvtColor(np.asarray(picture), cv2.COLOR_RGB2BGR)
+    models = _models()
+    faces = []
+    for x, y, w, h in found:
+        feature = None
+        if models is not None:
+            crop = features(frame[max(0, int(y - h)):int(y + 2 * h), max(0, int(x - w)):int(x + 2 * w)])
+            feature = crop[0] if crop else None
+        faces.append((feature, _clothes(frame, (x - 0.6 * w, y + 1.3 * h, x + 1.6 * w, y + 3.2 * h))))
+    refs = []
+    for path in portraits:
+        image = cv2.imread(str(path))
+        rows = image.shape[0]
+        refs.append((image_feature(path), _clothes(image, (0, rows * 0.7, image.shape[1], rows))))
+    score = np.zeros((len(refs), len(faces)))
+    for i, (ref_feature, ref_clothes) in enumerate(refs):
+        for j, (feature, clothes) in enumerate(faces):
+            if ref_feature is not None and feature is not None:
+                score[i, j] += similarity(ref_feature, feature)
+            if ref_clothes is not None and clothes is not None:
+                score[i, j] += 0.5 * float(cv2.compareHist(ref_clothes, clothes, cv2.HISTCMP_CORREL))
+    best = max(itertools.permutations(range(len(faces)), len(refs)),
+               key=lambda order: sum(score[i, j] for i, j in enumerate(order)))
+    return list(best)

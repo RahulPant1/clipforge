@@ -82,8 +82,8 @@ def _prompt(brief: str, members) -> str:
         "A: \"You kept the receipt.\" B: \"In case it didn't fit.\" A: \"It fits.\" B: \"Then why is it in "
         "the box?\"\n"
         "Then plan 3-6 shots like a film editor: each shot starts at a line (first_line, 0 first, increasing) and "
-        "lasts until the next shot. Open on the first speaker, then only singles: a close_up or over_shoulder on "
-        "whoever speaks and a reaction shot of the listener for the key line (ONE character per shot). "
+        "lasts until the next shot. Open with ONE two_shot of both characters (cast = both), then singles: a "
+        "close_up or over_shoulder on whoever speaks and a reaction shot of the listener for the key line. "
         "cast = who is "
         "visible; speaker = who talks in that shot (omit for reactions and establishing). location = one short "
         "place description reused across shots; action = what the visible character does, physically.\n"
@@ -99,8 +99,13 @@ def _sides(ordered: list[str]) -> dict[str, str]:
     return sides
 
 
-def build(raw: dict, ids: list[str]) -> dict:
-    """Validate and repair Gemma's story (pure: tested without a model)."""
+def build(raw: dict, ids: list[str], *, two_shots: bool | None = None) -> dict:
+    """Validate and repair Gemma's story (pure: tested without a model). two_shots: keep shots with two humans
+    (visuals' per-face identity pass); default = when the face adapter is installed."""
+    if two_shots is None:
+        from . import visuals
+
+        two_shots = visuals.identity_setup() is None
     try:
         story = _Story.model_validate(raw)
     except ValidationError as error:
@@ -137,7 +142,10 @@ def build(raw: dict, ids: list[str]) -> dict:
         if kind in ("close_up", "over_shoulder") and speaker is None and len(visible) == 1:
             speaker = visible[0] if speakers[start] == visible[0] else None
         humans = [ident for ident in visible if cast.get(ident).kind == "human"]
-        if len(humans) > 1:  # one identity per image: show the line's speaker over the other's shoulder
+        if len(humans) > 1 and kind in ("two_shot", "wide", "establishing") and two_shots:
+            visible = [ident for ident in order if ident in visible] + [i for i in visible if i not in order]
+            speaker = None  # screen order = speaking order (first speaker on the left); faces fixed per face
+        elif len(humans) > 1:  # no per-face pass: show the line's speaker over the other's shoulder
             focus_on = speakers[start] if speakers[start] in humans else humans[0]
             others = [cast.get(ident).name for ident in humans if ident != focus_on]
             kind, visible, speaker = "over_shoulder", [focus_on], focus_on if speakers[start] == focus_on else None

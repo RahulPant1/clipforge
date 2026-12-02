@@ -665,12 +665,19 @@ class StoryboardRequest(BaseModel):
     count: int = Field(3, ge=1, le=6)
 
 
+class FaceRef(BaseModel):
+    """One character's face in a multi-person still, in screen order left to right (visuals._refine_faces)."""
+    portrait: str = Field(pattern=r"^[0-9a-f]{32}$")
+    prompt: str = Field("", max_length=600)
+
+
 class VisualPrompt(BaseModel):
     aspect: StudioAspect = "portrait"
     reference_image: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")
     identity_image: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")  # a cast portrait for the face adapter
     model: Literal["sdxl", "flux"] | None = None  # None = settings.image_model
     upscale: bool | None = None  # None = settings.image_upscale
+    faces: list[FaceRef] = Field(default_factory=list, max_length=4)  # per-face identity pass, left to right
     prompt: str = Field(min_length=1, max_length=1000)
     seed: int | None = Field(None, ge=0, le=2**32 - 1)
 

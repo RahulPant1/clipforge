@@ -26,6 +26,124 @@ _POLL_SECONDS = 0.25
 _MAX_PNG_BYTES = 24 * 2**20  # a 2x Real-ESRGAN still is ~6-9 MB
 
 
+def _run_graph(session: requests.Session, base: str, graph: dict, output: str = "7") -> bytes:
+    """Queue a ComfyUI graph and return the PNG bytes its SaveImage node `output` wrote."""
+    response = session.post(base + "/prompt", json={"prompt": graph}, timeout=15)
+    response.raise_for_status()
+    job_id = response.json()["prompt_id"]
+    deadline = time.monotonic() + 180
+    while time.monotonic() < deadline:
+        try:
+            response = session.get(base + f"/history/{job_id}", timeout=5)
+        except requests.Timeout:
+            # ComfyUI can be briefly unresponsive while paging model weights.
+            continue
+        response.raise_for_status()
+        record = response.json().get(job_id)
+        if record:
+            if not record["status"]["completed"]:
+                raise _execution_error(record["status"])
+            image = record["outputs"][output]["images"][0]
+            break
+        time.sleep(_POLL_SECONDS)
+    else:
+        raise TimeoutError("Image generation timed out")
+    with session.get(base + "/view", params=image, timeout=15, stream=True) as response:
+        response.raise_for_status()
+        data = bytearray()
+        for chunk in response.iter_content(64 * 1024):
+            data.extend(chunk)
+            if len(data) > _MAX_PNG_BYTES:
+                raise RuntimeError("ComfyUI returned an oversized image")
+    return bytes(data)
+
+
+FACE_CROP = 1024  # each face is repainted at this size, then scaled back into the shot
+FACE_SPAN = 2.4  # crop = this many face heights around the face centre (hair, jaw, some shoulder)
+FACE_DENOISE = 0.7  # sweep on two real two-shots: 0.55 → min face 0.40-0.47, 0.7 → 0.49-0.56; 0.8 = 0.7 (4 steps)
+FACE_WEIGHT = 1.0  # 0.8 scored one face 0.40; 1.0 kept both ≥ 0.49 at denoise 0.7
+
+
+def _face_graph(image: str, identity: str, prompt: str, seed: int) -> dict:
+    """Masked repaint of one face crop with the character's portrait through the face adapter."""
+    return {
+        "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": settings.comfyui_checkpoint}},
+        "2": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["1", 1], "text": prompt}},
+        "3": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["1", 1], "text": ""}},
+        "4": {"class_type": "LoadImage", "inputs": {"image": image}},  # MASK = 1 - alpha: the face is transparent
+        "9": {"class_type": "VAEEncode", "inputs": {"pixels": ["4", 0], "vae": ["1", 2]}},
+        "5": {"class_type": "SetLatentNoiseMask", "inputs": {"samples": ["9", 0], "mask": ["4", 1]}},
+        "10": {"class_type": "IPAdapterModelLoader", "inputs": {"ipadapter_file": IDENTITY_ADAPTER}},
+        "11": {"class_type": "CLIPVisionLoader", "inputs": {"clip_name": IDENTITY_ENCODER}},
+        "12": {"class_type": "LoadImage", "inputs": {"image": identity}},
+        "13": {"class_type": "IPAdapterAdvanced", "inputs": {
+            "model": ["1", 0], "ipadapter": ["10", 0], "image": ["12", 0], "clip_vision": ["11", 0],
+            "weight": FACE_WEIGHT, "weight_type": "linear", "combine_embeds": "concat", "start_at": 0.0, "end_at": 1.0,
+            "embeds_scaling": "V only"}},
+        "6": {"class_type": "KSampler", "inputs": {
+            "model": ["13", 0], "positive": ["2", 0], "negative": ["3", 0], "latent_image": ["5", 0],
+            "seed": seed, "steps": 4, "cfg": 1, "sampler_name": "euler", "scheduler": "sgm_uniform",
+            "denoise": FACE_DENOISE}},
+        "7": {"class_type": "VAEDecode", "inputs": {"samples": ["6", 0], "vae": ["1", 2]}},
+        "8": {"class_type": "SaveImage", "inputs": {"images": ["7", 0], "filename_prefix": "clipforge-face"}},
+    }
+
+
+def _face_mask(size: int, face: tuple[float, float, float, float], scale: float):
+    """Feathered ellipse over the face (with hair) inside a crop of `size` px; 255 = repaint."""
+    from PIL import ImageDraw, ImageFilter
+
+    x, y, w, h = (value * scale for value in face)
+    mask = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(mask).ellipse((x - w * 0.22, y - h * 0.38, x + w * 1.22, y + h * 1.12), fill=255)
+    return mask.filter(ImageFilter.GaussianBlur(size * 0.025))
+
+
+def _refine_faces(session: requests.Session, base: str, data: bytes, faces, seed: int) -> bytes:
+    """Give each face in a multi-person shot its own character: face_id.assign() decides which face is whom
+    (face + clothing colour, not screen side — SDXL ignores "on the left"), then each is repainted from its
+    portrait and blended back. Fewer faces found than asked → unchanged (best-of-N's judge rejects it)."""
+    from . import face_id
+
+    picture = Image.open(BytesIO(data)).convert("RGB")
+    found = face_id.boxes(picture)
+    if len(found) < len(faces):
+        return data
+    largest = sorted(found, key=lambda box: box[2] * box[3], reverse=True)[:len(faces) + 1]
+    order = face_id.assign(picture, largest, [image_path(ref.portrait) for ref in faces])
+    for index, ref in enumerate(faces):
+        box = largest[order[index]]
+        x, y, w, h = box
+        side = min(max(w, h) * FACE_SPAN, min(picture.size))
+        left = min(max(x + w / 2 - side / 2, 0), picture.width - side)
+        top = min(max(y + h / 2 - side * 0.42, 0), picture.height - side)
+        region = (round(left), round(top), round(left + side), round(top + side))
+        scale = FACE_CROP / (region[2] - region[0])
+        crop = picture.crop(region).resize((FACE_CROP, FACE_CROP), Image.LANCZOS)
+        mask = _face_mask(FACE_CROP, (x - region[0], y - region[1], w, h), scale)
+        rgba = crop.copy()
+        rgba.putalpha(Image.eval(mask, lambda value: 255 - value))
+        uploads = []
+        for name, picture_bytes in ((f"face-{index}.png", _png(rgba)),
+                                    (f"identity-{index}.png", image_path(ref.portrait).read_bytes())):
+            stored = session.post(base + "/upload/image", timeout=15,
+                                  files={"image": (name, picture_bytes, "image/png")})
+            stored.raise_for_status()
+            result = stored.json()
+            uploads.append("/".join(part for part in (result.get("subfolder"), result["name"]) if part))
+        repainted = Image.open(BytesIO(_run_graph(session, base, _face_graph(*uploads, ref.prompt, seed + index),
+                                                  output="8"))).convert("RGB")
+        size = (region[2] - region[0], region[3] - region[1])
+        picture.paste(repainted.resize(size, Image.LANCZOS), region[:2], mask.resize(size, Image.LANCZOS))
+    return _png(picture)
+
+
+def _png(picture) -> bytes:
+    buffer = BytesIO()
+    picture.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
 def status() -> dict:
     root = settings.comfyui_dir.expanduser()
     ready = all(path.is_file() for path in (
@@ -242,33 +360,9 @@ def _generate(session: requests.Session, base: str, item: VisualPrompt) -> dict:
                       model=model, upscale=upscale)
     if upscale:
         dimensions = (dimensions[0] * 2, dimensions[1] * 2)
-    response = session.post(base + "/prompt", json={"prompt": graph}, timeout=15)
-    response.raise_for_status()
-    job_id = response.json()["prompt_id"]
-    deadline = time.monotonic() + 180
-    while time.monotonic() < deadline:
-        try:
-            response = session.get(base + f"/history/{job_id}", timeout=5)
-        except requests.Timeout:
-            # ComfyUI can be briefly unresponsive while paging model weights.
-            continue
-        response.raise_for_status()
-        record = response.json().get(job_id)
-        if record:
-            if not record["status"]["completed"]:
-                raise _execution_error(record["status"])
-            image = record["outputs"]["7"]["images"][0]
-            break
-        time.sleep(_POLL_SECONDS)
-    else:
-        raise TimeoutError("Image generation timed out")
-    with session.get(base + "/view", params=image, timeout=15, stream=True) as response:
-        response.raise_for_status()
-        data = bytearray()
-        for chunk in response.iter_content(64 * 1024):
-            data.extend(chunk)
-            if len(data) > _MAX_PNG_BYTES:
-                raise RuntimeError("ComfyUI returned an oversized image")
+    data = _run_graph(session, base, graph)
+    if item.faces:
+        data = _refine_faces(session, base, data, item.faces, seed)
     with Image.open(BytesIO(data)) as decoded:
         if decoded.format != "PNG" or decoded.size != dimensions:
             raise RuntimeError("ComfyUI returned an unexpected image")
@@ -319,11 +413,11 @@ def generate(images: list[VisualPrompt], *, progress=None, judge=None, attempts:
     if any(not item.prompt.strip() for item in images):
         raise ValueError("Enter an image prompt for every selected scene")
     _root().mkdir(parents=True, exist_ok=True)
-    identity = any(item.identity_image for item in images)
+    identity = any(item.identity_image or item.faces for item in images)
     if identity and (not settings.cast_identity or identity_setup()):
         logging.info("Cast identity off (%s): generating from the prompt only",
                      identity_setup() or "CAST_IDENTITY=false")
-        images = [item.model_copy(update={"identity_image": None}) for item in images]
+        images = [item.model_copy(update={"identity_image": None, "faces": []}) for item in images]
         identity = False
     if any((item.model or settings.image_model) == "flux" for item in images) and flux_setup():
         logging.info("FLUX unavailable (%s): using SDXL", flux_setup())

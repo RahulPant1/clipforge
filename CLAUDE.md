@@ -1060,6 +1060,22 @@ still vs S2V frames): the cute look exists in the design sheet and the composed 
   animated story", in-progress stories under Continue working, a "Stories · N" list that opens one in the Stories
   screen — App.jsx openStoryId → StoryStudio openId). Content Studio scenes with design characters use composite.py
   like Stories. Open: Studio scenes have no S2V talking shots (narration, no on-screen speaker) and no identity check.
+- [ ] **Convert the six older animated characters into design characters.** Nori, Grandpa Ott, Juno, Bolt, Pip and Miso
+  are still drawn from text in every shot (style "animated"), so they drift (Bolt became a different robot per shot)
+  and get none of the consistency work (same pixels far/near, light match, mouth marks, identity check). Requires:
+  set design: true + style animated3d in cast_starter.json (keep their descriptions, seeds, voices), build_designs
+  (FLUX sheet → matte → portrait, ~1 min each) + build_hires (2x), a height each (Nori ~0.7, Ott ~0.95, Juno ~0.85,
+  Bolt ~0.45, Pip ~0.5, Miso ~0.45), mouth marks (YuNet for Nori/Ott/Juno, marked by hand for Bolt's screen face,
+  Pip, Miso), a review of the six cut-outs (matte edge cases: Bolt's glossy teal, Miso's grey fur on the grey
+  sheet — like Momo's pastel), then one short scene each to confirm. Their old portrait/full-body stills are replaced.
+- [ ] **Sound effects for actions.** Stories have room tone (ambient_bed) and a score, but no sounds for what happens
+  (a whisk whirring, flour puffing, a door, footsteps, a splash, a whoosh on a fast move). Requires: a local SFX
+  library with a permissive licence (check what is on disk first; candidates: CC0 packs such as Kenney / Sonniss GDC
+  bundles — verify each licence) indexed by name/tags, or local generation (e.g. a text-to-audio model — measure
+  quality, VRAM and licence first); the story writer adds sound cues per shot ({sound, line or shot, offset}) from the
+  action text, validated against the library's tags (never free text); placement in OUTPUT time on the shot/line
+  timeline (like sfx.events), levels under the dialogue (ducked like music), no sound over a spoken word's onset;
+  the shot editor can remove/replace a cue; checks: loudness stays within the export target, true peak ≤ -1.5 dBTP.
 - [ ] **Talking-shot speed.** ~5.5 min per S2V shot → ~1 h per 20 s story. Options: 6 steps, shorter coverage
   shots, an overnight queue, a JoyVASA draft mode (30 s per shot) to check a story before the slow render.
 - [ ] **Captions over faces** still fail on one shot in ~8 (11 %): S2V close-ups move the head more than stills.

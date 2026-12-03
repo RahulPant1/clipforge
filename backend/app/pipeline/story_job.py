@@ -128,6 +128,7 @@ def make(brief: str, cast_ids: list[str], out: Path, options: StoryOptions | Non
     timed("images", began)
     began = time.monotonic()
     _motion(planned, plan, everything, meta, options, report)
+    _check_identity(planned, plan, everything, meta, options, report)
     _talk(planned, plan, everything, meta, options, report)
     timed("motion", began)
     _write(out / "story.json", planned)
@@ -219,6 +220,7 @@ def _stills(out: Path, planned: dict, plan, indices: list[int], options: StoryOp
         planned["images"][i] = item["id"]
         prompts[i] = requests[i].prompt
         marks[i] = item.get("mouths") or None  # design characters: where each mouth is in the still
+        planned.setdefault("boxes", [None] * len(plan))[i] = item.get("boxes") or None  # for the identity check
 
 
 def _link_stills(out: Path, planned: dict) -> None:
@@ -297,6 +299,56 @@ def _speak(planned: dict, plan, indices: list[int], meta: dict, edges: list[floa
             planned["motion"][i] = {"asset": item["asset"], "name": item["name"], "seconds": item["seconds"],
                                     "frames": item["frames"], "engine": "s2v"}
     return failed
+
+
+IDENTITY_MIN = 0.75  # below: likely a different character (calibrated: another animated girl vs Zara = 0.738)
+IDENTITY_CHECK = 0.85  # below: flagged for a look (head turns alone scored 0.78-0.82, so not re-rendered)
+
+
+def _identity_scores(planned: dict, i: int) -> dict[str, float]:
+    from PIL import Image
+
+    from . import broll, identity, visuals
+
+    clip, boxes = planned["motion"][i] or {}, (planned.get("boxes") or [None] * (i + 1))[i]
+    if not clip.get("name") or not boxes:
+        return {}
+    try:
+        with Image.open(visuals.image_path(planned["images"][i])) as still:
+            return identity.drift(broll.library_root() / clip["name"], still, boxes)
+    except Exception as error:  # the check is a guard; it never fails a story
+        log.warning("Identity check on shot %s failed: %s", i + 1, error)
+        return {}
+
+
+def _check_identity(planned: dict, plan, indices: list[int], meta: dict, options: StoryOptions, report) -> None:
+    """Design characters only: each shot's clip vs its still (identity.drift). A shot under IDENTITY_MIN is rendered
+    once more with a new seed and the better take kept; IDENTITY_CHECK flags the rest for a look. DINOv2's global
+    score punishes pose (head turns) and misses fine style drift (freckles), so it is a guard against a changed
+    character, not a judge of small drift (calibration in CLAUDE.md)."""
+    scores = planned.setdefault("identity", [None] * len(plan))
+    for i in indices:
+        scores[i] = _identity_scores(planned, i) or None
+    failing = [i for i in indices if scores[i] and min(scores[i].values()) < IDENTITY_MIN]
+    if not failing:
+        return
+    report("motion", 0.78, f"Re-rendering {len(failing)} shot(s) whose character drifted")
+    before = {i: (planned["motion"][i], scores[i]) for i in failing}
+    for i in failing:
+        planned["revisions"][i] += 1
+    _motion(planned, plan, failing, meta, options, report)
+    for i in failing:
+        again = _identity_scores(planned, i) or {}
+        if again and min(again.values()) >= min(before[i][1].values()):
+            scores[i] = again
+        else:  # the first take was closer: keep it
+            planned["motion"][i], scores[i] = before[i]
+
+
+def identity_flags(planned: dict) -> list[dict]:
+    """Shots worth a look: a character scored under IDENTITY_CHECK against its still."""
+    return [{"shot": i + 1, "scores": score} for i, score in enumerate(planned.get("identity") or [])
+            if score and min(score.values()) < IDENTITY_CHECK]
 
 
 def talking_mode(options: StoryOptions) -> tuple[str, str | None]:
@@ -395,7 +447,7 @@ def _finish(out: Path, planned: dict, plan, meta: dict, report, timings: dict | 
 
 
 EDITS = ("line", "regenerate", "shot", "cut", "delete", "add")
-PER_SHOT = ("images", "motion", "assets", "talk", "revisions", "prompts", "mouth_marks")
+PER_SHOT = ("images", "motion", "assets", "talk", "revisions", "prompts", "mouth_marks", "boxes", "identity")
 
 
 def edit(out: Path, change: dict, progress=None) -> dict:
@@ -499,7 +551,7 @@ def edit(out: Path, change: dict, progress=None) -> dict:
         plan.insert(index, new)
         starts.insert(index, line)
         for key, empty in (("images", None), ("motion", None), ("assets", None), ("talk", None), ("revisions", 0),
-                           ("prompts", ""), ("mouth_marks", None)):
+                           ("prompts", ""), ("mouth_marks", None), ("boxes", None), ("identity", None)):
             planned.setdefault(key, [empty] * count).insert(index, empty)
         stills, motion, talk = {index}, {index}, {index - 1, index}
     planned["shots"] = [shot.model_dump() for shot in plan]
@@ -508,6 +560,7 @@ def edit(out: Path, change: dict, progress=None) -> dict:
         _stills(out, planned, plan, sorted(stills), options, report)
     if motion:
         _motion(planned, plan, sorted(motion), meta, options, report)
+        _check_identity(planned, plan, sorted(motion), meta, options, report)
     _talk(planned, plan, sorted(talk), meta, options, report)
     planned.setdefault("edits", []).append({"op": op, "at": round(time.time()), **{
         key: value for key, value in change.items() if key in ("shot", "line", "what", "kind", "look")}})
@@ -577,7 +630,7 @@ def summary(out: Path) -> dict:
              if c["name"] == "cast" and c["value"]]
     return {"title": planned.get("title"), "seconds": timings.get("duration_s"), "words": planned.get("words"),
             "shots": len(checked["shots"]), "passed": checked["passed"], "failed": failed,
-            "cast_min": round(min(casts), 3) if casts else None,
+            "cast_min": round(min(casts), 3) if casts else None, "identity_check": identity_flags(planned),
             "make_seconds": round(sum(v for k, v in timings.items() if k != "duration_s"), 1)}
 
 

@@ -359,6 +359,14 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         Opening wide shots play over coverage.ESTABLISH_SECONDS of silence (pauses[0]) and
                         coverage.opening() cuts to the first speaker's close-up at line 0: scene_starts [0, 0, ...]
                         (script_short allows the first two scenes to share line 0 only after a lead-in)
+    identity.py         is it still the same (design) character? DINOv2-small ONNX (Apache-2.0, 88 MB data/models, CPU via
+                        onnxruntime — ClipForge has no torch): CLS cosine of each character's crop in sampled frames vs
+                        the same crop of the still (composite boxes, mapped through the 3:4 → 9:16 cover crop, to_cover).
+                        Calibrated: still vs own encode 1.00, S2V close-ups 0.94-0.96, another animated girl vs Zara
+                        0.738, Zara vs Tiko 0.33 — BUT head turns alone scored 0.78-0.82 and freckles / changed goggles
+                        still 0.93-0.96: a guard against a changed character, not a judge of fine drift. story_job.
+                        _check_identity(): < IDENTITY_MIN 0.75 → one re-render (new seed), the closer take kept;
+                        < IDENTITY_CHECK 0.85 → summary "identity_check" flags
     series.py           series = data/series/<id>.json (cast, template, logline, sets, music, episodes). previously()
                         = logline + last PREVIOUSLY episodes' dialogue → writer ("never repeat a plot");
                         add_episode() keeps the FIRST set per place and the first theme (30 s ACE-Step) for every later
@@ -1005,10 +1013,12 @@ still vs S2V frames): the cute look exists in the design sheet and the composed 
      wording ≈ old still (freckles, red blotches); NEW still (2x sheet, light match) + wording = clean, smooth, on
      model, and the mouth moved more (open-share std 0.027 → 0.053, ≈ the 20-step run's 0.048). talking.CARTOON is
      positive wording only: at cfg 1 the negative prompt has no effect. Not tried: 576x1024 (memory).
-  4. Wides without dialogue: keep the composed pixels (parallax/push) or a stronger image guide for LTX, so the
-     characters are not redrawn; measure which keeps the design.
-  5. Animated identity check: image-embedding similarity (DINOv2/CLIP, CPU) of each shot's character crop vs the
-     design portrait → best-of-N below a threshold (SFace only works on human faces).
+  4. [x] Wides: LTX's first pass was 256x448 (a ~30 px face, re-drawn by the upscaler + refine). benchmarks/
+     wide_motion_trial.py, one new-pipeline two-shot: 256+refine 0.885/0.831 motion 1.55 34 s; no refine blurrier,
+     eyes morph; 384+refine 0.958/0.923 motion 0.86 31 s (smaller gestures); 512 single 0.919/0.786. PORTRAIT_LTX is
+     now 384x672. With the clean still every setup kept Zara cute — items 1-3 did most of the work.
+  5. [x] identity.py + story_job._check_identity (a coarse guard: re-render under 0.75, flag under 0.85). Open: a
+     measure of FINE drift (freckles, goggle shape, palette) — DINOv2's global score misses it and punishes pose.
   6. Later: a per-character LoRA from the design sheet (identity + style lock; needs training time on the GPU).
 - [ ] **Verify today's fixes in the next real run** (code done and tested, not yet run on the GPU):
   writer follows the brief (missing_beats + repeats → rewrite, "Rhyme Time" looped a line and skipped the ending);

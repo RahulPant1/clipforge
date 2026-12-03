@@ -33,7 +33,9 @@ from . import broll, visuals
 log = logging.getLogger(__name__)
 
 FPS = 24
-PORTRAIT_LTX = (256, 448)  # x2 by the spatial upscaler → 512x896 (measured 448x256 landscape: 20-40 s per shot)
+PORTRAIT_LTX = (384, 672)  # x2 by the spatial upscaler → 768x1344. Was 256x448: a character in a wide had a ~30 px
+# face and the upscaler + refine re-drew it (Zara's goggles, shirt). benchmarks/wide_motion_trial.py on one two-shot:
+# 256 → identity 0.885/0.831, motion 1.55, 34 s; 384 → 0.958/0.923, motion 0.86 (smaller gestures), 31 s
 PORTRAIT_WAN = (480, 832)
 END_GUIDE = 0.3
 REFINE_SIGMAS = "0.9094, 0.7250, 0.4219, 0.0"
@@ -73,7 +75,10 @@ def frames_for(seconds: float, engine: str) -> int:
     return (wanted - 1) // step * step + 1
 
 
-def ltx_graph(image: str, prompt: str, seed: int, frames: int, size: tuple[int, int]) -> dict:
+def ltx_graph(image: str, prompt: str, seed: int, frames: int, size: tuple[int, int], *, upscale: bool = True,
+              refine: bool = True) -> dict:
+    """size = the first pass. upscale: LTX's latent upscaler (2x); refine: its second sampling pass, which sharpens
+    but re-draws small faces (wide shots: Zara's goggles and shirt changed)."""
     width, height = size
     nodes = {
         "1": ("CheckpointLoaderSimple", {"ckpt_name": LTX_FILES["checkpoints"]}),
@@ -110,6 +115,14 @@ def ltx_graph(image: str, prompt: str, seed: int, frames: int, size: tuple[int, 
         "13": ("SaveVideo", {"video": ["12", 0], "filename_prefix": "clipforge-ltx", "format": "mp4",
                              "codec": "h264"}),
     }
+    if not upscale:  # decode the first pass as it is
+        for key in ("14", "15", "18", "19", "20", "21", "22"):
+            nodes.pop(key)
+        nodes["11"][1]["samples"] = ["17", 2]
+    elif not refine:  # the upscaled latent with the still put back on frame 0, no second sampling pass
+        for key in ("19", "20", "21", "22"):
+            nodes.pop(key)
+        nodes["11"][1]["samples"] = ["18", 0]
     return {key: {"class_type": node, "inputs": inputs} for key, (node, inputs) in nodes.items()}
 
 

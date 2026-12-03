@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.config import settings
+from app.models import Shot
 from app.pipeline import story_job
 
 
@@ -209,3 +210,26 @@ def test_edit_jobs_keep_the_story_when_an_edit_fails(monkeypatch, tmp_path):
     record.update(status="editing")
     jobs._save(ident, record)
     assert story_job.StoryJobs(make_fn=fake_make).get(ident)["status"] == "done"  # restart: story intact
+
+
+def test_a_drifted_character_is_rendered_again_and_the_closer_take_kept(monkeypatch):
+    plan = [Shot(kind="two_shot", cast=["zara", "tiko"]), Shot(kind="close_up", cast=["zara"], speaker="zara")]
+    planned = {"motion": [{"name": "a"}, {"name": "b"}], "revisions": [0, 0], "identity": [None, None]}
+    takes = {"a": {"zara": 0.93, "tiko": 0.70}, "b": {"zara": 0.95}, "a2": {"zara": 0.92, "tiko": 0.88}}
+    monkeypatch.setattr(story_job, "_identity_scores", lambda p, i: takes[p["motion"][i]["name"]])
+    rendered = []
+
+    def motion(p, plan_, indices, meta, options, report):
+        rendered.append(indices)
+        for i in indices:
+            p["motion"][i] = {"name": "a2"}
+
+    monkeypatch.setattr(story_job, "_motion", motion)
+    story_job._check_identity(planned, plan, [0, 1], {}, story_job.StoryOptions(), lambda *a: None)
+    assert rendered == [[0]] and planned["revisions"] == [1, 0]  # only the shot under IDENTITY_MIN
+    assert planned["motion"][0]["name"] == "a2" and planned["identity"][0]["tiko"] == 0.88
+    takes["a2"] = {"zara": 0.6, "tiko": 0.5}  # a worse second take: the first stays
+    planned.update(motion=[{"name": "a"}, {"name": "b"}])
+    story_job._check_identity(planned, plan, [0], {}, story_job.StoryOptions(), lambda *a: None)
+    assert planned["motion"][0]["name"] == "a"
+    assert story_job.identity_flags(planned) == [{"shot": 1, "scores": {"zara": 0.93, "tiko": 0.70}}]

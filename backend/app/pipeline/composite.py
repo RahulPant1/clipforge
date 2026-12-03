@@ -273,7 +273,8 @@ def match_light(piece: Image.Image, behind: Image.Image) -> Image.Image:
     return Image.fromarray(np.dstack([np.clip(out, 0, 255).astype(np.uint8), rgba[..., 3]]), "RGBA")
 
 
-def compose(background: Image.Image, shot: Shot, mouths: dict | None = None, blend: bool = True) -> Image.Image:
+def compose(background: Image.Image, shot: Shot, mouths: dict | None = None, blend: bool = True,
+            boxes: dict | None = None) -> Image.Image:
     """Place the shot's design characters into an empty location by shot kind; facing follows the planned look
     (design sheets face image-right in three-quarter view; screen_left mirrors them). `mouths` (a dict) is filled
     with ident → [x, y, width] as fractions of the frame for characters whose portrait has a mouth mark."""
@@ -306,6 +307,14 @@ def compose(background: Image.Image, shot: Shot, mouths: dict | None = None, ble
             box = (left, top, left + piece.width, top + piece.height)
             piece = match_light(piece, background.convert("RGB").crop(box))
         frame.paste(piece, (left, top), piece)
+        if boxes is not None:  # where the character shows, for the identity check (identity.drift)
+            inside = piece.getchannel("A").getbbox()
+            if inside:
+                x0, y0 = max(0, left + inside[0]), max(0, top + inside[1])
+                x1, y1 = min(width, left + inside[2]), min(height, top + inside[3])
+                if x1 > x0 and y1 > y0:
+                    boxes[member.id] = [round(x0 / width, 4), round(y0 / height, 4), round(x1 / width, 4),
+                                        round(y1 / height, 4)]
         if mouths is not None and square and member.mouth:
             mx, my, mw = member.mouth
             sx, sy, side = square
@@ -393,23 +402,26 @@ def shot_images(plan: list[Shot], prompts: list[str], *, aspect: str = "portrait
     by_place = {**known, **{key: item["id"] for key, item in zip(missing, backgrounds, strict=True)}}
     if keep:
         sets.update(by_place)
-    composites, marks = [], []
+    composites, marks, placed = [], [], []
     for shot, where in zip(plan, places, strict=True):
-        found = {}
+        found, where_is = {}, {}
         with Image.open(visuals.image_path(by_place[where.lower()])) as picture:
-            composites.append(_save_png(compose(set_view(picture, shot), shot, found)))
+            composites.append(_save_png(compose(set_view(picture, shot), shot, found, boxes=where_is)))
         marks.append(found)
+        placed.append(where_is)
     if not keep:
         for ident in by_place.values():
             visuals.discard(ident)
     if HARMONIZE <= 0:  # the light-matched composites ARE the stills: the design's own pixels
-        return [{"id": ident, "mouths": found} for ident, found in zip(composites, marks, strict=True)]
+        return [{"id": ident, "mouths": found, "boxes": where_is}
+                for ident, found, where_is in zip(composites, marks, placed, strict=True)]
     blended = visuals.generate([VisualPrompt(prompt=prompts[i], aspect=aspect, reference_image=composites[i],
                                              denoise=HARMONIZE, seed=seed + 100 + i, model="sdxl")
                                 for i in range(len(plan))])
     for ident in composites:
         visuals.discard(ident)
-    return [{**item, "mouths": found} for item, found in zip(blended, marks, strict=True)]  # blend keeps geometry
+    return [{**item, "mouths": found, "boxes": where_is}  # the blend keeps the geometry
+            for item, found, where_is in zip(blended, marks, placed, strict=True)]
 
 
 def is_design_shot(shot: Shot) -> bool:

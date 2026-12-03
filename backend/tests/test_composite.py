@@ -156,3 +156,37 @@ def test_compose_reports_where_a_marked_mouth_lands(monkeypatch, tmp_path):
     none = {}
     composite.compose(background, Shot(kind="close_up", cast=["a"]), none)
     assert none == {}
+
+
+def test_close_ups_and_wides_crop_the_same_2x_sheet(monkeypatch, tmp_path):
+    """A close-up is the sheet's own pixels (a redrawn portrait made the close-ups a different, less cute character)."""
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    composite._mattes.clear()
+    body = sheet((200, 80, 40))
+    member = CastMember(id="a", name="A", kind="animated", description="x", design=True,
+                        images=[save(body), save(Image.new("RGB", (1024, 1024), (0, 255, 0)))])  # portrait: unused
+    saved = {}
+    monkeypatch.setattr(cast, "save", lambda m: saved.setdefault(m.id, m))
+    monkeypatch.setattr(visuals, "upscale_existing",
+                        lambda ids: [save(Image.open(visuals.image_path(i)).resize((1536, 2048))) for i in ids])
+    hires = composite.build_hires([member])[0]
+    assert len(hires.images) == 3 and composite.sheet_id(hires) == hires.images[2]
+    assert composite.build_hires([hires]) == []  # once
+    monkeypatch.setattr(cast, "get", lambda ident: hires)
+    frame = np.asarray(composite.compose(Image.new("RGB", (720, 1280), (20, 40, 160)), Shot(kind="close_up",
+                                                                                            cast=["a"])))
+    assert (np.abs(frame.astype(int) - (0, 255, 0)).sum(axis=2) < 30).mean() == 0  # no portrait pixels
+    assert (np.abs(frame.astype(int) - (200, 80, 40)).sum(axis=2) < 30).mean() > 0.05  # the sheet's head
+
+
+def test_a_pale_patch_above_the_feet_is_not_a_gap_between_the_legs():
+    picture = Image.new("RGB", (768, 1024), composite.SHEET)
+    draw = ImageDraw.Draw(picture)
+    draw.rectangle((300, 150, 470, 900), fill=(230, 160, 40))  # dress
+    draw.rectangle((350, 600, 420, 760), fill=(196, 198, 204))  # Ines' pale apron patch, sheet-like
+    draw.rectangle((300, 820, 370, 960), fill=(90, 60, 40))  # left leg
+    draw.rectangle((400, 820, 470, 960), fill=(90, 60, 40))  # right leg; the sheet shows between them
+    cut = np.asarray(composite.matte(picture).getchannel("A"))
+    top = 150 - 1
+    assert cut[680 - top, 385 - 300] > 200  # the apron stays
+    assert cut[930 - top, 385 - 300] < 50  # the gap between the legs opens

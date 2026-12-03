@@ -378,8 +378,12 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         see a CLOSE_ZOOM slice shifted by eyeline with DEPTH_BLUR (set_view) +
                         cut-out placed by LAYOUT[kind] (facing = look; two-shots face each other, sized by
                         CastMember.height, never overlapping) + contact shadow → SDXL pass at HARMONIZE 0.3 →
-                        animate.py moves it. Close-ups = the portrait cut out with the SHEET's head matte (keying the
-                        portrait itself left a grey panel). story_job routes all-design shots here
+                        animate.py moves it. Close-ups = a crop of the SAME 2x sheet the wides use (images[2], made by
+                        visuals.upscale_existing: Real-ESRGAN x4 → half, no redraw; build_hires(), also at the end of
+                        build_designs). The old redrawn portrait (img2img 0.3, images[1]) made close-ups a different,
+                        less cute character (user review of "Rhyme Time"); it stays for thumbnails and mouth marks
+                        (same head-square geometry). Mattes cached per sheet (_matte_of). story_job routes all-design
+                        shots here
     model_registry.py   app/model_registry.json: every model/tool, version, measured VRAM, licence + licence_checked
                         (true only with a licence_source). `python -m app.model_registry --check` lists entries blocking
                         monetized use (non-commercial or unchecked: all of them until someone reads the licences)
@@ -991,8 +995,9 @@ still vs S2V frames): the cute look exists in the design sheet and the composed 
   - S2V close-ups: realistic skin texture (freckles, pores), 480x832 upscaled → softer and less "cartoon"
   - LTX wides: small characters are redrawn (Zara's goggles change, shirt turns light blue)
 - [ ] **Cute and consistent far/near.** In order:
-  1. Close-ups from the same pixels: design sheets at higher resolution (FLUX larger + Real-ESRGAN 2x) so a close-up
-     is a crop of the sheet, not a redrawn portrait; drop the 0.3 portrait redetail.
+  1. [x] Close-ups from the same pixels: the existing sheets upscaled 2x (Real-ESRGAN, 65 s for six; a new FLUX
+     render at a larger size would draw a DIFFERENT character), close-ups crop that sheet, no portrait overlay. Mouth
+     marks still land. Not yet seen through harmonize + S2V in a real story (items 2-3 next).
   2. Harmonize gently: close-ups get colour/light matching only (or denoise ≤ 0.15) instead of a 0.3 redraw.
   3. Style lock for S2V: prompt "smooth stylised 3D cartoon, soft shading, big cute eyes", negative "realistic skin,
      freckles, pores, wrinkles, rough fur"; try 576x1024 if memory allows, then sharpen.

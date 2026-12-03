@@ -398,6 +398,40 @@ def _generate(session: requests.Session, base: str, item: VisualPrompt) -> dict:
     return {"id": ident, "seed": seed}
 
 
+def upscale_existing(ids: list[str]) -> list[str]:
+    """Stored stills → new stills at 2x (Real-ESRGAN x4, then lanczos down by half), same pixels otherwise: one
+    ComfyUI session. Design characters use this so a close-up is a crop of the SAME sheet the wide shots use
+    (a redrawn portrait made the close-ups a different, less cute character)."""
+    problem = upscale_setup()
+    if problem:
+        raise ValueError(problem)
+    made = []
+    with _server() as (session, base):
+        for index, ident in enumerate(ids):
+            upload = session.post(base + "/upload/image", timeout=30, files={
+                "image": (f"sheet-{index}.png", image_path(ident).read_bytes(), "image/png")})
+            upload.raise_for_status()
+            result = upload.json()
+            name = "/".join(part for part in (result.get("subfolder"), result["name"]) if part)
+            graph = {
+                "1": {"class_type": "LoadImage", "inputs": {"image": name}},
+                "2": {"class_type": "UpscaleModelLoader", "inputs": {"model_name": settings.upscale_model}},
+                "3": {"class_type": "ImageUpscaleWithModel", "inputs": {"upscale_model": ["2", 0], "image": ["1", 0]}},
+                "4": {"class_type": "ImageScaleBy", "inputs": {"image": ["3", 0], "upscale_method": "lanczos",
+                                                               "scale_by": 0.5}},
+                "5": {"class_type": "SaveImage", "inputs": {"images": ["4", 0], "filename_prefix": "clipforge-hires"}},
+            }
+            data = _run_graph(session, base, graph, output="5", timeout=300, limit=200 * 2**20)
+            with Image.open(BytesIO(data)) as decoded, Image.open(image_path(ident)) as source:
+                if decoded.size != (source.width * 2, source.height * 2):
+                    raise RuntimeError("The upscaler returned an unexpected size")
+            new = uuid.uuid4().hex
+            with atomic_output(_root() / f"{new}.png") as staged:
+                staged.write_bytes(data)
+            made.append(new)
+    return made
+
+
 RETRY_SEED_STEP = 7919  # a prime: retries of neighbouring shots never share a seed
 
 

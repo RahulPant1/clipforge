@@ -16,7 +16,7 @@ import logging
 from io import BytesIO
 
 import numpy as np
-from PIL import Image, ImageChops, ImageFilter, ImageOps
+from PIL import Image, ImageFilter, ImageOps
 
 from ..models import CastMember, Shot, VisualPrompt
 from . import cast, visuals
@@ -26,6 +26,7 @@ log = logging.getLogger(__name__)
 SHEET = (200, 200, 200)  # the flat background colour the design is generated on
 KEY_DISTANCE = 32  # Lab distance from the sheet colour that surely counts as character
 KEY_FLOOR = 10  # ...and the least that may (pale characters on the light sheet)
+GAP_REACHES = 0.85  # ...and only if it reaches this far down the figure
 OPEN_BELOW = 0.6  # sheet-coloured holes below this share of the figure's height are gaps (between the legs)
 FOOT_BAND = 0.08  # bottom share of the figure searched for the sheet's contact shadow
 SHADOW_CHROMA = 6  # Lab a*b* distance from the sheet: grey, not a coloured shoe
@@ -97,7 +98,10 @@ def matte(picture: Image.Image) -> Image.Image:
         # left open: the sheet seen between the legs (sheet-coloured AND low on the figure)
         inside = labels == hole
         ys = np.where(inside)[0]
-        if np.median(distance[inside]) > cut or ys.mean() < legs:
+        # a gap between the legs also reaches down toward the feet; Grandma Ines' pale apron (sheet-like at 2x)
+        # ended above them and was cut out as a "gap"
+        feet = figure[0] + (figure[-1] - figure[0]) * GAP_REACHES if figure.size else 0
+        if np.median(distance[inside]) > cut or ys.mean() < legs or ys.max() < feet:
             mask[inside] = 1
     alpha = cv2.GaussianBlur(mask.astype(np.float32) * 255, (0, 0), 1.2).astype(np.uint8)
     rgba = picture.convert("RGBA")
@@ -168,46 +172,60 @@ def build_designs(members: list[CastMember]) -> list[CastMember]:
         if "error" in portrait:
             raise RuntimeError(f"{member.name}: {portrait['error']}")
         built.append(cast.save(member.model_copy(update={"images": [sheet["id"], portrait["id"]]})))
+    if visuals.upscale_setup() is None:  # close-ups crop the 2x sheet (images[2])
+        hires = {member.id: member for member in build_hires(built)}
+        built = [hires.get(member.id, member) for member in built]
     return built
 
 
-def _edge_fade(size: int, share: float = 0.1) -> Image.Image:
-    """L mask, 255 inside, fading to 0 over `share` of the side at every edge of the square."""
-    ramp = np.clip(np.minimum(np.arange(size), np.arange(size)[::-1]) / max(1, size * share), 0, 1)
-    return Image.fromarray((np.minimum.outer(ramp, ramp) * 255).astype(np.uint8))
+def sheet_id(member: CastMember) -> str:
+    """The design sheet a shot is built from: the 2x copy (images[2]) when it exists, else the original sheet."""
+    if len(member.images) >= 3 and visuals.image_path(member.images[2]).is_file():
+        return member.images[2]
+    return member.images[0]
+
+
+_mattes: dict[str, Image.Image] = {}
+
+
+def _matte_of(ident: str) -> Image.Image:
+    """matte() of a stored sheet, cached: every shot of a story cuts out the same few sheets."""
+    if ident not in _mattes:
+        with Image.open(visuals.image_path(ident)) as picture:
+            _mattes[ident] = matte(picture)
+        while len(_mattes) > 12:
+            _mattes.pop(next(iter(_mattes)))
+    return _mattes[ident].copy()
+
+
+def build_hires(members: list[CastMember]) -> list[CastMember]:
+    """Add the 2x sheet (images[2]) to design characters that lack it: one upscaler session, no redraw."""
+    todo = [m for m in members if m.design and len(m.images) >= 2 and sheet_id(m) == m.images[0]]
+    if not todo:
+        return []
+    made = visuals.upscale_existing([m.images[0] for m in todo])
+    return [cast.save(m.model_copy(update={"images": [*m.images[:2], ident]})) for m, ident in zip(todo, made,
+                                                                                               strict=True)]
 
 
 def _layer(member: CastMember, source: str, height_px: int, flip: bool
            ) -> tuple[Image.Image, tuple[int, ...], tuple[float, float, float] | None]:
-    """(RGBA piece, anchor box in it, head square (x, y, side) in it — where the portrait's pixels are, so a mouth
-    marked on the portrait can be found in the shot). Body: the whole cut-out. Head: the full-body cut-out scaled so
-    its head square is `height_px`, with the redetailed portrait laid over that square (faded at the square's edges)
-    — the character's own silhouette continues past the square, where a square crop showed hard straight sides."""
-    with Image.open(visuals.image_path(member.images[0])) as picture:
-        piece = matte(picture)
+    """(RGBA piece, anchor box in it, head square (x, y, side) in it — where a mouth marked on the portrait lands).
+    Body: the whole cut-out of the sheet. Head: the SAME cut-out scaled so its head square is `height_px` — a close-up
+    is a crop of the pixels the wide shots use. (It used to overlay a redrawn portrait, which made close-ups a
+    different, less cute character than the wides; the 2x sheet supplies the detail instead.)"""
+    piece = _matte_of(sheet_id(member))
     head = _head_box(piece)
-    box = head if source == "head" else None
-    if box is None:
-        scale = height_px / piece.height
-        piece = piece.resize((max(1, round(piece.width * scale)), height_px), Image.LANCZOS)
-        anchor = (0, 0, piece.width, piece.height)
-        square = (head[0] * scale, head[1] * scale, head[2] * scale) if head else None
-    else:
-        left, top, side = box
+    if source == "head" and head is not None:
+        left, top, side = head
         scale = height_px / side
-        piece = piece.resize((max(1, round(piece.width * scale)), max(1, round(piece.height * scale))), Image.LANCZOS)
-        x, y = round(left * scale), round(top * scale)
-        with Image.open(visuals.image_path(member.images[1])) as picture:
-            portrait = picture.convert("RGBA").resize((height_px, height_px), Image.LANCZOS)
-        under = Image.new("RGBA", piece.size)
-        under.paste(portrait, (x, y))
-        shape = Image.new("L", piece.size)
-        shape.paste(_edge_fade(height_px), (x, y))
-        # only where the character is (the portrait's own grey background never shows), a few px inside its edge
-        shape = ImageChops.multiply(shape, piece.getchannel("A").filter(ImageFilter.MinFilter(5)))
-        piece = Image.composite(under, piece, shape)
-        anchor = (x, y, x + height_px, y + height_px)
-        square = (float(x), float(y), float(height_px))
+        anchor_box = (left, top, left + side, top + side)
+    else:
+        scale = height_px / piece.height
+        anchor_box = (0, 0, piece.width, piece.height)
+    piece = piece.resize((max(1, round(piece.width * scale)), max(1, round(piece.height * scale))), Image.LANCZOS)
+    anchor = tuple(round(v * scale) for v in anchor_box)
+    square = (head[0] * scale, head[1] * scale, head[2] * scale) if head else None
     if flip:
         piece = ImageOps.mirror(piece)
         anchor = (piece.width - anchor[2], anchor[1], piece.width - anchor[0], anchor[3])

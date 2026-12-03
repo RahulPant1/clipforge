@@ -866,7 +866,12 @@ desktop packaging, video Q&A, Blender and ComfyUI can wait until the narration w
   skipped its own face parsing, so the result is a harness result. No side-by-side video is saved in data/.
 - [x] **Review the wider reaction in the full cut.** scripts/spare_key/full_cut_test.py (13 s two-voice mix kept,
   close-up at its lip-sync offset, insert holds its last frame, scdet report). The timing checks pass; the insert's
-  face does not match the adjacent close-ups. Next: a reaction reference made from the close-up portrait.
+  face does not match the adjacent close-ups (the two keyframes draw her as different women).
+- [x] **Reaction reference from the close-up.** scripts/spare_key/reaction_reference.py outpaints around the
+  untouched close-up panel (prefill + SetLatentNoiseMask 0.9; VAEEncodeForInpaint left grey frames/duplicate heads).
+  Unguided LTX still drifted (face ~65 px at 448×256); --end-guide 0.3 held it (SSIM 0.91–0.93). In the full cut,
+  identity and eyeline now match. Open: painted room is a café, not the kitchen; a blurred man in the background;
+  grade and 2.86× softness.
 - [x] **Check shots in Finish.** shot_qa on the cached full cut (POST /api/script-shorts/check-cut, 409 until the
   current cut was played): per scene motion, jumps, faces under captions; loudness + true peak. ShotCheck.jsx.
   Exports level the whole narration once with loudnorm (SCRIPT_LOUDNESS_LUFS -14, TP -1.5) before mixing: the

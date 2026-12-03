@@ -174,3 +174,38 @@ portrait's face. Her lips also turn pink during the hold. The next reaction
 take needs a reference made from the close-up portrait, so a different seed or
 a shorter trim would not fix it.
 
+### Reaction reference from the close-up portrait
+
+The two keyframes draw the sister as two different women, and the
+wider-kitchen reference came from the wide panel. `reaction_reference.py`
+starts from the close-up panel instead. It places that panel smaller in a
+1344×768 canvas over a blurred, stretched copy of itself. SDXL Lightning then
+repaints only the surroundings and a 28-pixel band inside the panel edge
+(`SetLatentNoiseMask`, denoise 0.9). The untouched panel core is composited
+back, and the script verifies that every core pixel is unchanged.
+
+```bash
+cd backend && python ../scripts/spare_key/reaction_reference.py \
+  --out data/animation/the-spare-key/quality/reaction-ref
+```
+
+Four seeds took 31 seconds including startup. Seed 2104 was coherent: seated
+at the table, hand near the chin and looking screen-left. A wrist in the blend
+band looks semi-transparent. The first try used `VAEEncodeForInpaint`, which
+fills the area with grey. It left a grey frame on one seed, duplicated a head
+on two and showed a seam on all four.
+
+Shot with `local_shot.py` and the same prompt, the reference alone did not
+hold the face. Without a guide, take A turned to the camera and grinned, and
+take B looked down. Similarity to the reference fell to 0.49 and 0.62. The face
+is only about 65 pixels wide at 448×256. With `--end-guide 0.3`, both takes
+stayed at 0.91–0.93 with a small head tilt and a shifting smile (motion 0.22).
+
+`full-cut-close-up-reaction.mp4` uses take A in the timed cut. The timing
+checks pass, and the reaction now shows the same woman with the same
+screen-left eyeline as the close-ups. Three problems remain. The painted room
+is a café with bulbs and bottles rather than the kitchen. A blurred man sits in
+the background at left. The insert is warmer and softer (2.86× enlargement)
+than the shots around it. Next, prompt the outpaint toward the kitchen (rainy
+window, hanging plant, no second person) and match the grade to the close-up.
+

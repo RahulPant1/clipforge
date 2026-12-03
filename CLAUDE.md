@@ -1078,7 +1078,12 @@ Gemma (cast --describe), and the whole design-character pipeline (composite.py, 
 - [ ] **2. Photo intake.** Upload 1-5 photos per person (front face + full body ideal); checks: one person per photo
   (YuNet face count, rembg human mask), face large enough (≥ 8 % of the height), not blurred, frontal enough (head turn
   ≤ 0.3); a full-body photo optional (without one the body is invented from the description). Photos normalised
-  (orientation from EXIF, size) and stored under data/people/<id>/.
+  (orientation from EXIF, size) and stored under data/people/<id>/. From the user's example photo (waist-up, seated,
+  holding a glass, restaurant): keep only the main person (largest figure with the face; others in the background
+  dropped); a held object (glass, phone) must be masked and repainted as an empty relaxed hand, or it becomes part of
+  the permanent design; correct a warm/cool colour cast toward neutral before building (skin + clothing colours);
+  a big graphic print on clothing may be simplified — a choice on the likeness dial; waist-up photos → legs, stance
+  and shoes come from the description (ask for a full-body standing photo, same outfit, plain light).
 - [ ] **3. Describe.** Vision Gemma writes the stable traits from the photos (hair, skin tone, glasses, facial hair,
   build, clothing + colours), editable by the user before building — the character's description, as for the cast.
 - [ ] **4. Build the design sheet.** Cut the person out (rembg u2net_human_seg) → full body on the flat grey sheet

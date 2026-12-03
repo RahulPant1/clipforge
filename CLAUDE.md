@@ -1064,6 +1064,49 @@ still vs S2V frames): the cute look exists in the design sheet and the composed 
   shots, an overnight queue, a JoyVASA draft mode (30 s per shot) to check a story before the slow render.
 - [ ] **Captions over faces** still fail on one shot in ~8 (11 %): S2V close-ups move the head more than stills.
 
+### Characters from photos (planned — user request, 2026-12-03)
+
+Goal: turn the user's photos of real people into animated design characters whose FACE and BODY stay recognisably that
+person, then write stories with them. Expected similarity: kept well — hair style/colour, skin tone, glasses, beard,
+outfit + colours, overall build; kept partly — face shape and features (the cute style enlarges eyes, softens faces);
+not kept — photographic likeness, real proportions (bigger heads). "Clearly that person, as an animated character".
+Feasible with what is installed: rembg, SDXL Lightning + IP-Adapter plus-face / plus (Apache-2.0), FLUX schnell, vision
+Gemma (cast --describe), and the whole design-character pipeline (composite.py, 2x sheets, S2V, identity check).
+- [ ] **1. Consent + people.** A person record per real person (name, photos, consent_at — like tts.create's voice
+  consent); no character is built without recorded consent; only people who agreed, never public figures; photos and
+  characters stay local; deleting the person deletes their photos, sheets and stills.
+- [ ] **2. Photo intake.** Upload 1-5 photos per person (front face + full body ideal); checks: one person per photo
+  (YuNet face count, rembg human mask), face large enough (≥ 8 % of the height), not blurred, frontal enough (head turn
+  ≤ 0.3); a full-body photo optional (without one the body is invented from the description). Photos normalised
+  (orientation from EXIF, size) and stored under data/people/<id>/.
+- [ ] **3. Describe.** Vision Gemma writes the stable traits from the photos (hair, skin tone, glasses, facial hair,
+  build, clothing + colours), editable by the user before building — the character's description, as for the cast.
+- [ ] **4. Build the design sheet.** Cut the person out (rembg u2net_human_seg) → full body on the flat grey sheet
+  (SHEET) in a relaxed standing pose → SDXL img2img in the animated3d style with: the photo's own pixels as the source
+  (denoise ~0.5-0.7 = the likeness/cuteness dial), IP-Adapter plus-face fed the face photo (weight ~0.6-0.8, start
+  ~0.25 as measured for the human cast), IP-Adapter plus fed the outfit cut-out, and the description in the prompt.
+  No full-body photo → generate the body from the description, face adapter for the head. Best-of-N with a judge
+  (one person, full body visible, flat background, face similarity to the photo), then composite.build_hires (2x).
+  FLUX has no face adapter: use it only if the SDXL result is too weak (measure first).
+- [ ] **5. Likeness dial + review.** 3 variants per person (closer to the photo ↔ cuter), shown side by side with the
+  photo; the user picks one, which becomes the design (seed + settings stored so a rebuild reproduces it).
+- [ ] **6. Similarity measurement.** SFace (face_id) is calibrated on real faces and weak on cartoons; score each
+  variant with SFace photo↔cartoon face AND identity.py (DINOv2) on the head crop, plus colour distance of hair/skin/
+  outfit regions; calibrate on the trial (what score a "recognisable" variant gets) before using it as a gate.
+- [ ] **7. Becomes a design character.** CastMember(design=True, kind "animated", style animated3d, height from the
+  photo's build, voice chosen by the user — Kokoro or a saved Voice Library voice of that person, with its own consent),
+  mouth mark found automatically (YuNet finds human-like cartoon faces; fall back to marking it by hand), then every
+  existing feature works: Stories, series, templates, Content Studio scenes, S2V talking shots, identity check.
+- [ ] **8. In the app.** Cast screen: "Create a character from photos" → upload + consent → edit the description →
+  pick from the 3 variants → name + voice → saved to the cast; the new character appears in the Stories and Studio
+  pickers. Background job (GPU ~2-4 min per person), progress, failure-safe like StoryJobs.
+- [ ] **9. Trial first (before building the app part).** 2-3 of the user's photos: build each person at three dial
+  settings, compare with the photos (by eye + the scores in 6), then one short two-person scene through Stories.
+  Record what worked (denoise, adapter weights) and the limits in CLAUDE.md.
+- [ ] **10. Limits to state in the UI.** Expect "recognisable", not a lookalike; hands and unusual outfits may need a
+  rebuild; strong side light / sunglasses / hats in the photo reduce face likeness; children's photos need a guardian's
+  consent.
+
 ### Hand-drawn whiteboard explainer (planned — from the user's sample, 2026-12-03)
 
 Goal: explainers that look like the user's reference (C:\Users\Rahul\Downloads\WhatsApp Video 2026-11-30 at 13.33.51.mp4:

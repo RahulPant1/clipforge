@@ -42,6 +42,8 @@ export default function StoryStudio() {
   const [lipsync, setLipsync] = useState(false)
   const [expressive, setExpressive] = useState(false)
   const [templates, setTemplates] = useState([])
+  const [talking, setTalking] = useState('auto')
+  const [s2vProblem, setS2vProblem] = useState(null)
   const [template, setTemplate] = useState('dialogue')
   const [shows, setShows] = useState([])
   const [show, setShow] = useState('')
@@ -54,7 +56,7 @@ export default function StoryStudio() {
   const loadShows = () => api.series().then((data) => setShows(data.items)).catch(() => {})
   useEffect(() => {
     api.cast().then((data) => setCast(data.items)).catch((e) => setError(e.message))
-    api.storyTemplates().then((data) => setTemplates(data.items)).catch(() => {})
+    api.storyTemplates().then((data) => { setTemplates(data.items); setS2vProblem(data.s2v) }).catch(() => {})
     loadShows()
     refresh()
   }, [])
@@ -90,7 +92,7 @@ export default function StoryStudio() {
     setError('')
     try {
       const story = await api.startStory({ brief: brief.trim(), cast: chosen, motion, music, lipsync, expressive,
-        template, series: show || undefined })
+        template, series: show || undefined, talking })
       setOpen(story.id)
       await refresh()
     } catch (e) { setError(e.message) }
@@ -143,6 +145,11 @@ export default function StoryStudio() {
         <div className="row-btns story-options">
           <label>Motion <select value={motion} onChange={(e) => setMotion(e.target.value)}>
             {MOTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+          <label>Talking shots <select value={talking} onChange={(e) => setTalking(e.target.value)}
+            disabled={!['ltx', 'wan'].includes(motion)}
+            title={s2vProblem || 'The voice drives lips, head and gestures (Wan S2V): about 4 minutes per second of dialogue'}>
+            <option value="auto">{s2vProblem ? 'Quick (S2V unavailable)' : 'Natural (voice-driven, slow)'}</option>
+            <option value="mouth">Quick (painted mouth)</option></select></label>
           <label><input type="checkbox" checked={music} onChange={(e) => setMusic(e.target.checked)} /> Score</label>
           <label><input type="checkbox" checked={lipsync} disabled={!['ltx', 'wan'].includes(motion)}
             onChange={(e) => setLipsync(e.target.checked)} /> Lip-sync (experimental)</label>

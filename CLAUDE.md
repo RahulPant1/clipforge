@@ -343,6 +343,15 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         shots, crowding), story.json mouth_marks; track_patch() follows that patch frame to frame
                         (Tiko, Rook's beak: no face for YuNet) and snaps to YuNet's mouth whenever a frontal face is
                         near (the patch alone drifted to Zara's nose under LTX motion). Run 3: 4/4 speaking shots
+    talking.py          voice-driven speaking shots: Wan 2.2 S2V 14B (Q3_K_S GGUF + 4-step lightx2v LoRA at S2V_STEPS 8,
+                        cfg 1) in ComfyUI — lips, head, blinks, paws from the voice. Trial (benchmarks/s2v_trial.py, data/
+                        story-tests/talking-trial): the painted mouth was 0-42 ms from the voice yet read as out of sync
+                        (LTX's own mouth moved too); S2V 20 steps 986 s / 8 steps 341 s / 4 steps 210 s for 1.55 s
+                        (4 steps: Zara's mouth barely moved); JoyVASA 30 s but Tiko's muzzle stayed shut. Peak 5.4 GB GPU,
+                        10.6 GB RAM → setup() refuses below S2V_MIN_RAM_GB (WSL memory=12GB). voice_for() = the scene's
+                        narration with OTHER characters' lines silenced. story_job: talking_mode() (StoryOptions.talking
+                        auto|s2v|mouth), _speak() for shots with a speaker, a failed S2V shot → LTX + painted mouth;
+                        line/cut edits re-render the S2V shots whose voice changed. TALK_ENGINE=mouth turns it off
     series.py           series = data/series/<id>.json (cast, template, logline, sets, music, episodes). previously()
                         = logline + last PREVIOUSLY episodes' dialogue → writer ("never repeat a plot");
                         add_episode() keeps the FIRST set per place and the first theme (30 s ACE-Step) for every later

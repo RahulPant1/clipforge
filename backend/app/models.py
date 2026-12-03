@@ -733,6 +733,7 @@ class StoryJobRequest(BaseModel):
     expressive: bool = False
     template: str = Field("dialogue", pattern=r"^[a-z0-9_-]{1,40}$")
     series: str | None = Field(None, pattern=r"^[a-f0-9]{10}$")
+    talking: Literal["auto", "s2v", "mouth"] = "auto"
 
 
 class SeriesRequest(BaseModel):

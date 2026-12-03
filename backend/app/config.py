@@ -35,6 +35,13 @@ class Settings(BaseSettings):
     upscale_model: str = "RealESRGAN_x4plus.pth"
     motion_engine: str = "ltx"  # "ai-motion" scenes: ltx (LTX 2B, ~20 s per shot) or wan (Wan 2.2 5B GGUF)
     shot_attempts: int = 3  # best-of-N: takes per storyboard shot until cast face + eyeline pass
+    # speaking shots in stories: s2v = Wan 2.2 S2V 14B (the voice drives lips, head and gestures; ~3.7 min per second
+    # of dialogue at 8 steps with the lightx2v LoRA; needs ~11 GB WSL RAM) | mouth = LTX + painted mouth (fast)
+    talk_engine: str = "s2v"
+    s2v_unet: str = "Wan2.2-S2V-14B-Q3_K_S.gguf"
+    s2v_lora: str = "wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors"
+    s2v_steps: int = 8  # trial: 20 = best (~10 min/s), 8 = default (~3.7 min/s), 4 = Zara's mouth barely moved
+    s2v_min_ram_gb: float = 11.0  # the 14B GGUF peaked at 10.6 GB RAM; below this a run could crash WSL
     # History of every video + its shorts (library.py): readable folders + "ClipForge history.xlsx".
     # Default data/library; e.g. /mnt/c/Users/<you>/Videos/ClipForge to browse it in Windows (files copied there).
     library_dir: Path | None = None

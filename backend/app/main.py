@@ -712,7 +712,8 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
         if show and not set(show["cast"]) & set(body.cast):
             raise HTTPException(400, "An episode needs at least one of the series' characters")
         options = StoryOptions(motion=body.motion, lipsync=body.lipsync, music=body.music,
-                               expressive=body.expressive, template=body.template, series=body.series)
+                               expressive=body.expressive, template=body.template, series=body.series,
+                               talking=body.talking)
         try:
             return story_jobs.submit(body.brief.strip(), body.cast, options, lambda fn: gpu_work(fn, wait=True))
         except RuntimeError as error:
@@ -720,7 +721,9 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
 
     @app.get("/api/story-templates")
     def story_templates() -> dict:
-        return {"items": series.templates()}
+        from .pipeline import talking
+
+        return {"items": series.templates(), "s2v": talking.setup()}  # s2v: None = voice-driven shots available
 
     @app.get("/api/series")
     def list_series() -> dict:

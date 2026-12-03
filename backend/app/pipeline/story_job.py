@@ -44,6 +44,8 @@ class StoryOptions:
     series: str | None = None  # make this story the next episode of a series (series.py)
     coverage: bool = True  # split scenes longer than their footage into covered parts (coverage.py)
     mouths: bool = True  # animated speakers get a talking mouth from their own lines (mouth.py)
+    talking: str = "auto"  # speaking shots: s2v (voice-driven video, talking.py) | mouth (LTX + painted mouth) |
+    # auto = s2v when talking.setup() allows it (files present, enough WSL RAM), else mouth
 
 
 def _write(path: Path, data) -> None:
@@ -109,6 +111,7 @@ def make(brief: str, cast_ids: list[str], out: Path, options: StoryOptions | Non
     planned["shots"] = [shot.model_dump() for shot in plan]
     planned["problems"] = shots.check(plan)
     planned["revisions"] = [0] * len(plan)
+    planned["talking"], planned["talking_note"] = talking_mode(options)
     planned["images"], planned["motion"], planned["assets"] = [None] * len(plan), [None] * len(plan), \
         [None] * len(plan)
     _write(out / "story.json", planned)
@@ -229,6 +232,11 @@ def _motion(planned: dict, plan, indices: list[int], meta: dict, options: StoryO
 
     edges = _edges(meta, planned["scene_starts"])
     lengths = [round(b - a, 2) for a, b in zip(edges, edges[1:], strict=False)]
+    voiced = [i for i in indices if planned.get("talking") == "s2v" and plan[i].speaker]
+    if voiced:  # speaking shots: the voice drives the whole frame (lips, head, gestures)
+        indices = [i for i in indices if i not in voiced] + _speak(planned, plan, voiced, meta, edges, report)
+    if not indices:
+        return
     if options.motion in animate.ENGINES:
         report("motion", 0.45, f"Animating {len(indices)} shots ({options.motion.upper()})")
         moved = animate.animate_many(
@@ -252,6 +260,49 @@ def _motion(planned: dict, plan, indices: list[int], meta: dict, options: StoryO
             planned["motion"][i] = {"asset": visuals.save(planned["images"][i], move)["id"], "name": None}
 
 
+def _speak(planned: dict, plan, indices: list[int], meta: dict, edges: list[float], report) -> list[int]:
+    """S2V for speaking shots → planned["motion"][i] with engine "s2v"; returns the shots that failed (they get
+    ordinary motion + the painted mouth instead, so one bad shot never stops a story)."""
+    import tempfile
+
+    from . import script_short, talking
+
+    narration = script_short.preview_file(planned["preview_id"])
+    report("motion", 0.45, f"Voice-driven talking shots: {len(indices)} (Wan S2V, a few minutes each)")
+    with tempfile.TemporaryDirectory(prefix="clipforge-s2v-") as folder:
+        items = []
+        for i in indices:
+            gates = speaker_gates(meta["lines"], planned["speakers"], planned["scene_starts"], i, plan[i].speaker,
+                                  edges)
+            wav = talking.voice_for(narration, edges[i], edges[i + 1], gates, Path(folder) / f"voice-{i}.wav")
+            items.append((planned["images"][i], planned["prompts"][i], wav, edges[i + 1] - edges[i]))
+        made = talking.speak_many(items, seed=planned["seed"] + 1000 * max(planned["revisions"][i] for i in indices),
+                                  variant=max(planned["revisions"][i] for i in indices),
+                                  progress=lambda k, r: report("motion", 0.45 + 0.3 * (k + 1) / len(indices),
+                                                               f"Shot {indices[k] + 1} talking"))
+    failed = []
+    for i, item in zip(indices, made, strict=True):
+        if "error" in item:
+            log.warning("S2V failed on shot %s (%s): ordinary motion instead", i + 1, item["error"])
+            failed.append(i)
+        else:
+            planned["motion"][i] = {"asset": item["asset"], "name": item["name"], "seconds": item["seconds"],
+                                    "frames": item["frames"], "engine": "s2v"}
+    return failed
+
+
+def talking_mode(options: StoryOptions) -> tuple[str, str | None]:
+    """("s2v" | "mouth", why S2V is not used). auto = S2V when it can run on this machine with AI motion."""
+    from . import animate, talking
+
+    if options.talking == "mouth" or options.motion not in animate.ENGINES:
+        return "mouth", None if options.talking == "mouth" else "S2V talking shots need AI motion (LTX or Wan)"
+    problem = talking.setup()
+    if problem and options.talking == "s2v":
+        raise ValueError(problem)
+    return ("mouth", problem) if problem else ("s2v", None)
+
+
 def _talk(planned: dict, plan, indices: list[int], meta: dict, options: StoryOptions, report) -> None:
     """Final asset per shot: the motion clip, with a talking mouth (animated speakers) or lip-sync (opt-in,
     humans) laid onto it for the shot's slice of the narration. Re-run after any timing change: CPU, seconds."""
@@ -264,6 +315,9 @@ def _talk(planned: dict, plan, indices: list[int], meta: dict, options: StoryOpt
         shot, clip = plan[i], planned["motion"][i]
         planned["assets"][i], talk[i] = clip["asset"], None
         talker = cast.get(shot.speaker) if shot.speaker else None
+        if clip.get("engine") == "s2v":  # lips already come from the voice: nothing painted on top
+            talk[i] = {"kind": "s2v", "applied": True}
+            continue
         if talker is None or not clip.get("name"):
             continue
         tag = f"{planned['images'][i][:12]}-{i}-{planned['revisions'][i]}"
@@ -381,6 +435,10 @@ def edit(out: Path, change: dict, progress=None) -> dict:
         report("narration", 0.1, f"Re-recording line {line + 1}")
         meta = _narrate(planned, previous=planned["preview_id"])
         talk = set(range(count))
+        scene = sum(start <= line for start in starts) - 1  # a voice-driven shot speaks its new take
+        if (planned["motion"][scene] or {}).get("engine") == "s2v":
+            planned["revisions"][scene] += 1
+            motion.add(scene)
     elif op in ("regenerate", "shot"):
         index = shot_index()
         if op == "shot":
@@ -401,6 +459,10 @@ def edit(out: Path, change: dict, progress=None) -> dict:
             raise ValueError("A cut must fall between the lines of the shots around it")
         starts[index] = line
         talk = {index - 1, index}
+        for shot in (index - 1, index):  # their slices of the voice changed
+            if (planned["motion"][shot] or {}).get("engine") == "s2v":
+                planned["revisions"][shot] += 1
+                motion.add(shot)
     elif op == "delete":
         index = shot_index()
         if count == 1:

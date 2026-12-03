@@ -30,7 +30,8 @@ NEGATIVE = ("static, frozen, blurry details, subtitles, text, watermark, worst q
             "deformed, disfigured, extra fingers, bad hands, bad face, morphing, flicker")
 
 
-def graph(image: str, audio: str, prompt: str, seed: int, frames: int, size: tuple[int, int], steps: int) -> dict:
+def graph(image: str, audio: str, prompt: str, seed: int, frames: int, size: tuple[int, int], steps: int,
+          cfg: float = 6.0, lora: str | None = None) -> dict:
     width, height = size
     nodes = {
         "1": ("UnetLoaderGGUF", {"unet_name": UNET}),
@@ -45,15 +46,17 @@ def graph(image: str, audio: str, prompt: str, seed: int, frames: int, size: tup
         "10": ("WanSoundImageToVideo", {"positive": ["8", 0], "negative": ["9", 0], "vae": ["3", 0], "width": width,
                                         "height": height, "length": frames, "batch_size": 1,
                                         "audio_encoder_output": ["6", 0], "ref_image": ["7", 0]}),
-        "11": ("ModelSamplingSD3", {"model": ["1", 0], "shift": 8.0}),
+        "11": ("ModelSamplingSD3", {"model": ["16", 0] if lora else ["1", 0], "shift": 8.0}),
         "12": ("KSampler", {"model": ["11", 0], "positive": ["10", 0], "negative": ["10", 1],
-                            "latent_image": ["10", 2], "seed": seed, "steps": steps, "cfg": 6.0,
+                            "latent_image": ["10", 2], "seed": seed, "steps": steps, "cfg": cfg,
                             "sampler_name": "uni_pc", "scheduler": "simple", "denoise": 1.0}),
         "13": ("VAEDecode", {"samples": ["12", 0], "vae": ["3", 0]}),
         "14": ("CreateVideo", {"images": ["13", 0], "fps": FPS, "audio": ["5", 0]}),
         "15": ("SaveVideo", {"video": ["14", 0], "filename_prefix": "clipforge-s2v", "format": "mp4",
                              "codec": "h264"}),
     }
+    if lora:  # a 4-step distill LoRA (ComfyUI's S2V template: lightx2v, steps 4, cfg 1)
+        nodes["16"] = ("LoraLoaderModelOnly", {"model": ["1", 0], "lora_name": lora, "strength_model": 1.0})
     return {key: {"class_type": node, "inputs": inputs} for key, (node, inputs) in nodes.items()}
 
 
@@ -82,6 +85,8 @@ def main() -> int:
     parser.add_argument("--prompt", action="append", required=True)
     parser.add_argument("--out", type=Path, action="append", required=True)
     parser.add_argument("--steps", type=int, default=20)
+    parser.add_argument("--cfg", type=float, default=6.0)
+    parser.add_argument("--lora", help="a LoRA file in ComfyUI's models/loras (e.g. the 4-step lightx2v one)")
     parser.add_argument("--seed", type=int, default=2026)
     parser.add_argument("--size", default="480x832")
     args = parser.parse_args()
@@ -99,7 +104,8 @@ def main() -> int:
             sound = _upload_file(session, base, audio)
             shot = time.monotonic()
             video = visuals._run_graph(session, base, graph(image, sound, prompt, args.seed, frames, size,
-                                                            args.steps), output="15", timeout=5400,
+                                                            args.steps, args.cfg, args.lora), output="15",
+                                       timeout=5400,
                                        limit=300 * 2**20)
             out.write_bytes(video)
             print(f"{out.name}: {frames} frames ({seconds:.2f} s audio) in {time.monotonic() - shot:.0f} s, "

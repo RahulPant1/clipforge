@@ -33,6 +33,7 @@ SCHEMA = {"type": "object", "required": ["beats"], "properties": {"beats": {"typ
     "type": "object", "required": ["line", "heading", "icons"], "properties": {
         "line": {"type": "integer", "minimum": 0}, "heading": {"type": "string", "maxLength": 60},
         "icons": {"type": "array", "maxItems": 3, "items": {"type": "string"}},
+        "keyword": {"type": "string", "maxLength": 30},
         "code": {"type": "string", "maxLength": 160}}}}}}
 
 
@@ -45,8 +46,9 @@ def plan(lines: list[str], llm) -> list[dict]:
     """One beat per narration line; anything invalid is repaired, a failed call falls back per line."""
     prompt = ("You design a whiteboard explainer. For EACH numbered narration line give: heading = a 2-6 word "
               "on-screen title (not the sentence itself), icons = 1-3 single emoji that picture the line's nouns "
-              "(objects, not faces), code = only when the line is about code or a query: up to 3 short lines of "
-              "real, correct code, else empty.\n"
+              "(objects, not faces), keyword = the ONE most important word of the heading (drawn in red), code = "
+              "only when the line is about code or a query: up to 3 short lines of real, correct code, else empty. "
+              "The LAST line's heading is a one-line takeaway of the whole explainer.\n"
               + json.dumps({"lines": [{"line": i, "text": text} for i, text in enumerate(lines)]}, ensure_ascii=False))
     try:
         raw = llm.chat_json(prompt, SCHEMA, temperature=0.4, think=settings.content_think)
@@ -61,7 +63,11 @@ def plan(lines: list[str], llm) -> list[dict]:
             continue
         icons = [cluster for item in beat.get("icons", []) for cluster in emoji.clusters(str(item))][:3]
         code = "\n".join(str(beat.get("code") or "").strip().splitlines()[:3])
-        beats.append({"heading": str(beat["heading"]).strip()[:60], "icons": icons, "code": code})
+        heading = str(beat["heading"]).strip()[:60]
+        keyword = str(beat.get("keyword") or "").strip().strip(".,!?:;")
+        if keyword.lower() not in {word.strip(".,!?:;").lower() for word in heading.split()}:
+            keyword = ""  # only a word the heading really has
+        beats.append({"heading": heading, "icons": icons, "code": code, "keyword": keyword})
     return beats
 
 
@@ -183,31 +189,46 @@ def render(beats: list[dict], spans: list[tuple[float, float]], output: Path, *,
             raise RuntimeError(encoder.stderr.read().decode(errors="replace")[-300:])
 
 
-def make(text: str, voice: str, output: Path, llm, *, landscape: bool = True) -> dict:
-    """Narrate `text`, plan the beats, draw them and mux the levelled narration. → summary dict."""
+def make(text: str, voice: str, output: Path, llm, *, landscape: bool = True, renderer=None, progress=None) -> dict:
+    """Narrate `text`, plan the beats, draw them (`renderer`, default the plain board) and mux the levelled narration.
+    progress(stage, fraction) when given. → summary dict."""
+    report = progress or (lambda stage, fraction: None)
     from ..models import ScriptNarrationRequest
     from . import script_short
 
     request = ScriptNarrationRequest(text=text, voice=voice)
+    report("narrating", 0.05)
     preview = script_short.preview(request)
     meta = script_short._preview_metadata(preview["id"])
     lines = [line["text"] for line in meta["lines"]]
     starts = [line["start"] for line in meta["lines"]]
     starts[0] = 0.0
     spans = list(zip(starts, [*starts[1:], meta["duration"]], strict=True))
+    report("planning", 0.25)
     beats = plan(lines, llm)
+    try:
+        llm.unload()
+    except Exception:
+        pass
     size = (1920, 1080) if landscape else (1080, 1920)
     with TemporaryDirectory() as folder:
         work = Path(folder)
         shutil.copyfile(script_short.preview_file(preview["id"]), work / "voice.wav")
-        render(beats, spans, work / "board.mp4", size=size)
+        report("drawing", 0.35)
+        if renderer is None:
+            render(beats, spans, work / "board.mp4", size=size)
+        else:
+            renderer(beats, spans, work / "board.mp4", size=size,
+                     progress=lambda share: report("drawing", 0.35 + 0.6 * share))
         voice_file = script_short._level_voice(work)
         output.parent.mkdir(parents=True, exist_ok=True)
         subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(work / "board.mp4"), "-i",
                         str(work / voice_file), "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac",
                         "-b:a", "160k", "-shortest", "-movflags", "+faststart", str(output)], check=True,
                        capture_output=True, timeout=300)
-    return {"output": str(output), "seconds": round(meta["duration"], 2), "beats": beats}
+    report("done", 1.0)
+    return {"output": str(output), "seconds": round(meta["duration"], 2), "beats": beats, "lines": lines,
+            "spans": [[round(a, 2), round(b, 2)] for a, b in spans]}
 
 
 def main(argv=None) -> int:

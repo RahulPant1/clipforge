@@ -832,3 +832,8 @@ main.rail-collapsed > aside { display: none; }
 .test-clip { max-width: 270px; border-radius: 8px; }
 .photo-set { border-collapse: collapse; font-size: 13px; }
 .photo-set th, .photo-set td { border: 1px solid #ddd; padding: 4px 8px; text-align: left; }
+
+/* Whiteboard explainer */
+.explainer-studio textarea { width: 100%; }
+.explainer-video { width: 100%; max-width: 720px; border-radius: 8px; background: #000; }
+.explainer-video.portrait { max-width: 300px; }

@@ -756,6 +756,18 @@ class CharacterTestClip(BaseModel):
     line: str = Field("", max_length=160)  # what the character says in the talking test clip
 
 
+class ExplainerScriptRequest(BaseModel):
+    topic: str = Field(min_length=3, max_length=300)
+
+
+class ExplainerRequest(BaseModel):
+    """A hand-drawn whiteboard explainer: one narration sentence per beat (whiteboard.py)."""
+    text: str = Field(min_length=10, max_length=2000)
+    voice: str = Field("kokoro:af_heart", max_length=40)
+    landscape: bool = True
+    title: str = Field("", max_length=80)
+
+
 class SeriesRequest(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     logline: str = Field("", max_length=400)

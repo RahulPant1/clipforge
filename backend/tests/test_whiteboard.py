@@ -1,0 +1,133 @@
+"""Hand-drawn whiteboard: hand cut-out + tip, stroke order, reveal, timing, planner keyword, explainer jobs."""
+import time
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+from app.config import settings
+from app.pipeline import explainer, explainer_jobs, whiteboard
+
+
+def hand_photo() -> Image.Image:
+    """White board; a skin-coloured hand from the bottom right; a black marker pointing up-left; a grey shadow."""
+    picture = Image.new("RGB", (400, 300), (250, 250, 250))
+    draw = ImageDraw.Draw(picture)
+    draw.polygon([(300, 300), (400, 300), (400, 180), (330, 150), (250, 170)], fill=(180, 180, 180))  # shadow
+    draw.ellipse((220, 120, 340, 230), fill=(224, 172, 140))  # hand
+    draw.polygon([(320, 300), (400, 300), (400, 220), (330, 200)], fill=(214, 160, 128))  # wrist to the corner
+    draw.line((120, 80, 260, 160), fill=(15, 15, 15), width=14)  # marker
+    return picture
+
+
+def test_hand_is_cut_out_with_its_tip_and_a_soft_shadow():
+    hand, (tx, ty) = whiteboard.cut_hand(hand_photo())
+    assert abs(tx - 120) < 12 and abs(ty - 80) < 12  # the marker's far end, not the end in the hand
+    alpha = np.asarray(hand.getchannel("A"))
+    assert alpha[10, 10] == 0 and alpha[170, 280] > 240  # board gone, hand solid
+    assert 0 < alpha[290, 395] < 200 or alpha[175, 380] < 200  # the grey shadow is see-through
+    longer = whiteboard.extend_arm(hand, 200)
+    assert longer.height == hand.height + 200 and np.asarray(longer.getchannel("A"))[-1].max() > 200
+
+
+def test_strokes_run_left_to_right_and_reveal_along_the_path():
+    mask = np.zeros((40, 120), np.uint8)
+    mask[18:23, 70:110] = 255  # drawn second
+    mask[5:35, 10:15] = 255  # drawn first: further left
+    paths = whiteboard.trace(mask, "x")
+    assert len(paths) == 2 and paths[0][:, 0].max() < 20 and paths[1][:, 0].min() > 60
+    path = np.concatenate(paths)
+    order = whiteboard.order_map(mask, path)
+    assert (order[mask > 0] >= 0).all() and (order[mask == 0] == -1).all()
+    assert order[20, 12] < order[20, 90]  # the left bar is revealed before the right one
+
+
+def test_schedule_finishes_every_element_before_the_line_ends():
+    elements = [whiteboard.Element(0, 0, np.zeros((1, 1, 4), np.uint8), np.zeros((1, 1), np.int32),
+                                   np.zeros((n, 2), np.int32)) for n in (3000, 5000, 4000)]
+    whiteboard.schedule(elements, 3.0)
+    assert elements[0].start == whiteboard.ENTER
+    assert elements[-1].end <= 3.0 - whiteboard.EXIT - whiteboard.HOLD + 1e-6
+    assert all(b.start >= a.end for a, b in zip(elements, elements[1:], strict=False))
+
+
+def test_a_beat_draws_heading_then_icons_and_the_marker_follows(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "data_dir", tmp_path)  # no hand built → the drawn marker stands in
+    whiteboard._hand_cache.clear()
+    tile = np.zeros((64, 64, 4), np.uint8)
+    tile[8:56, 8:56] = (40, 120, 220, 255)
+    monkeypatch.setattr(whiteboard, "icon_layers", lambda cluster, px, marker: (
+        np.dstack([np.zeros((px, px, 3), np.uint8), np.pad(np.full((px - 8, px - 8), 255, np.uint8), 4)]),
+        np.dstack([np.full((px, px, 3), 200, np.uint8), np.full((px, px), 255, np.uint8)])))
+    elements = whiteboard.layout({"heading": "What is a DBMS?", "keyword": "DBMS", "icons": ["🗄️"], "code": ""},
+                                 (640, 360))
+    whiteboard.schedule(elements, 5.0)
+    board = whiteboard.Board((640, 360))
+    start = np.asarray(board.frame(elements, 0.0, 5.0))
+    middle = elements[0].start + elements[0].seconds / 2
+    assert board.tip_at(elements, middle, 5.0) == elements[0].tip(middle)
+    done = np.asarray(board.frame(elements, 4.9, 5.0))
+    heading = slice(elements[0].y, elements[0].y + elements[0].ink.shape[0])
+    assert done[heading].min() < 100 < start[heading].min()  # nothing written at 0 s, the heading by the end
+    red = (done[..., 0] > 150) & (done[..., 1] < 90)
+    assert red.any()  # the keyword in red
+
+
+class Planner:
+    def __init__(self, beats):
+        self.beats = beats
+
+    def chat_json(self, prompt, schema, temperature=None, think=None, images=None):
+        return {"beats": self.beats}
+
+    def unload(self):
+        pass
+
+
+def test_planner_keeps_only_a_keyword_the_heading_has():
+    beats = explainer.plan(["Data lives in tables.", "SQL asks questions."], Planner([
+        {"line": 0, "heading": "Data in Tables", "icons": ["📊"], "keyword": "tables"},
+        {"line": 1, "heading": "Ask with SQL", "icons": [], "keyword": "database"}]))
+    assert beats[0]["keyword"] == "tables" and beats[1]["keyword"] == ""
+
+
+def test_chapters_from_headings():
+    beats = [{"heading": h} for h in ("Intro", "Tables", "SQL", "Safety")]
+    text = explainer_jobs.chapters(beats, [[0, 12], [12, 20], [20, 33], [33, 50]])
+    assert text.splitlines() == ["0:00 Intro", "0:12 Tables", "0:33 Safety"]  # SQL was < 10 s after Tables
+
+
+def test_script_draft_is_trimmed_and_punctuated():
+    class Writer(Planner):
+        def chat_json(self, prompt, schema, temperature=None, think=None, images=None):
+            assert "never invent numbers" in prompt
+            return {"title": "DBMS", "lines": ["**What is a DBMS**", "It stores data", "ok", "Tables hold rows.",
+                                               "A DBMS runs every app"]}
+    result = explainer_jobs.draft_script("what is a DBMS", Writer(None))
+    assert result["text"].splitlines() == ["What is a DBMS.", "It stores data.", "Tables hold rows.",
+                                           "A DBMS runs every app."]
+
+
+def test_explainer_api_runs_a_job(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+
+    def fake(text, voice, output, landscape, progress):
+        progress("drawing", 0.5)
+        output.write_bytes(b"video")
+        return {"seconds": 12.0, "file": output.name}
+
+    monkeypatch.setattr(explainer_jobs, "_default_make", fake)
+    client = TestClient(create_app(start_worker=False))
+    started = client.post("/api/explainers", json={"text": "What is a DBMS? It stores data.", "landscape": False})
+    assert started.status_code == 202
+    ident = started.json()["id"]
+    for _ in range(200):
+        if client.get(f"/api/explainers/{ident}").json()["status"] == "done":
+            break
+        time.sleep(0.01)
+    assert client.get("/api/explainers").json()["items"][0]["result"]["seconds"] == 12.0
+    assert client.get(f"/api/explainers/{ident}/video").content == b"video"
+    assert client.get("/api/explainers/zzz/video").status_code == 404

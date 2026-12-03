@@ -311,6 +311,10 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         (heading, 1-3 emoji icons, optional code) → Pillow frames (heading writes on, icons wipe in,
                         code types, drawn marker pen) → MP4 with the levelled narration. python -m app.pipeline.explainer
                         Measured: 33 s DNS explainer in 30 s end to end, -15.9 LUFS
+    whiteboard.py       hand-drawn explainer: a generated hand (data/whiteboard/hand.png, tip anchor) draws every beat
+                        stroke by stroke (skeleton paths + order_map reveal), handwriting in Patrick Hand, emoji icons
+                        outlined then coloured, code with red keywords. explainer.make(renderer=whiteboard.render).
+                        explainer_jobs.py: draft_script(topic) + background jobs; API /api/explainers…
     lipsync.py          [MuseTalk REMOVED 2026-12-03: superseded by talking.py (S2V); the Stories checkbox is gone, the code
                         stays and setup() reports it missing] opt-in lip-sync (story_e2e --lipsync): MuseTalk 1.5 (MIT)
                         via workers/lipsync_worker.py in the Chatterbox env (+ cv2, torchvision 0.21; MUSETALK_DIR). Crop =
@@ -1186,7 +1190,24 @@ Gemma (cast --describe), and the whole design-character pipeline (composite.py, 
   rebuild; strong side light / sunglasses / hats in the photo reduce face likeness; children's photos need a guardian's
   consent.
 
-### Hand-drawn whiteboard explainer (planned — from the user's sample, 2026-12-03)
+### Hand-drawn whiteboard explainer (from the user's sample, 2026-12-03; v1 built 2026-12-03 — whiteboard.py)
+
+- [x] **v1 built (2026-12-03).** "Make a whiteboard explainer" on the Projects home (ExplainerStudio.jsx): topic →
+  "Draft a script" (writer model, facts-only guardrail, 6-9 one-sentence lines, shown for editing) or your own script →
+  voice (Kokoro / Chatterbox presets, saved voices) → 16:9 or 9:16 → background job (explainer_jobs.py, data/
+  explainers/<id>/, restart → failed) → MP4 + "Copy YouTube chapters" (headings, ≥ 10 s apart). Covers items 1, 2, 3,
+  4 (icon library = the Noto Color Emoji already on disk, OFL — no download), 6, 7 (layout + fade between beats), 8
+  (explainer.plan + a keyword per heading + the last line a takeaway), 9 (narration only), 10 (no per-section edits).
+  Hand: FLUX take 2 of 4 (seed 901, chosen by eye: wrist from the bottom right, tip clear), cut out from its white
+  board, grey drop shadow kept as a soft see-through shadow, arm extruded past the image edge, tip = the marker's far
+  end along its own axis (`python -m app.pipeline.whiteboard --build-hand`; registry: whiteboard-hand). Strokes: any
+  ink mask → skimage skeleton → ordered pen paths → each ink pixel revealed when the pen passes its nearest centre-line
+  point, so thick glyphs and outlines draw AS the marker moves. Handwriting = Patrick Hand (OFL, data/fonts). Icons:
+  outline traced from the emoji's silhouette + its own colour edges, colour fades in under it. Measured: a 24 s, 7-beat
+  DBMS explainer (Kokoro + gemma plan) rendered end to end in ~1-1.5 min; ~0.05 s per 1080p frame.
+  Open: item 5 (concept diagrams: tables, boxes + arrows), per-section edits, a marker-scratch sound, the hand leaves
+  only at the end of a beat (the reference leaves after each item), a side-by-side review against the sample.
+
 
 Goal: explainers that look like the user's reference (C:\Users\Rahul\Downloads\WhatsApp Video 2026-11-30 at 13.33.51.mp4:
 "What is a DBMS?", 71 s, 1920x1080, 24 fps, narration only, no captions). What that video does, frame by frame:

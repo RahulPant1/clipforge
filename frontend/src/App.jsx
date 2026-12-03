@@ -5,6 +5,7 @@ import BrandKit from './components/BrandKit.jsx'
 import BrandVoice from './components/BrandVoice.jsx'
 import StoryStudio from './components/StoryStudio.jsx'
 import CharacterStudio from './components/CharacterStudio.jsx'
+import ExplainerStudio from './components/ExplainerStudio.jsx'
 import VoiceLab from './components/VoiceLab.jsx'
 import RevoicePanel from './components/RevoicePanel.jsx'
 import ScriptShort from './components/ScriptShort.jsx'
@@ -23,8 +24,9 @@ const VIDEO_SHORTS = 'video-shorts'
 const REVOICE = 'revoice'
 const STORY = 'story'
 const CHARACTERS = 'characters'
+const EXPLAINER = 'explainer'
 const LEARN_VIDEO = 'learn-video'
-const creationPages = [null, VIDEO_SHORTS, REVOICE, SCRIPT_SHORT, LEARN_VIDEO]
+const creationPages = [null, VIDEO_SHORTS, REVOICE, SCRIPT_SHORT, LEARN_VIDEO, EXPLAINER]
 
 const STORY_BUSY = ['queued', 'running', 'editing']
 
@@ -59,6 +61,10 @@ function CreateHome({ onChoose, jobs, onDelete, onDraft, onStory, showCreate }) 
       <button className="card create-path" onClick={() => onChoose(STORY)}>
         <strong>Make an animated story</strong>
         <span>Pick characters, describe a moment; they talk, move and stay on model in every shot.</span>
+      </button>
+      <button className="card create-path" onClick={() => onChoose(EXPLAINER)}>
+        <strong>Make a whiteboard explainer</strong>
+        <span>Type a topic or a script, pick a voice: a hand draws each idea while it is explained.</span>
       </button>
       <button className="card create-path" onClick={() => onChoose(CHARACTERS)}>
         <strong>Create a character</strong>
@@ -222,6 +228,8 @@ export default function App() {
             <StoryStudio openId={openStoryId} />
           ) : selectedId === CHARACTERS ? (
             <CharacterStudio />
+          ) : selectedId === EXPLAINER ? (
+            <ExplainerStudio />
           ) : selectedId === VOICE ? (
             <BrandVoice />
           ) : selectedId === SPEECH ? (

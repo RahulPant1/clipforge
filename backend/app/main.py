@@ -42,6 +42,8 @@ from .models import (
     DubGenerate,
     DubLine,
     DubScript,
+    ExplainerRequest,
+    ExplainerScriptRequest,
     ExportPreviewRange,
     Insert,
     Job,
@@ -142,6 +144,7 @@ from .pipeline import (
 )
 from .pipeline.ambience import available as ambience_available
 from .pipeline.content import ANGLES, NAMES, ContentContext, clip_text, generate_post, load_meta, write_posts_md
+from .pipeline.explainer_jobs import ExplainerJobs, draft_script
 from .pipeline.export import build_pack
 from .pipeline.history import get_history
 from .pipeline.hooks import write_variants
@@ -302,6 +305,7 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
     studio_draft_jobs = StudioDraftJobs()
     story_jobs = StoryJobs()
     character_tasks = character_studio.Tasks()
+    explainer_jobs = ExplainerJobs()
 
     def gpu_work(fn, *, wait=False):
         """Run fn() holding GPU_LOCK with Gemma unloaded (8 GB: Whisper / TTS need the room). 409 while busy."""
@@ -699,6 +703,41 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
         except RuntimeError as error:
             raise HTTPException(502, str(error)) from None
         return {"items": [member.model_dump() for member in built]}
+
+    # ------------------------------------------------------------------ Whiteboard explainers
+    @app.post("/api/explainers/script")
+    def draft_explainer_script(body: ExplainerScriptRequest) -> dict:
+        """Topic → a narration draft to edit before rendering (facts only)."""
+        return gemma_review(lambda llm: draft_script(body.topic, llm))
+
+    @app.post("/api/explainers", status_code=202)
+    def start_explainer(body: ExplainerRequest) -> dict:
+        try:
+            return explainer_jobs.submit(body.text.strip(), body.voice, body.landscape, body.title.strip(),
+                                         lambda fn: gpu_work(fn, wait=True))
+        except RuntimeError as error:
+            raise HTTPException(409, str(error)) from None
+
+    @app.get("/api/explainers")
+    def list_explainers() -> dict:
+        return {"items": explainer_jobs.list()}
+
+    @app.get("/api/explainers/{ident}")
+    def get_explainer(ident: str) -> dict:
+        try:
+            return explainer_jobs.get(ident)
+        except KeyError:
+            raise HTTPException(404, "explainer not found") from None
+
+    @app.get("/api/explainers/{ident}/video")
+    def explainer_video(ident: str) -> FileResponse:
+        try:
+            path = explainer_jobs.folder(ident) / "explainer.mp4"
+        except KeyError:
+            raise HTTPException(404, "explainer not found") from None
+        if not path.is_file():
+            raise HTTPException(404, "not rendered yet")
+        return FileResponse(path, media_type="video/mp4", filename=f"explainer-{ident}.mp4")
 
     # ------------------------------------------------------------------ Character Studio
     def character_task(kind: str, target: str, fn) -> dict:

@@ -112,6 +112,8 @@ def make(brief: str, cast_ids: list[str], out: Path, options: StoryOptions | Non
     if planned.get("establish"):
         plan, planned["scene_starts"] = coverage.opening(plan, planned["scene_starts"], planned["speakers"],
                                                          {ident: cast.get(ident).name for ident in cast_ids})
+    plan, planned["scene_starts"] = coverage.closing(plan, planned["scene_starts"], planned["speakers"],
+                                                     {ident: cast.get(ident).name for ident in cast_ids})
     if options.motion in ("ltx", "wan"):  # the cut is checked as AI motion (shots.qa_kind)
         plan = [shot.model_copy(update={"render": "ltx"}) for shot in plan]
     planned["shots"] = [shot.model_dump() for shot in plan]

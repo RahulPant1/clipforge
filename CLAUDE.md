@@ -368,6 +368,10 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         still 0.93-0.96: a guard against a changed character, not a judge of fine drift. story_job.
                         _check_identity(): < IDENTITY_MIN 0.75 → one re-render (new seed), the closer take kept;
                         < IDENTITY_CHECK 0.85 → summary "identity_check" flags
+    textcheck.py        invented text in a clip (S2V's fake subtitles): PP-OCRv4 text DETECTION (Apache-2.0, det model from
+                        the rapidocr-onnxruntime 1.4.4 wheel, data/models/ppocr-v4-det.onnx — the package is not installed:
+                        it would replace OpenCV 5 with opencv-python 4) on onnxruntime; RapidOCR's preprocessing; only
+                        long thin lines (LINE_ASPECT 5) that the still does not have. new_text(clip, still) → share
     series.py           series = data/series/<id>.json (cast, template, logline, sets, music, episodes). previously()
                         = logline + last PREVIOUSLY episodes' dialogue → writer ("never repeat a plot");
                         add_episode() keeps the FIRST set per place and the first theme (30 s ACE-Step) for every later
@@ -1032,16 +1036,20 @@ still vs S2V frames): the cute look exists in the design sheet and the composed 
   22.5 s, 10 shots, 7 voice-driven talking shots, identity 0.905-0.979 on every shot (earlier stories 0.80-0.93), no
   re-render needed, Check shots: one caption over a face. Far and near shots read as the same cute characters. Worked:
   comedy format, no repeats, 1.5 s silent opening two-shot then Tiko's close-up on line 0. Problems found:
-  - [ ] S2V drew fake subtitle-like text (Chinese-looking glyphs) under Tiko in one shot — its training videos carry
-    burned-in subtitles and the negative prompt does nothing at cfg 1. Needs a text check (OCR / text detector) →
-    re-render, or cfg > 1 for that shot.
+  - [x] S2V drew fake subtitle-like text (Chinese-looking glyphs) under Tiko in one shot — its training videos carry
+    burned-in subtitles and the negative prompt does nothing at cfg 1. textcheck.py (PP-OCRv4 det, ONNX, CPU, ~0.8 s
+    per clip) flags text lines the still does not have: on Cake Chaos the bad shot 0.0049, the other nine 0. talking.
+    speak_many renders one more take above TEXT_MAX 0.001 and keeps the cleaner one. RapidOCR's own preprocessing
+    (mean/std 0.5, shortest side 736, box score 0.5) + a long-thin-line rule were needed: with ImageNet normalisation
+    the subtitle was missed and eyes were hit.
   - [ ] Memory: the ComfyUI process holds ~9.8 GB with the 14B S2V (the app itself 21 MB); the Q3 text encoder did
     not prevent swapping: peak swap 6.3 GB, free RAM 375 MB, talking shots 8-26 min instead of 5.5 → 117 min total
     (motion 113). Fix: WSL memory=14GB (of 16), else the Q2_K S2V (9.5 GB, quality cost) — measure.
-  - [ ] Brief ending reversed: the brief ends with Tiko holding the cake; the draft ends on "we'll clean it together"
-    and missing_beats passed it. The check should verify the ORDER and the final beat explicitly.
-  - [ ] The closing two-shot covers Zara's last line (no talking face at the end): mirror coverage.opening() for the
-    end (cut to the speaker, or make the closer silent after the last line).
+  - [x] Brief ending reversed: the brief ends with Tiko holding the cake; the draft ends on "we'll clean it together"
+    and missing_beats passed it. missing_beats now asks for the ENDING on its own (must happen in the last two lines)
+    and whether the events are in the brief's order. Not re-run on the GPU yet.
+  - [x] The closing two-shot covered Zara's last line: coverage.closing() turns a closing wide over dialogue into the
+    speakers' close-ups (its action carried, so the final image stays in the prompt). Not re-run on the GPU yet.
   - [ ] Actions are said but not shown: "why's your face white?" while Tiko has no flour on him; no cake in the last
     shot. Stills follow framing/eyeline, not story props or states → expression/pose/prop variants per beat.
 - [ ] **Talking-shot speed.** ~5.5 min per S2V shot → ~1 h per 20 s story. Options: 6 steps, shorter coverage

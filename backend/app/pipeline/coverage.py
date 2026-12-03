@@ -105,3 +105,25 @@ def opening(plan: list[Shot], starts: list[int], speakers: list[str], names: dic
                  action=f"talking to {(names or {}).get(others[0], 'the other')}" if others else plan[0].action,
                  render=plan[0].render)
     return [plan[0], close, *plan[1:]], [0, 0, *starts[1:]]
+
+
+def closing(plan: list[Shot], starts: list[int], speakers: list[str], names: dict[str, str] | None = None
+            ) -> tuple[list[Shot], list[int]]:
+    """"Cake Chaos" ended on a two-shot over Zara's last line: the final line had no talking face. The narration has no
+    silent tail for a closing wide to play over, so a closing wide that covers spoken lines becomes close-ups of whoever
+    says them (one per run of lines by the same speaker), carrying its action so the brief's final image stays in the
+    prompt. An opening wide (scene 0) is left to coverage.opening()."""
+    if len(plan) < 2 or plan[-1].kind not in WIDE or plan[-1].speaker is not None or not speakers:
+        return plan, starts
+    last = plan[-1]
+    first = starts[-1]
+    runs = [line for line in range(first, len(speakers)) if line == first or speakers[line] != speakers[line - 1]]
+    shots = []
+    for line in runs:
+        talker = speakers[line]
+        others = [ident for ident in dict.fromkeys(speakers) if ident != talker]
+        look = next((shot.look for shot in plan if shot.cast == [talker] and shot.look), None)
+        shots.append(Shot(kind="close_up", cast=[talker], speaker=talker, look=look, location=last.location,
+                          action=last.action or (f"talking to {(names or {}).get(others[0], 'the other')}"
+                                                 if others else ""), render=last.render))
+    return [*plan[:-1], *shots], [*starts[:-1], *runs]

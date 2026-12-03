@@ -169,3 +169,17 @@ def test_repeats_and_a_broken_check_never_block_a_story():
             raise RuntimeError("Ollama is down")
 
     assert story.missing_beats("brief", "a line", Broken()) == []
+
+
+def test_a_reversed_ending_is_caught_even_when_every_event_happens():
+    """Cake Chaos: every event was in the dialogue, but it ended on cleaning up instead of Tiko holding the cake."""
+    class Checker:
+        def chat_json(self, prompt, schema, **kwargs):
+            assert "LAST two lines" not in prompt and "last two lines" in prompt
+            return {"beats": [{"event": "flour everywhere", "happens": True},
+                              {"event": "they clean up", "happens": True}],
+                    "ending": {"event": "Tiko holds the lopsided cake", "in_last_lines": False}, "in_order": False}
+
+    missing = story.missing_beats("brief", "A.\nB.\nC.", Checker())
+    assert any("Tiko holds the lopsided cake" in item and "LAST two lines" in item for item in missing)
+    assert any("order" in item for item in missing)

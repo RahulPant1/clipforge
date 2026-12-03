@@ -78,3 +78,16 @@ def test_script_short_cuts_to_the_speaker_when_line_0_starts():
                                    3, [0, 0, 1])
     with pytest.raises(ValueError):  # only the first two may share line 0
         script_short._scene_frames(narration, 3, [0, 1, 1])
+
+
+def test_a_closing_wide_over_dialogue_becomes_the_speakers_close_ups():
+    """Cake Chaos ended on a two-shot over Zara's last line."""
+    plan = [Shot(kind="two_shot", cast=["a", "b"], location="kitchen"),
+            Shot(kind="close_up", cast=["a"], speaker="a", look="screen_right"),
+            Shot(kind="two_shot", cast=["a", "b"], location="kitchen", action="Tiko holds a lopsided cake")]
+    out, starts = coverage.closing(plan, [0, 1, 3], ["a", "a", "b", "b", "a"], {"a": "Tiko", "b": "Zara"})
+    assert starts == [0, 1, 3, 4] and [s.speaker for s in out[2:]] == ["b", "a"]
+    assert all(s.kind == "close_up" and "lopsided cake" in s.action for s in out[2:])
+    assert out[3].look == "screen_right"  # Tiko faces the way his own singles do
+    quiet = [plan[0], plan[1], Shot(kind="close_up", cast=["b"], speaker="b")]
+    assert coverage.closing(quiet, [0, 1, 3], ["a"] * 5) == (quiet, [0, 1, 3])  # already ends on a talking face

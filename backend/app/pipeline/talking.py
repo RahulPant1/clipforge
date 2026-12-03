@@ -133,6 +133,24 @@ def voice_for(narration: Path, start: float, end: float, keep: list[tuple[float,
     return out
 
 
+TEXT_MAX = 0.001  # invented text share of a frame (textcheck): Cake Chaos' fake subtitle 0.0049, clean shots 0
+TEXT_RETRIES = 1
+
+
+def _invented_text(name: str, image_id: str) -> float:
+    """textcheck.new_text() of a saved clip vs its still; 0 when the detector is missing or fails (never blocks)."""
+    from . import broll, textcheck
+
+    if not textcheck.available():
+        return 0.0
+    try:
+        with Image.open(visuals.image_path(image_id)) as still:
+            return textcheck.new_text(broll.library_root() / name, still)
+    except Exception as error:
+        log.warning("Text check failed on %s: %s", name, error)
+        return 0.0
+
+
 def _upload_audio(session, base, path: Path) -> str:
     stored = session.post(base + "/upload/image", timeout=60,
                           files={"image": (path.name, path.read_bytes(), "application/octet-stream")})
@@ -159,11 +177,21 @@ def speak_many(items: list[tuple[str, str, Path, float]], *, aspect: str = "port
                     upload = animate._upload(session, base, animate._fit(still, size), f"s2v-{index}.png")
                 sound = _upload_audio(session, base, wav)
                 frames = frames_for(seconds)
-                video = visuals._run_graph(session, base, graph(upload, sound, f"{prompt.rstrip('. ')}. {STYLE}",
-                                                                seed + index, frames, size),
-                                           output="15", timeout=5400, limit=300 * 2**20)
-                saved = animate._save(video, image_id, "s2v", out_size, variant=variant)
-                results.append({**saved, "seconds": round(time.monotonic() - began, 1), "frames": frames})
+                best = None
+                for take in range(1 + TEXT_RETRIES):  # S2V can draw fake subtitles: a new take when it does
+                    video = visuals._run_graph(
+                        session, base, graph(upload, sound, f"{prompt.rstrip('. ')}. {STYLE}",
+                                             seed + index + take * visuals.RETRY_SEED_STEP, frames, size),
+                        output="15", timeout=5400, limit=300 * 2**20)
+                    saved = animate._save(video, image_id, "s2v", out_size, variant=variant, take=take)
+                    text = _invented_text(saved["name"], image_id)
+                    if best is None or text < best["text"]:
+                        best = {**saved, "text": text}
+                    if text <= TEXT_MAX:
+                        break
+                    log.warning("S2V shot %s take %s drew text (%.4f of the frame): another take", index + 1,
+                                take + 1, text)
+                results.append({**best, "seconds": round(time.monotonic() - began, 1), "frames": frames})
             except Exception as error:  # one failed shot must not stop the others
                 log.exception("S2V shot %s failed", index + 1)
                 results.append({"error": str(error)[:300]})

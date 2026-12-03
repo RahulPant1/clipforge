@@ -107,3 +107,37 @@ def test_the_smaller_text_encoder_is_used_when_present(monkeypatch, tmp_path):
     assert talking.text_encoder() == settings.s2v_text_encoder
     graph = talking.graph("s.png", "v.wav", "x", 1, 29, (480, 832))
     assert graph["2"]["inputs"]["clip_name"] == settings.s2v_text_encoder
+
+
+def test_a_take_with_invented_text_is_rendered_again(monkeypatch, tmp_path):
+    """S2V drew fake subtitles under Tiko in Cake Chaos: a second take is made and the cleaner one kept."""
+    from contextlib import contextmanager
+
+    from app.pipeline import animate, visuals
+
+    monkeypatch.setattr(talking, "setup", lambda: None)
+
+    @contextmanager
+    def server(**kwargs):
+        yield None, "http://comfy"
+
+    monkeypatch.setattr(visuals, "_server", server)
+    monkeypatch.setattr(visuals, "image_path", lambda ident: tmp_path / "still.png")
+    from PIL import Image
+
+    Image.new("RGB", (64, 96)).save(tmp_path / "still.png")
+    monkeypatch.setattr(animate, "_upload", lambda *a: "still.png")
+    monkeypatch.setattr(talking, "_upload_audio", lambda *a: "voice.wav")
+    seeds = []
+    monkeypatch.setattr(visuals, "_run_graph", lambda s, b, graph, **k: seeds.append(graph["12"]["inputs"]["seed"])
+                        or b"video")
+    monkeypatch.setattr(animate, "_save", lambda video, image_id, engine, size, variant=0, take=0: {
+        "asset": f"{take:024d}", "name": f"Generated/take{take}.mp4"})
+    texts = {"Generated/take0.mp4": 0.005, "Generated/take1.mp4": 0.0}
+    monkeypatch.setattr(talking, "_invented_text", lambda name, image_id: texts[name])
+    result = talking.speak_many([("a" * 32, "Tiko talks", tmp_path / "v.wav", 1.5)], seed=10)[0]
+    assert result["name"] == "Generated/take1.mp4" and result["text"] == 0.0 and len(seeds) == 2
+    assert seeds[1] - seeds[0] == visuals.RETRY_SEED_STEP
+    texts["Generated/take1.mp4"] = 0.009  # both takes have text: the one with less is kept
+    seeds.clear()
+    assert talking.speak_many([("a" * 32, "x", tmp_path / "v.wav", 1.5)], seed=10)[0]["name"] == "Generated/take0.mp4"

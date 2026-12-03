@@ -180,10 +180,13 @@ def build(raw: dict, ids: list[str], *, two_shots: bool | None = None, look: str
             "words": words, "problems": shots.check(plan)}
 
 
-BEAT_SCHEMA = {"type": "object", "required": ["beats"], "properties": {"beats": {
-    "type": "array", "minItems": 1, "maxItems": 5, "items": {"type": "object", "required": ["event", "happens"],
-                                                             "properties": {"event": {"type": "string"},
-                                                                            "happens": {"type": "boolean"}}}}}}
+BEAT_SCHEMA = {"type": "object", "required": ["beats", "ending", "in_order"], "properties": {
+    "beats": {"type": "array", "minItems": 1, "maxItems": 5, "items": {
+        "type": "object", "required": ["event", "happens"],
+        "properties": {"event": {"type": "string"}, "happens": {"type": "boolean"}}}},
+    "ending": {"type": "object", "required": ["event", "in_last_lines"],
+               "properties": {"event": {"type": "string"}, "in_last_lines": {"type": "boolean"}}},
+    "in_order": {"type": "boolean"}}}
 
 
 def repeats(text: str) -> list[str]:
@@ -198,19 +201,30 @@ def repeats(text: str) -> list[str]:
 
 
 def missing_beats(brief: str, text: str, llm: LLM) -> list[str]:
-    """The brief's events (its ending included) the dialogue does not make happen, as judged by the writer model.
-    Measured case: "Rhyme Time" was asked to end with Tiko rhyming and the dog flipping; neither happened. Any
-    malformed answer counts as nothing missing (never blocks a story)."""
-    numbered = "\n".join(f"{i + 1}. {line}" for i, line in enumerate(text.split("\n")))
+    """The brief's events the dialogue does not make happen, as judged by the writer model — its ENDING checked on its
+    own (it must happen in the last two lines) and the events' order. "Cake Chaos" was asked to end with Tiko holding
+    the cake and ended on "we'll clean it together"; a per-event check passed it. Any malformed answer counts as
+    nothing missing (never blocks a story)."""
+    lines = text.split("\n")
+    numbered = "\n".join(f"{i + 1}. {line}" for i, line in enumerate(lines))
     prompt = ("Check a short dialogue against its brief. List the 2-5 concrete events the brief asks for, in order, "
-              "ALWAYS including how the brief says it should end. For each, answer whether the dialogue makes it "
-              "happen (a line says or clearly shows it). Be strict: a hint or a different event does not count.\n"
+              "and for each answer whether the dialogue makes it happen (a line says or clearly shows it). Then name "
+              f"the brief's ENDING (how it says the scene ends) and answer whether it happens in the last two lines "
+              f"({max(1, len(lines) - 1)}-{len(lines)}). Then answer whether the events happen in the brief's order. "
+              "Be strict: a hint, a different event or the right event in the wrong place does not count.\n"
               f"BRIEF: {brief}\nDIALOGUE:\n{numbered}")
     try:
         answer = llm.chat_json(prompt, BEAT_SCHEMA, temperature=0.1, think=settings.content_think)
-        beats = answer.get("beats") if isinstance(answer, dict) else None
-        return [str(beat["event"]).strip() for beat in beats or []
-                if isinstance(beat, dict) and beat.get("happens") is False and str(beat.get("event", "")).strip()]
+        if not isinstance(answer, dict):
+            return []
+        missing = [str(beat["event"]).strip() for beat in answer.get("beats") or []
+                   if isinstance(beat, dict) and beat.get("happens") is False and str(beat.get("event", "")).strip()]
+        ending = answer.get("ending")
+        if isinstance(ending, dict) and ending.get("in_last_lines") is False and str(ending.get("event", "")).strip():
+            missing.append(f"the ending ({str(ending['event']).strip()}) must happen in the LAST two lines")
+        if answer.get("in_order") is False:
+            missing.append("the brief's events must happen in the brief's order")
+        return missing
     except Exception:  # the check is advice; a failure must not stop the story
         return []
 

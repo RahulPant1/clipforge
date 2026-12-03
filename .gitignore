@@ -21,3 +21,6 @@ frontend/dist/
 # OS / editor
 .DS_Store
 Thumbs.db
+
+# local model/tool caches (ACE-Step writes here)
+backend/.cache/

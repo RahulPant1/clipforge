@@ -70,7 +70,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--only", nargs="*", help="brief ids (default: all)")
     parser.add_argument("--motion", default="ltx")
-    parser.add_argument("--lipsync", action="store_true")
+    parser.add_argument("--talking", choices=("auto", "s2v", "mouth"), default="auto")
     parser.add_argument("--no-music", action="store_true")
     parser.add_argument("--seed", type=int, default=2026)
     args = parser.parse_args()
@@ -80,7 +80,7 @@ def main():
     previous = json.loads(runs[-1].read_text()) if runs else None
     out = root / datetime.now().strftime("%Y-%m-%d-%H%M")
     out.mkdir(parents=True, exist_ok=True)
-    options = story_job.StoryOptions(motion=args.motion, lipsync=args.lipsync, music=not args.no_music, seed=args.seed)
+    options = story_job.StoryOptions(motion=args.motion, talking=args.talking, music=not args.no_music, seed=args.seed)
     results = {}
     for ident, brief in briefs.items():
         if args.only and ident not in args.only:
@@ -91,7 +91,7 @@ def main():
         except Exception as error:  # one failing brief is a result, not the end of the suite
             results[ident] = {"error": str(error)}
         (out / "results.json").write_text(json.dumps(results, indent=2, ensure_ascii=False) + "\n")
-    report = (f"# Regression run {out.name}\n\nOptions: motion {args.motion}, lip-sync {args.lipsync}, "
+    report = (f"# Regression run {out.name}\n\nOptions: motion {args.motion}, talking shots {args.talking}, "
               f"music {not args.no_music}, seed {args.seed}"
               + (f"; compared with {runs[-1].parent.name}" if runs else "; first run") + "\n\n"
               + table(results, briefs, previous))

@@ -631,6 +631,8 @@ def summary(out: Path) -> dict:
     return {"title": planned.get("title"), "seconds": timings.get("duration_s"), "words": planned.get("words"),
             "shots": len(checked["shots"]), "passed": checked["passed"], "failed": failed,
             "cast_min": round(min(casts), 3) if casts else None, "identity_check": identity_flags(planned),
+            "talking": planned.get("talking"), "talking_note": planned.get("talking_note"),
+            "talking_shots": sum(1 for item in planned.get("talk") or [] if item and item.get("kind") == "s2v"),
             "make_seconds": round(sum(v for k, v in timings.items() if k != "duration_s"), 1)}
 
 

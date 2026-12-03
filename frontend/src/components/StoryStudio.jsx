@@ -25,6 +25,12 @@ function Result({ story }) {
           {' '}{Math.round((result.make_seconds || 0) / 60)} min</p>
         <p>{failed.length === 0 ? '✓ Every shot passed its checks.'
           : `Needs a look: ${failed.map(([name, count]) => `${CHECK_NAMES[name] || name} (${count})`).join(', ')}`}</p>
+        {result.talking === 's2v' && <p className="muted">🗣 {result.talking_shots} talking shot(s) driven by the
+          voice (lips, head and gestures).</p>}
+        {result.talking === 'mouth' && result.talking_note && <p className="muted">Talking shots used the quick
+          painted mouth: {result.talking_note}</p>}
+        {(result.identity_check || []).length > 0 && <p>Character may have drifted in shot
+          {' '}{result.identity_check.map((item) => item.shot).join(', ')}: worth a look.</p>}
         <img src={api.storyFile(story.id, 'contact.jpg') + version} alt="One frame per shot"
           className="story-contact" />
         <p><a href={api.storyFile(story.id, 'short.mp4')} download>Download the short</a></p>

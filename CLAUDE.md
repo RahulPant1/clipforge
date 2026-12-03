@@ -1028,10 +1028,22 @@ still vs S2V frames): the cute look exists in the design sheet and the composed 
   5. [x] identity.py + story_job._check_identity (a coarse guard: re-render under 0.75, flag under 0.85). Open: a
      measure of FINE drift (freckles, goggle shape, palette) — DINOv2's global score misses it and punishes pose.
   6. Later: a per-character LoRA from the design sheet (identity + style lock; needs training time on the GPU).
-- [ ] **Verify today's fixes in the next real run** (code done and tested, not yet run on the GPU):
-  writer follows the brief (missing_beats + repeats → rewrite, "Rhyme Time" looped a line and skipped the ending);
-  S2V text encoder Q3_K_M 3.06 GB (Q5 4.15 GB swapped 4.9 GB, one shot 18 min instead of 5.5); opening wide over a
-  1.5 s lead-in with the first speaker's close-up at line 0 (scene_starts [0, 0, ...]).
+- [x] **Validation run through the app (2026-12-03, "Cake Chaos", POST /api/stories, comedy, Zara + Tiko, LTX + S2V).**
+  22.5 s, 10 shots, 7 voice-driven talking shots, identity 0.905-0.979 on every shot (earlier stories 0.80-0.93), no
+  re-render needed, Check shots: one caption over a face. Far and near shots read as the same cute characters. Worked:
+  comedy format, no repeats, 1.5 s silent opening two-shot then Tiko's close-up on line 0. Problems found:
+  - [ ] S2V drew fake subtitle-like text (Chinese-looking glyphs) under Tiko in one shot — its training videos carry
+    burned-in subtitles and the negative prompt does nothing at cfg 1. Needs a text check (OCR / text detector) →
+    re-render, or cfg > 1 for that shot.
+  - [ ] Memory: the ComfyUI process holds ~9.8 GB with the 14B S2V (the app itself 21 MB); the Q3 text encoder did
+    not prevent swapping: peak swap 6.3 GB, free RAM 375 MB, talking shots 8-26 min instead of 5.5 → 117 min total
+    (motion 113). Fix: WSL memory=14GB (of 16), else the Q2_K S2V (9.5 GB, quality cost) — measure.
+  - [ ] Brief ending reversed: the brief ends with Tiko holding the cake; the draft ends on "we'll clean it together"
+    and missing_beats passed it. The check should verify the ORDER and the final beat explicitly.
+  - [ ] The closing two-shot covers Zara's last line (no talking face at the end): mirror coverage.opening() for the
+    end (cut to the speaker, or make the closer silent after the last line).
+  - [ ] Actions are said but not shown: "why's your face white?" while Tiko has no flour on him; no cake in the last
+    shot. Stills follow framing/eyeline, not story props or states → expression/pose/prop variants per beat.
 - [ ] **Talking-shot speed.** ~5.5 min per S2V shot → ~1 h per 20 s story. Options: 6 steps, shorter coverage
   shots, an overnight queue, a JoyVASA draft mode (30 s per shot) to check a story before the slow render.
 - [ ] **Captions over faces** still fail on one shot in ~8 (11 %): S2V close-ups move the head more than stills.

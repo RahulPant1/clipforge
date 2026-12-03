@@ -39,7 +39,6 @@ export default function StoryStudio() {
   const [brief, setBrief] = useState('')
   const [motion, setMotion] = useState('ltx')
   const [music, setMusic] = useState(true)
-  const [lipsync, setLipsync] = useState(false)
   const [expressive, setExpressive] = useState(false)
   const [templates, setTemplates] = useState([])
   const [talking, setTalking] = useState('auto')
@@ -91,7 +90,7 @@ export default function StoryStudio() {
   const start = async () => {
     setError('')
     try {
-      const story = await api.startStory({ brief: brief.trim(), cast: chosen, motion, music, lipsync, expressive,
+      const story = await api.startStory({ brief: brief.trim(), cast: chosen, motion, music, expressive,
         template, series: show || undefined, talking })
       setOpen(story.id)
       await refresh()
@@ -151,8 +150,6 @@ export default function StoryStudio() {
             <option value="auto">{s2vProblem ? 'Quick (S2V unavailable)' : 'Natural (voice-driven, slow)'}</option>
             <option value="mouth">Quick (painted mouth)</option></select></label>
           <label><input type="checkbox" checked={music} onChange={(e) => setMusic(e.target.checked)} /> Score</label>
-          <label><input type="checkbox" checked={lipsync} disabled={!['ltx', 'wan'].includes(motion)}
-            onChange={(e) => setLipsync(e.target.checked)} /> Lip-sync (experimental)</label>
           <label><input type="checkbox" checked={expressive} onChange={(e) => setExpressive(e.target.checked)} />
             {' '}Expressive voices</label>
         </div>

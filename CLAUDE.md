@@ -311,7 +311,8 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         (heading, 1-3 emoji icons, optional code) → Pillow frames (heading writes on, icons wipe in,
                         code types, drawn marker pen) → MP4 with the levelled narration. python -m app.pipeline.explainer
                         Measured: 33 s DNS explainer in 30 s end to end, -15.9 LUFS
-    lipsync.py          opt-in lip-sync (story_e2e --lipsync; speaking close_up/over_shoulder singles): MuseTalk 1.5 (MIT)
+    lipsync.py          [MuseTalk REMOVED 2026-12-03: superseded by talking.py (S2V); the Stories checkbox is gone, the code
+                        stays and setup() reports it missing] opt-in lip-sync (story_e2e --lipsync): MuseTalk 1.5 (MIT)
                         via workers/lipsync_worker.py in the Chatterbox env (+ cv2, torchvision 0.21; MUSETALK_DIR). Crop =
                         the YuNet face box + 8 % chin margin STRETCHED to 256 px (MuseTalk's own preprocessing); the first
                         trial's padded square blurred/darkened the mouth. Mouth/jaw ellipse blended back, unsharp-masked.
@@ -960,6 +961,12 @@ desktop packaging, video Q&A, Blender and ComfyUI can wait until the narration w
   results/sheets/cuts/wavs only. Blender moved to C:\Tools\blender-4.5.3-windows-x64 (+ Linux copy in
   ~/.local/share/blender); the scripts find it without CAST_BLENDER / WALKIES_BLENDER. Sources of 7 finished
   YouTube jobs archived: 1.67 GB (source_archive.py).
+- [x] **Footprint pass 2 (2026-12-03).** 20 GB freed inside WSL (188 → 168 GB) + 0.46 GB on C:: the JoyVASA trial
+  (12 GB; its venv's packages were hard-linked from ~/.cache/uv, so `uv cache clean` freed the last 8.2 GB), MuseTalk
+  (3.7 GB), the 3D Blender route (Linux + Windows copies, Quaternius assets), MedGemma (Ollama, 4.1 GB). Kept on
+  purpose: qwen3.5:4b + qwen2.5vl:3b (the diagram-qa-factory project uses them), Wan 2.2 5B, Chatterbox. Not worth
+  deleting: the ComfyUI uv-cache (6.8 GB, all but 0.08 GB hard-linked into its venv) and the Hugging Face shared blobs
+  (Whisper small + Chatterbox, in use). The WSL disk file on C: (213 GB) only shrinks after compaction from Windows.
 - [x] **Gap-closing pass vs the WhatsApp samples (2026-12-03).** Writing: subtext rules + 2-14-word lines, markdown
   stripped. Sound: ambient_bed.py room tone per scene + optional ACE-Step score (story_e2e --music). Two-shots: per-face
   pass (visuals._refine_faces: 1024 px crop, masked repaint from the portrait, IP-Adapter weight 1.0, denoise 0.7 —
@@ -980,7 +987,8 @@ desktop packaging, video Q&A, Blender and ComfyUI can wait until the narration w
   script; benchmarks/regression.py runs briefs.json (now with a cast per brief) through the same code into
   data/regression/<run>/results.md and flags briefs with more failed checks than the previous run. New design-sheet
   animated cast (composite.py) for consistent high-quality animation.
-- [x] **3D animated cast (CC0).** scripts/cast/render_3d_shot.py + blender_shot.py: Quaternius "RPG Characters" and
+- [x] **3D animated cast (CC0)** — [REMOVED 2026-12-03: Blender copies + Quaternius assets deleted, superseded by the
+  design characters; the scripts stay]. scripts/cast/render_3d_shot.py + blender_shot.py: Quaternius "RPG Characters" and
   "Animated Human" (OpenGameArt, CC0 License.txt; backend/data/cast_assets/quaternius, not in git) rendered by Windows
   Blender 4.5.3 Eevee (use the Windows-unpacked copy: a WSL-unpacked one has case-sensitive folders, Python fails)
   on a transparent background over a generated location image, with a slow push. Framing from mesh bounds, close-ups

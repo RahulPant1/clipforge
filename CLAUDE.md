@@ -1108,6 +1108,29 @@ Gemma (cast --describe), and the whole design-character pipeline (composite.py, 
 - [ ] **9. Trial first (before building the app part).** 2-3 of the user's photos: build each person at three dial
   settings, compare with the photos (by eye + the scores in 6), then one short two-person scene through Stories.
   Record what worked (denoise, adapter weights) and the limits in CLAUDE.md.
+- [ ] **11. Photo set to ask for (shown in the upload screen).** More photos = closer likeness; each type feeds one
+  part of the build:
+  | Photo | Needed? | Feeds |
+  |---|---|---|
+  | Front face, eyes to camera, neutral or light smile, glasses as usually worn | REQUIRED (1) | face adapter, facial features |
+  | Full body standing, front, arms relaxed, the outfit the character should wear | strongly recommended (1) | body, build, outfit, shoes |
+  | Three-quarter face (turned ~30°), left or right | recommended (1-2) | face shape for turned heads in shots |
+  | Full body from the side or back | optional | hairstyle from behind, outfit back |
+  | A big smile / expressive photo | optional | expressions (item 12) |
+  All photos: one person, plain or simple background, even daylight (no strong colour cast, no hard shadows), sharp,
+  face ≥ 8 % of the height, no sunglasses/hats/masks unless part of the look, nothing held in the hands, same outfit
+  across the body photos. Minimum = 1 front face photo (body then invented from the description); best = 3-5 photos
+  of the types above. Children only with a guardian's consent.
+- [ ] **12. Character Studio — make a character without making a story.** A feature of its own: create, review and keep
+  animated characters (from photos, or from a description like the six design characters), reusable everywhere.
+  Requires: a Characters screen (rail button + Projects home card "Create a character") listing the cast with their
+  sheets; "From photos" (items 1-11) and "From a description" paths; per character: the design sheet, the 2x sheet,
+  a turnaround (front / three-quarter / side, composited or generated from the sheet with the same seed + adapters),
+  an expression set (happy, surprised, sad, talking — also roadmap "expression and pose sheets"), the mouth mark
+  (auto, editable), height, voice, and a 3-5 s TALKING TEST CLIP (S2V on one line in the chosen voice) to judge before
+  using it; edit / rebuild / delete; download the sheet + expressions as PNGs and the test clip as MP4; the character
+  then appears in the Stories, Studio and series pickers. Background job per build (GPU ~2-4 min + ~5 min for the
+  test clip), consent recorded for photo-based characters.
 - [ ] **10. Limits to state in the UI.** Expect "recognisable", not a lookalike; hands and unusual outfits may need a
   rebuild; strong side light / sunglasses / hats in the photo reduce face likeness; children's photos need a guardian's
   consent.

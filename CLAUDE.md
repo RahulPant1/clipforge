@@ -314,6 +314,18 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         trial's padded square blurred/darkened the mouth. Mouth/jaw ellipse blended back, unsharp-masked.
                         sync_scene() lip-syncs to that scene's slice of the narration (video-only B-roll). ~26 s per 2-3 s
                         shot, 5.1 GB. Sync accuracy NOT measured properly yet (crude darkness/loudness r 0.33 vs 0.32)
+    story_job.py        the Story flow as ONE function + background queue: make(brief, cast, out, StoryOptions, progress)
+                        = write → stills (best_of; design characters via composite.py) → narration → motion (animate,
+                        LTX default) → optional lip-sync / score → Script → Short cut → Check shots → contact sheet, into
+                        data/stories/<id>/. StoryJobs: one at a time under gpu_work(wait=True), job.json progress,
+                        restart → failed. API /api/stories (POST 202, GET list/one, files/{name}); StoryStudio.jsx
+                        ("Stories" in the rail). benchmarks/story_e2e.py is a thin CLI over make()
+    composite.py        DESIGN characters (cast_starter "design": true, style animated3d: Tiko, Zara, Captain Basil,
+                        Momo, Rook, Grandma Ines): one full-body sheet on flat grey (FLUX when installed) → colour-key
+                        matte() (rembg's human model fails on animals/robots) → head_crop() → portrait redetailed FROM
+                        the sheet (img2img 0.3). Shots are composed, never redrawn: empty location + cut-out placed by
+                        LAYOUT[kind] (facing = look; two-shots face each other) + contact shadow → SDXL pass at
+                        HARMONIZE 0.3 → animate.py moves it. story_job routes all-design shots here
     model_registry.py   app/model_registry.json: every model/tool, version, measured VRAM, licence + licence_checked
                         (true only with a licence_source). `python -m app.model_registry --check` lists entries blocking
                         monetized use (non-commercial or unchecked: all of them until someone reads the licences)
@@ -893,6 +905,10 @@ desktop packaging, video Q&A, Blender and ComfyUI can wait until the narration w
   14.5 → 6.7 on 8 shots. Story: 0.5 s turn pauses, 45-word floor, 2 retries → run 9 15.2 s (35 words; qwen still
   writes short). Run 9 (all on): every shot passes the cast check incl. a moving two-shot; outfits hold in singles,
   two-shots still swap colours (no outfit adapter in the per-face pass).
+- [x] **Framework pass (2026-12-03).** Stories are an app job (story_job.py, Stories screen) instead of a benchmark
+  script; benchmarks/regression.py runs briefs.json (now with a cast per brief) through the same code into
+  data/regression/<run>/results.md and flags briefs with more failed checks than the previous run. New design-sheet
+  animated cast (composite.py) for consistent high-quality animation.
 - [x] **3D animated cast (CC0).** scripts/cast/render_3d_shot.py + blender_shot.py: Quaternius "RPG Characters" and
   "Animated Human" (OpenGameArt, CC0 License.txt; backend/data/cast_assets/quaternius, not in git) rendered by Windows
   Blender 4.5.3 Eevee (use the Windows-unpacked copy: a WSL-unpacked one has case-sensitive folders, Python fails)

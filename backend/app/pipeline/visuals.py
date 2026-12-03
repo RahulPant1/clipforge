@@ -287,7 +287,8 @@ def _upscale(graph: dict) -> None:
 
 
 def _workflow(prompt: str, seed: int, *, landscape: bool = False, reference: str | None = None,
-              identity: str | None = None, model: str = "sdxl", upscale: bool = False) -> dict:
+              identity: str | None = None, model: str = "sdxl", upscale: bool = False,
+              outfit: str | None = None) -> dict:
     width, height = (HEIGHT, WIDTH) if landscape else (WIDTH, HEIGHT)
     graph = {
         "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": settings.comfyui_checkpoint}},
@@ -315,14 +316,17 @@ def _workflow(prompt: str, seed: int, *, landscape: bool = False, reference: str
             "weight": settings.cast_identity_weight, "weight_type": "linear", "combine_embeds": "concat",
             "start_at": settings.cast_identity_start, "end_at": 1.0, "embeds_scaling": "V only"}}
         graph["5"]["inputs"]["model"] = ["13", 0]
-        outfit = settings.comfyui_dir.expanduser() / "ComfyUI/models/ipadapter" / OUTFIT_ADAPTER
-        if settings.cast_outfit_weight > 0 and outfit.is_file():
+        outfit_model = settings.comfyui_dir.expanduser() / "ComfyUI/models/ipadapter" / OUTFIT_ADAPTER
+        if settings.cast_outfit_weight > 0 and outfit_model.is_file():
             graph["14"] = {"class_type": "IPAdapterModelLoader", "inputs": {"ipadapter_file": OUTFIT_ADAPTER}}
             graph["15"] = {"class_type": "IPAdapterAdvanced", "inputs": {
-                "model": ["13", 0], "ipadapter": ["14", 0], "image": ["12", 0], "clip_vision": ["11", 0],
+                "model": ["13", 0], "ipadapter": ["14", 0], "image": ["16", 0] if outfit else ["12", 0],
+                "clip_vision": ["11", 0],
                 "weight": settings.cast_outfit_weight, "weight_type": "linear", "combine_embeds": "concat",
                 "start_at": settings.cast_outfit_start, "end_at": 1.0, "embeds_scaling": "V only"}}
             graph["5"]["inputs"]["model"] = ["15", 0]
+            if outfit:
+                graph["16"] = {"class_type": "LoadImage", "inputs": {"image": outfit}}
     if model == "flux" and not identity:  # the face adapter is SDXL-only
         _flux(graph, prompt)
     if upscale:
@@ -369,8 +373,15 @@ def _generate(session: requests.Session, base: str, item: VisualPrompt) -> dict:
         identity = "/".join(part for part in (result.get("subfolder"), result["name"]) if part)
     model = item.model or settings.image_model
     upscale = settings.image_upscale if item.upscale is None else item.upscale
+    outfit = None
+    if identity and item.outfit_image:
+        upload = session.post(base + "/upload/image", timeout=15, files={
+            "image": ("outfit.png", image_path(item.outfit_image).read_bytes(), "image/png")})
+        upload.raise_for_status()
+        result = upload.json()
+        outfit = "/".join(part for part in (result.get("subfolder"), result["name"]) if part)
     graph = _workflow(prompt, seed, landscape=landscape, reference=reference, identity=identity,
-                      model=model, upscale=upscale)
+                      model=model, upscale=upscale, outfit=outfit)
     if upscale:
         dimensions = (dimensions[0] * 2, dimensions[1] * 2)
     data = _run_graph(session, base, graph)

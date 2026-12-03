@@ -28,6 +28,7 @@ from transformers import WhisperModel  # noqa: E402
 
 FPS = 24
 SMOOTH = 0.6  # exponential smoothing of the face box between frames (stops crop jitter)
+CHIN_MARGIN = 0.08  # MuseTalk 1.5's extra_margin below the landmark box, as a share of the face height
 models = Path(job["musetalk"]) / "models"
 
 
@@ -52,18 +53,25 @@ def face_boxes(frames: list[np.ndarray]) -> list[tuple[int, int, int, int] | Non
         _, faces = detector.detect(frame)
         if faces is not None:
             x, y, w, h = max(faces, key=lambda f: f[2] * f[3])[:4]
-            # square crop around the face, extended down to take in the chin (MuseTalk repaints the lower half)
-            side = max(w, h) * 1.25
-            box = np.array([x + w / 2 - side / 2, y + h * 0.55 - side / 2, side])
+            # MuseTalk's own preprocessing crops the landmark box (brow → chin) plus a small chin margin and STRETCHES
+            # it to 256x256; a padded square (the first trial) put the mouth where the model never saw one → blur
+            box = np.array([x, y, w, h * (1 + CHIN_MARGIN)])
             last = box if last is None else SMOOTH * last + (1 - SMOOTH) * box
-        boxes.append(None if last is None else tuple(int(round(v)) for v in (last[0], last[1], last[2], last[2])))
+        boxes.append(None if last is None else tuple(int(round(v)) for v in last))
     return boxes
 
 
 def lower_mask(size: int) -> np.ndarray:
+    """Mouth and jaw only (below the nose tip), feathered: MuseTalk regenerates the lower half of its crop."""
     mask = np.zeros((size, size), np.float32)
-    cv2.ellipse(mask, (size // 2, int(size * 0.72)), (int(size * 0.34), int(size * 0.26)), 0, 0, 360, 1.0, -1)
-    return cv2.GaussianBlur(mask, (0, 0), size * 0.06)[..., None]
+    cv2.ellipse(mask, (size // 2, int(size * 0.76)), (int(size * 0.30), int(size * 0.20)), 0, 0, 360, 1.0, -1)
+    return cv2.GaussianBlur(mask, (0, 0), size * 0.035)[..., None]
+
+
+def sharpen(image: np.ndarray) -> np.ndarray:
+    """Unsharp mask: the 256 px prediction is upscaled into the shot and reads soft next to the original face."""
+    blurred = cv2.GaussianBlur(image, (0, 0), 1.2)
+    return cv2.addWeighted(image, 1.6, blurred, -0.6, 0)
 
 
 def main() -> None:
@@ -93,15 +101,17 @@ def main() -> None:
                 frame = frames[min(index, len(frames) - 1)].copy()  # hold the last frame past the shot
                 box = boxes[min(index, len(boxes) - 1)]
                 if box is not None:
-                    x, y, side, _ = box
-                    x0, y0, x1, y1 = max(0, x), max(0, y), min(width, x + side), min(height, y + side)
+                    x, y, w, h = box
+                    x0, y0, x1, y1 = max(0, x), max(0, y), min(width, x + w), min(height, y + h)
                     crop = cv2.resize(frame[y0:y1, x0:x1], (256, 256), interpolation=cv2.INTER_LANCZOS4)
                     predicted = unet(vae.get_latents_for_unet(crop), step,
                                      encoder_hidden_states=position(feature[None])).sample
-                    mouth = np.float32(vae.decode_latents(predicted)[0])
-                    blended = mouth * mask + np.float32(crop) * (1 - mask)
-                    frame[y0:y1, x0:x1] = cv2.resize(np.uint8(np.clip(blended, 0, 255)), (x1 - x0, y1 - y0),
-                                                     interpolation=cv2.INTER_LANCZOS4)
+                    mouth = cv2.resize(np.uint8(vae.decode_latents(predicted)[0]), (x1 - x0, y1 - y0),
+                                       interpolation=cv2.INTER_LANCZOS4)
+                    region_mask = cv2.resize(mask, (x1 - x0, y1 - y0))[..., None]
+                    original = frame[y0:y1, x0:x1]
+                    blended = np.float32(sharpen(mouth)) * region_mask + np.float32(original) * (1 - region_mask)
+                    frame[y0:y1, x0:x1] = np.uint8(np.clip(blended, 0, 255))
                 writer.write(frame)
             writer.release()
             subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(silent), "-i", job["audio"],

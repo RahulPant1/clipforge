@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     comfyui_dir: Path = Path.home() / ".local/share/clipforge-comfy-benchmark"
     kokoro_dir: Path = Path.home() / ".local/share/clipforge-kokoro"
     chatterbox_dir: Path = Path.home() / ".local/share/clipforge-chatterbox"
+    musetalk_dir: Path = Path.home() / ".local/share/clipforge-musetalk"  # experimental lip-sync (lipsync.py)
     comfyui_checkpoint: str = "sdxl_lightning_4step.safetensors"
     # Human cast shots: IP-Adapter plus-face on the cast portrait (benchmarks/ipadapter_trial.py). Starting at 25 % of
     # the steps keeps the shot's framing; from step 0 every shot turned into the portrait. Needs the IPAdapter nodes.

@@ -75,8 +75,9 @@ def visual_prompt(shot: Shot, *, aspect: str = "portrait", seed: int | None = No
                                                               f"of {member.description}"[:600]))
         if len(faces) != len(humans):
             faces = []
+    outfit = cast.outfit_reference(cast.get(humans[0])) if alone else None
     return VisualPrompt(prompt=prompt(shot)[:1000], aspect=aspect, seed=seed, reference_image=reference_image,
-                        identity_image=cast.reference(humans) if alone else None, faces=faces)
+                        identity_image=cast.reference(humans) if alone else None, faces=faces, outfit_image=outfit)
 
 
 def qa_kind(shot: Shot | None) -> str:

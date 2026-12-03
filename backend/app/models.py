@@ -675,6 +675,7 @@ class VisualPrompt(BaseModel):
     aspect: StudioAspect = "portrait"
     reference_image: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")
     identity_image: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")  # a cast portrait for the face adapter
+    outfit_image: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")  # the character cut out on grey (outfit adapter)
     model: Literal["sdxl", "flux"] | None = None  # None = settings.image_model
     upscale: bool | None = None  # None = settings.image_upscale
     faces: list[FaceRef] = Field(default_factory=list, max_length=4)  # per-face identity pass, left to right

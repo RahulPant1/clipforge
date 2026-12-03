@@ -367,5 +367,7 @@ def test_outfit_adapter_chains_after_the_face_adapter(monkeypatch, tmp_path):
     graph = visuals._workflow("Asha", 1, identity="asha.png")
     assert graph["15"]["inputs"]["model"] == ["13", 0] and graph["5"]["inputs"]["model"] == ["15", 0]
     assert graph["15"]["inputs"]["weight"] == 0.8 and graph["15"]["inputs"]["image"] == ["12", 0]
+    cut = visuals._workflow("Asha", 1, identity="asha.png", outfit="asha-outfit.png")
+    assert cut["15"]["inputs"]["image"] == ["16", 0] and cut["16"]["inputs"]["image"] == "asha-outfit.png"
     monkeypatch.setattr(settings, "cast_outfit_weight", 0.0)
     assert "15" not in visuals._workflow("Asha", 1, identity="asha.png")

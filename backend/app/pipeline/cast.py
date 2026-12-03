@@ -155,6 +155,50 @@ def reference(ids: list[str]) -> str | None:
     return None
 
 
+def outfit_reference(member: CastMember) -> str | None:
+    """Image id of the member cut out (rembg, cutout.py) onto neutral grey: the outfit adapter conveys clothes from
+    it without the portrait's background (with the full portrait, run 9's kitchen singles turned into outdoor
+    bokeh). Cached per portrait in data/cast_outfits.json; None without a portrait or a usable cut-out."""
+    import uuid
+
+    import cv2
+    from PIL import Image
+
+    from . import cutout, face_id
+
+    if not member.images:
+        return None
+    portrait = member.images[0]
+    index_path = settings.data_dir / "cast_outfits.json"
+    index = json.loads(index_path.read_text(encoding="utf-8")) if index_path.is_file() else {}
+    cached = index.get(member.id)
+    if cached and cached.get("portrait") == portrait:
+        try:
+            visuals.image_path(cached["image"])
+            return cached["image"]
+        except KeyError:
+            pass
+    frame = cv2.imread(str(visuals.image_path(portrait)))
+    boxes = face_id.boxes(frame)
+    face = max(boxes, key=lambda b: b[2] * b[3]) if boxes else None
+    face_x = (face[0] + face[2] / 2) / frame.shape[1] if face else 0.5
+    person = cutout.cutout(frame, face_x)
+    if person is None:
+        return None
+    height, width = frame.shape[:2]
+    board = Image.new("RGB", (width, height), (128, 128, 128))
+    scale = min(width / person.width, height / person.height)
+    person = person.resize((round(person.width * scale), round(person.height * scale)), Image.LANCZOS)
+    board.paste(person, ((width - person.width) // 2, height - person.height), person)
+    ident = uuid.uuid4().hex
+    with atomic_output(visuals._root() / f"{ident}.png") as staged:
+        board.save(staged, format="PNG")
+    index[member.id] = {"portrait": portrait, "image": ident}
+    with _lock, atomic_output(index_path) as staged:
+        staged.write_text(json.dumps(index, indent=1), encoding="utf-8")
+    return ident
+
+
 def describe(member: CastMember, llm) -> str:
     """Rewrite a member's description from their canonical portrait (vision model), so text and reference image
     agree: the outfit adapter and the prompt pulled in different directions when Asha's portrait showed a beige

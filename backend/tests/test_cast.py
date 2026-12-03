@@ -65,3 +65,23 @@ def test_your_characters_and_edits_survive(fake_images, tmp_path):
     with pytest.raises(KeyError):
         cast.get("nobody")
     assert cast.contact_sheet(tmp_path / "sheet.jpg", ids=None) if cast.build(["ravi"]) else False
+
+
+def test_outfit_reference_is_a_cached_cutout_on_grey(fake_images, monkeypatch):
+    from app.pipeline import cutout
+
+    cast.build(["asha"])
+    calls = []
+
+    def cut(frame, face_x=None, key=None):
+        calls.append(face_x)
+        return Image.new("RGBA", (40, 60), (200, 150, 20, 255))
+
+    monkeypatch.setattr(cutout, "cutout", cut)
+    first = cast.outfit_reference(cast.get("asha"))
+    assert first and cast.outfit_reference(cast.get("asha")) == first and len(calls) == 1  # cached
+    board = Image.open(visuals.image_path(first)).convert("RGB")
+    assert board.getpixel((0, 0)) == (128, 128, 128) and board.getpixel((board.width // 2, board.height - 5)) == (
+        200, 150, 20)  # the person on neutral grey: no background for the adapter to copy
+    cast.build(["asha"], rebuild=True)  # a new portrait → a new cut-out
+    assert cast.outfit_reference(cast.get("asha")) != first and len(calls) == 2

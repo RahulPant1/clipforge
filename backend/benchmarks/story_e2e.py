@@ -34,6 +34,7 @@ def main():
     parser.add_argument("--motion", choices=("auto", "parallax", "push", "pan-zoom", "ltx", "wan"), default="auto",
                         help="ltx / wan = image-to-video: the characters move (animate.py)")
     parser.add_argument("--music", action="store_true", help="a generated score (ACE-Step) ducked under the voices")
+    parser.add_argument("--lipsync", action="store_true", help="MuseTalk on speaking single shots (lipsync.py)")
     parser.add_argument("--upscale", action="store_true", help="Real-ESRGAN 2x stills")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
@@ -93,6 +94,17 @@ def main():
         if failed:
             raise SystemExit(f"{args.motion} motion failed: {failed[0]}")
         assets = [item["asset"] for item in moved]
+        if args.lipsync:  # the speaking singles get their scene's slice of the narration on the mouth
+            from app.pipeline import broll, lipsync
+
+            began_sync = time.monotonic()
+            for i, (shot, item) in enumerate(zip(plan, moved, strict=True)):
+                if shot.speaker and len(shot.cast) == 1 and shot.kind in ("close_up", "over_shoulder"):
+                    synced = lipsync.sync_scene(broll.library_root() / item["name"], script_short.preview_file(
+                        preview_id), edges[i], edges[i + 1], f"{images[i]['id'][:12]}-{i}")
+                    assets[i] = synced["asset"]
+                    planned.setdefault("lipsync", []).append({"shot": i, **synced})
+            timings["lipsync_s"] = round(time.monotonic() - began_sync, 1)
         planned["motion"] = [{k: item.get(k) for k in ("seconds", "frames", "cast", "passed", "tries")}
                              for item in moved]
     else:

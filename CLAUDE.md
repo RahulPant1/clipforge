@@ -308,9 +308,12 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         (heading, 1-3 emoji icons, optional code) → Pillow frames (heading writes on, icons wipe in,
                         code types, drawn marker pen) → MP4 with the levelled narration. python -m app.pipeline.explainer
                         Measured: 33 s DNS explainer in 30 s end to end, -15.9 LUFS
-  workers/lipsync_worker.py  EXPERIMENTAL (not wired in): MuseTalk 1.5 on our YuNet crops in the Chatterbox env (+ cv2,
-                        torchvision 0.21). 43 frames in 26 s, 5.1 GB, but the mouth came out blurred/darker with little
-                        shaping (256 px model, no landmark alignment) — worse than the un-synced Wan clip
+    lipsync.py          opt-in lip-sync (story_e2e --lipsync; speaking close_up/over_shoulder singles): MuseTalk 1.5 (MIT)
+                        via workers/lipsync_worker.py in the Chatterbox env (+ cv2, torchvision 0.21; MUSETALK_DIR). Crop =
+                        the YuNet face box + 8 % chin margin STRETCHED to 256 px (MuseTalk's own preprocessing); the first
+                        trial's padded square blurred/darkened the mouth. Mouth/jaw ellipse blended back, unsharp-masked.
+                        sync_scene() lip-syncs to that scene's slice of the narration (video-only B-roll). ~26 s per 2-3 s
+                        shot, 5.1 GB. Sync accuracy NOT measured properly yet (crude darkness/loudness r 0.33 vs 0.32)
     model_registry.py   app/model_registry.json: every model/tool, version, measured VRAM, licence + licence_checked
                         (true only with a licence_source). `python -m app.model_registry --check` lists entries blocking
                         monetized use (non-commercial or unchecked: all of them until someone reads the licences)
@@ -882,6 +885,14 @@ desktop packaging, video Q&A, Blender and ComfyUI can wait until the narration w
   clothing can still drift. Motion: animate.py (LTX default, Wan opt-in). Explainer: explainer.py. Lip-sync: MuseTalk
   trial failed on quality (workers/lipsync_worker.py kept as an experiment). Story run 7 (LTX, two-shots, room tone,
   score): every shot moves, 11 s; two two-shot clips lost a face to 0.48 → animate_many retries per clip.
+- [x] **Outfits, story length, lip-sync (2026-12-03).** Outfits drifted (torso colour often as far from the character's own
+  portrait as from another's) because portraits didn't match their text (Asha: beige coat vs "kurta") and text alone
+  doesn't hold clothes. `cast --describe` rewrites human descriptions from the portraits (vision Gemma); IP-Adapter plus
+  (CAST_OUTFIT_WEIGHT 0.8, start 0.25) chained after the face adapter, fed cast.outfit_reference() = the character cut
+  out (rembg) on grey — the full portrait dragged its outdoor background into kitchen shots. Torso a*b* distance median
+  14.5 → 6.7 on 8 shots. Story: 0.5 s turn pauses, 45-word floor, 2 retries → run 9 15.2 s (35 words; qwen still
+  writes short). Run 9 (all on): every shot passes the cast check incl. a moving two-shot; outfits hold in singles,
+  two-shots still swap colours (no outfit adapter in the per-face pass).
 - [x] **3D animated cast (CC0).** scripts/cast/render_3d_shot.py + blender_shot.py: Quaternius "RPG Characters" and
   "Animated Human" (OpenGameArt, CC0 License.txt; backend/data/cast_assets/quaternius, not in git) rendered by Windows
   Blender 4.5.3 Eevee (use the Windows-unpacked copy: a WSL-unpacked one has case-sensitive folders, Python fails)

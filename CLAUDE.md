@@ -998,9 +998,13 @@ still vs S2V frames): the cute look exists in the design sheet and the composed 
   1. [x] Close-ups from the same pixels: the existing sheets upscaled 2x (Real-ESRGAN, 65 s for six; a new FLUX
      render at a larger size would draw a DIFFERENT character), close-ups crop that sheet, no portrait overlay. Mouth
      marks still land. Not yet seen through harmonize + S2V in a real story (items 2-3 next).
-  2. Harmonize gently: close-ups get colour/light matching only (or denoise ≤ 0.15) instead of a 0.3 redraw.
-  3. Style lock for S2V: prompt "smooth stylised 3D cartoon, soft shading, big cute eyes", negative "realistic skin,
-     freckles, pores, wrinkles, rough fur"; try 576x1024 if memory allows, then sharpen.
+  2. [x] Harmonize gently: composite.match_light() (a Lab tint toward the set, 15 % lightness / 10 % colour, plus a
+     light wrap on the edges) replaces the SDXL pass (HARMONIZE 0 = off). On Rhyme Time's workshop: 0.3 changed
+     Zara's eye colour, ears and face shape; 0.15 her eyes, cheeks and Tiko's expression; the match keeps the design.
+  3. [x] Style lock for S2V: S2V copies the texture of its still. Same Zara line at 8 steps: old still + cartoon
+     wording ≈ old still (freckles, red blotches); NEW still (2x sheet, light match) + wording = clean, smooth, on
+     model, and the mouth moved more (open-share std 0.027 → 0.053, ≈ the 20-step run's 0.048). talking.CARTOON is
+     positive wording only: at cfg 1 the negative prompt has no effect. Not tried: 576x1024 (memory).
   4. Wides without dialogue: keep the composed pixels (parallax/push) or a stronger image guide for LTX, so the
      characters are not redrawn; measure which keeps the design.
   5. Animated identity check: image-embedding similarity (DINOv2/CLIP, CPU) of each shot's character crop vs the

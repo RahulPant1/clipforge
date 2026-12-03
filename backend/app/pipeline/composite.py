@@ -9,7 +9,7 @@ outfit adapter held a cartoon design. So a `design` cast member is drawn ONCE:
                     so portrait and full body cannot disagree
 and every shot is BUILT from those pixels:
   compose()         a generated location with nobody in it + the cut-out placed by shot kind (feet on a baseline,
-                    facing the planned side, contact shadow) → a gentle SDXL pass (HARMONIZE denoise) blends light
+                    facing the planned side, contact shadow) → match_light() tints it toward the set's light
                     and edges without redrawing the character → animate.py moves it (Wan / LTX start from it).
 """
 import logging
@@ -31,7 +31,8 @@ OPEN_BELOW = 0.6  # sheet-coloured holes below this share of the figure's height
 FOOT_BAND = 0.08  # bottom share of the figure searched for the sheet's contact shadow
 SHADOW_CHROMA = 6  # Lab a*b* distance from the sheet: grey, not a coloured shoe
 SHADOW_DEPTH = 70  # how much darker than the sheet a shadow may be (Rook's dark metal feet are ~150 darker)
-HARMONIZE = 0.3  # img2img strength of the blending pass: light and edges, not a redraw
+HARMONIZE = 0.0  # optional SDXL img2img over the composite. Compared on Rhyme Time's workshop: 0.3 changed Zara's eye
+# colour, ears and face shape, 0.15 her eyes and cheeks and Tiko's expression; match_light() keeps the design exactly
 EMPTY_MAX = 0.004  # people share above which a background location is regenerated
 EMPTY_ATTEMPTS = 3
 LAYOUT = {  # kind → (character height as a share of the frame, feet baseline as a share of the height, source)
@@ -241,7 +242,38 @@ def _shadow(size: tuple[int, int], centre_x: int, baseline: int, width: int) -> 
     return shadow.filter(ImageFilter.GaussianBlur(width // 12 + 1))
 
 
-def compose(background: Image.Image, shot: Shot, mouths: dict | None = None) -> Image.Image:
+LIGHT_SHIFT = (0.15, 0.10)  # share of the gap to the set's mean Lab: lightness, colour — a tint, not a recolour
+WRAP = 0.35  # how much blurred set light bleeds onto the character's edge (light wrap)
+
+
+def match_light(piece: Image.Image, behind: Image.Image) -> Image.Image:
+    """Blend a cut-out into the set WITHOUT redrawing it: nudge its lightness and colour toward the set's (behind = the
+    set where it goes) and wrap a little blurred set light around its edges. The SDXL harmonize pass at 0.3 redrew
+    the character instead (rougher skin and fur, Zara's face widened) — the cute design was lost there."""
+    import cv2
+
+    rgba = np.asarray(piece.convert("RGBA"))
+    alpha = rgba[..., 3].astype(np.float32) / 255
+    if alpha.max() == 0:
+        return piece
+    rgb = rgba[..., :3]
+    set_rgb = np.asarray(behind.convert("RGB").resize(piece.size))
+    lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB).astype(np.float32)
+    set_lab = cv2.cvtColor(set_rgb, cv2.COLOR_RGB2LAB).astype(np.float32)
+    solid = alpha > 0.5
+    shift = (set_lab.reshape(-1, 3).mean(axis=0) - lab[solid].mean(axis=0)) * np.array(
+        [LIGHT_SHIFT[0], LIGHT_SHIFT[1], LIGHT_SHIFT[1]], np.float32)
+    lab = np.clip(lab + shift, 0, 255)
+    out = cv2.cvtColor(lab.astype(np.uint8), cv2.COLOR_LAB2RGB).astype(np.float32)
+    reach = max(3, round(min(piece.size) * 0.02))
+    inner = cv2.erode((alpha > 0.5).astype(np.uint8), np.ones((reach, reach), np.uint8)).astype(np.float32)
+    rim = cv2.GaussianBlur(np.clip(alpha - inner, 0, 1), (0, 0), reach / 2)[..., None] * WRAP
+    glow = cv2.GaussianBlur(set_rgb.astype(np.float32), (0, 0), reach)
+    out = out * (1 - rim) + glow * rim
+    return Image.fromarray(np.dstack([np.clip(out, 0, 255).astype(np.uint8), rgba[..., 3]]), "RGBA")
+
+
+def compose(background: Image.Image, shot: Shot, mouths: dict | None = None, blend: bool = True) -> Image.Image:
     """Place the shot's design characters into an empty location by shot kind; facing follows the planned look
     (design sheets face image-right in three-quarter view; screen_left mirrors them). `mouths` (a dict) is filled
     with ident → [x, y, width] as fractions of the frame for characters whose portrait has a mouth mark."""
@@ -270,6 +302,9 @@ def compose(background: Image.Image, shot: Shot, mouths: dict | None = None) -> 
         if source == "body":
             shade = _shadow(frame.size, round(x * width), round(height * baseline), piece.width)
             frame.paste(Image.new("RGB", frame.size, (20, 16, 12)), (0, 0), shade)
+        if blend:
+            box = (left, top, left + piece.width, top + piece.height)
+            piece = match_light(piece, background.convert("RGB").crop(box))
         frame.paste(piece, (left, top), piece)
         if mouths is not None and square and member.mouth:
             mx, my, mw = member.mouth
@@ -367,6 +402,8 @@ def shot_images(plan: list[Shot], prompts: list[str], *, aspect: str = "portrait
     if not keep:
         for ident in by_place.values():
             visuals.discard(ident)
+    if HARMONIZE <= 0:  # the light-matched composites ARE the stills: the design's own pixels
+        return [{"id": ident, "mouths": found} for ident, found in zip(composites, marks, strict=True)]
     blended = visuals.generate([VisualPrompt(prompt=prompts[i], aspect=aspect, reference_image=composites[i],
                                              denoise=HARMONIZE, seed=seed + 100 + i, model="sdxl")
                                 for i in range(len(plan))])

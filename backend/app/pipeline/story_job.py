@@ -271,7 +271,7 @@ def _speak(planned: dict, plan, indices: list[int], meta: dict, edges: list[floa
     ordinary motion + the painted mouth instead, so one bad shot never stops a story)."""
     import tempfile
 
-    from . import script_short, talking
+    from . import cast, script_short, talking
 
     narration = script_short.preview_file(planned["preview_id"])
     report("motion", 0.45, f"Voice-driven talking shots: {len(indices)} (Wan S2V, a few minutes each)")
@@ -281,7 +281,9 @@ def _speak(planned: dict, plan, indices: list[int], meta: dict, edges: list[floa
             gates = speaker_gates(meta["lines"], planned["speakers"], planned["scene_starts"], i, plan[i].speaker,
                                   edges)
             wav = talking.voice_for(narration, edges[i], edges[i + 1], gates, Path(folder) / f"voice-{i}.wav")
-            items.append((planned["images"][i], planned["prompts"][i], wav, edges[i + 1] - edges[i]))
+            animated = cast.get(plan[i].speaker).kind == "animated"  # hold the cartoon look (no freckles, pores)
+            prompt = f"{planned['prompts'][i].rstrip('. ')}. {talking.CARTOON}" if animated else planned["prompts"][i]
+            items.append((planned["images"][i], prompt, wav, edges[i + 1] - edges[i]))
         made = talking.speak_many(items, seed=planned["seed"] + 1000 * max(planned["revisions"][i] for i in indices),
                                   variant=max(planned["revisions"][i] for i in indices),
                                   progress=lambda k, r: report("motion", 0.45 + 0.3 * (k + 1) / len(indices),

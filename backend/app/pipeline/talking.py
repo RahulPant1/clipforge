@@ -37,6 +37,10 @@ NEGATIVE = ("static, frozen, blurry details, subtitles, text, watermark, worst q
             "deformed, disfigured, extra fingers, bad hands, bad face, morphing, flicker")
 STYLE = ("talks to the other character with natural expressive speech, mouth moving with the words, lively head "
          "movement, blinking, small natural gestures; keep the exact same character, clothes and place")
+# animated cast: S2V drifted toward realistic skin (freckles, pores) on Zara. At 8 steps + the distill LoRA the
+# sampler runs at cfg 1, where the NEGATIVE prompt has no effect, so the look is held by positive words only
+CARTOON = ("smooth stylised 3D cartoon look, soft clean shading, big glossy cute eyes, simple smooth skin and "
+           "soft fur, the same cute character design in every frame")
 
 
 def ram_gb() -> float:

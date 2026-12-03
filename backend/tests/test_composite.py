@@ -58,15 +58,16 @@ def test_compose_places_and_faces_characters(monkeypatch, tmp_path):
                                images=design((40, 40, 220)))}
     monkeypatch.setattr(cast, "get", lambda ident: members[ident])
     background = Image.new("RGB", (768, 1024), (90, 120, 160))
-    two = np.asarray(composite.compose(background, Shot(kind="two_shot", cast=["a", "b"])))
+    two = np.asarray(composite.compose(background, Shot(kind="two_shot", cast=["a", "b"]), blend=False))
     left, right = two[:, :384], two[:, 384:]
     assert (left[..., 0] > 200).sum() > 1000 and (right[..., 2] > 200).sum() > 1000  # A left, B right
-    close = np.asarray(composite.compose(background, Shot(kind="close_up", cast=["a"], look="screen_left")))
+    close = np.asarray(composite.compose(background, Shot(kind="close_up", cast=["a"], look="screen_left"),
+                                         blend=False))
     assert (close[..., 0] > 200).sum() > (left[..., 0] > 200).sum()  # a close-up is bigger
     assert composite.is_design_shot(Shot(kind="wide", cast=["a"]))
 
 
-def test_shot_images_composites_then_blends_gently(monkeypatch, tmp_path):
+def test_shot_images_keep_the_design_pixels_unless_a_redraw_is_asked_for(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "data_dir", tmp_path)
     red = save(sheet())
     member = CastMember(id="a", name="A", kind="animated", description="x", design=True, images=[red, red])
@@ -80,10 +81,14 @@ def test_shot_images_composites_then_blends_gently(monkeypatch, tmp_path):
         return [{"id": save(Image.new("RGB", (768, 1024), (90, 120, 160)))} for _ in items]
 
     monkeypatch.setattr(visuals, "generate", generate)
-    result = composite.shot_images([Shot(kind="wide", cast=["a"], location="a forest")], ["A in a forest"], seed=5)
+    plan = [Shot(kind="wide", cast=["a"], location="a forest")]
+    result = composite.shot_images(plan, ["A in a forest"], seed=5)
     assert len(result) == 1 and "forest, exterior" in calls[0][0].prompt
-    blend = calls[1][0]
-    assert blend.reference_image and blend.denoise == composite.HARMONIZE and blend.model == "sdxl"
+    assert len(calls) == 1 and visuals.image_path(result[0]["id"]).is_file()  # the composite IS the still: no redraw
+    monkeypatch.setattr(composite, "HARMONIZE", 0.15)  # the optional SDXL pass still works
+    composite.shot_images(plan, ["A in a forest"], seed=5)
+    blend = calls[-1][0]
+    assert blend.reference_image and blend.denoise == 0.15 and blend.model == "sdxl"
 
 
 def test_close_up_cuts_the_portrait_out_with_the_sheet_matte(monkeypatch, tmp_path):
@@ -94,8 +99,8 @@ def test_close_up_cuts_the_portrait_out_with_the_sheet_matte(monkeypatch, tmp_pa
     member = CastMember(id="a", name="A", kind="animated", description="x", design=True,
                         images=[save(body), save(portrait)])
     monkeypatch.setattr(cast, "get", lambda ident: member)
-    frame = np.asarray(composite.compose(Image.new("RGB", (720, 1280), (20, 40, 160)), Shot(kind="close_up",
-                                                                                            cast=["a"])))
+    frame = np.asarray(composite.compose(Image.new("RGB", (720, 1280), (20, 40, 160)),
+                                         Shot(kind="close_up", cast=["a"]), blend=False))
     sheet_grey = (np.abs(frame.astype(int) - composite.SHEET).sum(axis=2) < 12).mean()
     assert sheet_grey < 0.01  # background or character, no grey panel
     assert (np.abs(frame.astype(int) - (200, 80, 40)).sum(axis=2) < 30).mean() > 0.1  # the head fills the shot
@@ -147,14 +152,14 @@ def test_compose_reports_where_a_marked_mouth_lands(monkeypatch, tmp_path):
     monkeypatch.setattr(cast, "get", lambda ident: member)
     background = Image.new("RGB", (720, 1280), (20, 40, 160))
     right, left = {}, {}
-    composite.compose(background, Shot(kind="close_up", cast=["a"], look="screen_right"), right)
-    composite.compose(background, Shot(kind="close_up", cast=["a"], look="screen_left"), left)
+    composite.compose(background, Shot(kind="close_up", cast=["a"], look="screen_right"), right, blend=False)
+    composite.compose(background, Shot(kind="close_up", cast=["a"], look="screen_left"), left, blend=False)
     assert 0 < right["a"][0] < 1 and 0 < right["a"][1] < 1
     assert abs(left["a"][1] - right["a"][1]) < 1e-3 and left["a"][0] != right["a"][0]  # mirrored: other side
     plain = member.model_copy(update={"mouth": None})
     monkeypatch.setattr(cast, "get", lambda ident: plain)
     none = {}
-    composite.compose(background, Shot(kind="close_up", cast=["a"]), none)
+    composite.compose(background, Shot(kind="close_up", cast=["a"]), none, blend=False)
     assert none == {}
 
 
@@ -173,8 +178,8 @@ def test_close_ups_and_wides_crop_the_same_2x_sheet(monkeypatch, tmp_path):
     assert len(hires.images) == 3 and composite.sheet_id(hires) == hires.images[2]
     assert composite.build_hires([hires]) == []  # once
     monkeypatch.setattr(cast, "get", lambda ident: hires)
-    frame = np.asarray(composite.compose(Image.new("RGB", (720, 1280), (20, 40, 160)), Shot(kind="close_up",
-                                                                                            cast=["a"])))
+    frame = np.asarray(composite.compose(Image.new("RGB", (720, 1280), (20, 40, 160)),
+                                         Shot(kind="close_up", cast=["a"]), blend=False))
     assert (np.abs(frame.astype(int) - (0, 255, 0)).sum(axis=2) < 30).mean() == 0  # no portrait pixels
     assert (np.abs(frame.astype(int) - (200, 80, 40)).sum(axis=2) < 30).mean() > 0.05  # the sheet's head
 
@@ -190,3 +195,16 @@ def test_a_pale_patch_above_the_feet_is_not_a_gap_between_the_legs():
     top = 150 - 1
     assert cut[680 - top, 385 - 300] > 200  # the apron stays
     assert cut[930 - top, 385 - 300] < 50  # the gap between the legs opens
+
+
+def test_light_match_tints_toward_the_set_without_redrawing():
+    piece = Image.new("RGBA", (200, 300), (0, 0, 0, 0))
+    ImageDraw.Draw(piece).ellipse((20, 20, 180, 280), fill=(200, 80, 40, 255))
+    warm, cool = Image.new("RGB", (200, 300), (250, 200, 120)), Image.new("RGB", (200, 300), (40, 60, 140))
+    a, b = (np.asarray(composite.match_light(piece, s)).astype(int) for s in (warm, cool))
+    centre = (150, 100)
+    assert np.abs(a[centre][:3] - (200, 80, 40)).max() < 40  # a tint: the design colour stays recognisable
+    assert a[centre][0] > b[centre][0] + 10  # a warm set warms the character, a cool one cools it
+    assert (a[..., 3] == np.asarray(piece)[..., 3]).all()  # the silhouette is untouched
+    edge, middle = a[150, 22, :3], a[centre][:3]
+    assert np.abs(edge - (250, 200, 120)).sum() < np.abs(middle - (250, 200, 120)).sum()  # set light wraps the edge

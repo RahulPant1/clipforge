@@ -25,8 +25,8 @@ from .llm import LLM
 from .script_short import script_lines
 
 STORY_WORDS = (30, 80)
-MIN_WORDS = 38  # ~15 s at Kokoro's pace
-TURN_PAUSE = 0.3  # seconds before a line when the speaker changes
+MIN_WORDS = 45  # run 8: 34 words + 0.3 s turn pauses = 12.4 s; 45-55 words + 0.5 s pauses ≈ 15-20 s
+TURN_PAUSE = 0.5  # seconds before a line when the speaker changes (tense dialogue needs the beat)
 
 
 class _Line(BaseModel):
@@ -45,7 +45,7 @@ class _Shot(BaseModel):
 
 class _Story(BaseModel):
     title: str = Field(min_length=1, max_length=120)
-    lines: list[_Line] = Field(min_length=2, max_length=12)
+    lines: list[_Line] = Field(min_length=2, max_length=14)
     shots: list[_Shot] = Field(min_length=1, max_length=8)
 
 
@@ -53,7 +53,7 @@ def _schema(ids: list[str]) -> dict:
     kinds = ["establishing", "wide", "two_shot", "over_shoulder", "close_up", "reaction", "insert"]
     return {"type": "object", "required": ["title", "lines", "shots"], "properties": {
         "title": {"type": "string", "minLength": 1, "maxLength": 120},
-        "lines": {"type": "array", "minItems": 4, "maxItems": 10, "items": {
+        "lines": {"type": "array", "minItems": 6, "maxItems": 12, "items": {
             "type": "object", "required": ["speaker", "text"], "properties": {
                 "speaker": {"type": "string", "enum": ids}, "text": {"type": "string", "minLength": 1}}}},
         "shots": {"type": "array", "minItems": 3, "maxItems": 6, "items": {
@@ -70,7 +70,7 @@ def _prompt(brief: str, members) -> str:
     people = [{"id": m.id, "name": m.name, "looks": m.description} for m in members]
     return (
         "Write a 15-30 second dialogue scene for a vertical short, from the brief below, using ONLY these "
-        f"characters. {STORY_WORDS[0] + 15}-{STORY_WORDS[1]} spoken words in total, 6-10 lines, each line said by "
+        f"characters. About 55 spoken words in total (never under {MIN_WORDS}), 8-12 lines, each line said by "
         "one character (speaker = their id), 2-14 words. No narrator, no stage directions inside the lines.\n"
         "Write it like a screenwriter, with subtext:\n"
         "- Start in the middle of the moment; the first line is a hook that raises a question.\n"
@@ -176,13 +176,15 @@ def write(brief: str, ids: list[str], llm: LLM) -> dict:
     members = [cast.get(ident) for ident in ids]
     raw = llm.chat_json(_prompt(brief, members), _schema(ids), temperature=0.6, think=settings.content_think)
     result = build(raw, ids)
-    if result["words"] < MIN_WORDS:  # qwen3:8b often writes 30-40 words (~12-15 s): ask once for a fuller scene
+    for _ in range(2):  # qwen3:8b writes short; ask again (with the count) and keep the longest draft
+        if result["words"] >= MIN_WORDS:
+            break
         longer = _prompt(brief, members) + (f"\nYour last draft had only {result['words']} words. Write a fuller "
-                                            f"scene of {MIN_WORDS + 10}-{STORY_WORDS[1]} words.")
+                                            f"scene of about 55 words: add lines, not longer speeches.")
         try:
             retry = build(llm.chat_json(longer, _schema(ids), temperature=0.6, think=settings.content_think), ids)
         except RuntimeError:
-            return result
+            break
         if retry["words"] > result["words"]:
-            return retry
+            result = retry
     return result

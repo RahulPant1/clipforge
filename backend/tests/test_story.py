@@ -108,7 +108,7 @@ def test_story_endpoint_uses_the_story_model_and_falls_back(monkeypatch):
     assert "missing:1b" in used and used[-1] == "gemma"  # not installed: Gemma writes it
 
 
-def test_a_short_story_is_asked_for_again_once():
+def test_a_short_story_is_asked_for_again():
     short = {**RAW, "lines": [{"speaker": "asha", "text": "Kabir, your password is weak."},
                               {"speaker": "kabir", "text": "Fine, I will change it."}]}
 
@@ -119,7 +119,7 @@ def test_a_short_story_is_asked_for_again_once():
 
     gemma = Twice(None)
     assert story.write("passwords", ["asha", "kabir"], gemma)["words"] == story.build(RAW, ["asha", "kabir"])["words"]
-    assert len(gemma.prompts) == 2 and "only 10 words" in gemma.prompts[1][0]
+    assert len(gemma.prompts) == 3 and "only 10 words" in gemma.prompts[1][0]  # still short: asked twice more
 
 
 def test_markdown_emphasis_is_stripped_from_lines():

@@ -155,6 +155,26 @@ def reference(ids: list[str]) -> str | None:
     return None
 
 
+def describe(member: CastMember, llm) -> str:
+    """Rewrite a member's description from their canonical portrait (vision model), so text and reference image
+    agree: the outfit adapter and the prompt pulled in different directions when Asha's portrait showed a beige
+    coat and her text said a mustard kurta (outfit ΔE 35-48 between shots)."""
+    if not member.images:
+        raise ValueError(f"{member.name} has no portrait yet; build the cast first")
+    result = llm.chat_json(
+        "Describe this character for an image generator so every later picture shows the SAME person and outfit. "
+        "One line, under 300 characters, comma-separated: apparent age and build, face and skin, hair (colour, "
+        "length, style), then EXACTLY the visible clothes with colours (every layer), then accessories. Describe "
+        "only what is visible. Keep this fixed trait if it fits the picture: " + member.description,
+        {"type": "object", "required": ["description"],
+         "properties": {"description": {"type": "string", "minLength": 20, "maxLength": 350}}},
+        temperature=0.2, think=False, images=[visuals.image_path(member.images[0]).read_bytes()])
+    text = result.get("description", "").strip() if isinstance(result, dict) else ""
+    if len(text) < 20:
+        raise RuntimeError(f"No usable description for {member.name}")
+    return text[:350]
+
+
 def contact_sheet(output: Path, ids: list[str] | None = None) -> Path:
     from PIL import Image, ImageDraw
 
@@ -181,12 +201,26 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--build", nargs="*", metavar="ID", help="generate references (no ids: missing ones)")
     parser.add_argument("--sheet", type=Path, help="write a labelled contact sheet of the portraits")
     parser.add_argument("--list", action="store_true")
+    parser.add_argument("--describe", nargs="*", metavar="ID", help="rewrite descriptions from the portraits (vision)")
     args = parser.parse_args(argv)
     if args.build is not None:
         build(args.build or None, progress=lambda m: print(f"built {m.id}: {m.images}", flush=True))
+    if args.describe is not None:
+        from .llm import OllamaClient
+
+        llm = OllamaClient()
+        try:
+            for member in members():
+                if (args.describe and member.id not in args.describe) or member.kind != "human":
+                    continue
+                before, after = member.description, describe(member, llm)
+                save(member.model_copy(update={"description": after}))
+                print(f"{member.id}:\n  was: {before}\n  now: {after}", flush=True)
+        finally:
+            llm.unload()
     if args.sheet:
         print(contact_sheet(args.sheet))
-    if args.list or (args.build is None and not args.sheet):
+    if args.list or (args.build is None and not args.sheet and args.describe is None):
         for member in members():
             print(f"{member.id:8} {member.kind:9} images={len(member.images)} voice={member.voice}  {member.name}")
     return 0

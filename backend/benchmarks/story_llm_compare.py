@@ -42,7 +42,9 @@ def main():
                 try:
                     planned = story.write(brief, ids, llm)
                     lines = planned["text"].splitlines()
+                    pauses = sum(planned["pauses"].values())
                     record.update(ok=True, words=planned["words"], lines=len(lines),
+                                  estimated_s=round(planned["words"] / 2.75 + pauses + 0.3 * len(lines), 1),
                                   words_per_line=round(planned["words"] / len(lines), 1),
                                   shots=len(planned["shots"]), problems=planned["problems"],
                                   title=planned["title"], dialogue=[

@@ -19,6 +19,11 @@ class Settings(BaseSettings):
     cast_identity: bool = True
     cast_identity_weight: float = 0.7
     cast_identity_start: float = 0.25
+    # Outfit: IP-Adapter plus (whole look) on the same portrait, chained after the face adapter. 0 = off. Measured on
+    # 8 single shots (benchmarks: outfit sweep): torso colour distance to the portrait (Lab a*b*) median 14.5 → 6.7
+    # at 0.8 with framing unchanged; face match 0.63 → 0.62. Needs descriptions matching the portraits (--describe).
+    cast_outfit_weight: float = 0.8
+    cast_outfit_start: float = 0.25
     # Image model for generated stills: "sdxl" (SDXL Lightning, default) or "flux" (FLUX.1-schnell GGUF via the
     # ComfyUI-GGUF nodes, CLIP-L + the T5 shared with LTX). Shots with a cast face always use SDXL (IP-Adapter).
     image_model: str = "sdxl"

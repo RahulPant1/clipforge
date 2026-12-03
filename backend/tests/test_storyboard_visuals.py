@@ -197,6 +197,7 @@ def test_reference_workflow_conditions_landscape_pixels():
 def test_cast_identity_adds_the_face_adapter_or_falls_back(monkeypatch, tmp_path):
     from contextlib import nullcontext
 
+    monkeypatch.setattr(settings, "cast_outfit_weight", 0.0)  # face adapter alone (the outfit chain has its own test)
     graph = visuals._workflow("a woman in a kitchen", 7, identity="asha.png")
     assert graph["13"]["class_type"] == "IPAdapterAdvanced" and graph["5"]["inputs"]["model"] == ["13", 0]
     assert graph["13"]["inputs"]["start_at"] == settings.cast_identity_start and graph["12"]["inputs"]["image"] == \
@@ -354,3 +355,17 @@ def test_faces_are_matched_to_characters_by_clothing_not_screen_side(tmp_path):
         portrait.save(tmp_path / f"{name}.png")
         portraits.append(tmp_path / f"{name}.png")
     assert face_id.assign(scene, found, portraits) == [1, 0]  # Asha (yellow) is the right-hand face
+
+
+def test_outfit_adapter_chains_after_the_face_adapter(monkeypatch, tmp_path):
+    folder = tmp_path / "ComfyUI/models/ipadapter"
+    folder.mkdir(parents=True)
+    monkeypatch.setattr(settings, "comfyui_dir", tmp_path)
+    monkeypatch.setattr(settings, "cast_outfit_weight", 0.8)
+    assert "15" not in visuals._workflow("Asha", 1, identity="asha.png")  # no outfit model: face adapter only
+    (folder / visuals.OUTFIT_ADAPTER).write_bytes(b"x")
+    graph = visuals._workflow("Asha", 1, identity="asha.png")
+    assert graph["15"]["inputs"]["model"] == ["13", 0] and graph["5"]["inputs"]["model"] == ["15", 0]
+    assert graph["15"]["inputs"]["weight"] == 0.8 and graph["15"]["inputs"]["image"] == ["12", 0]
+    monkeypatch.setattr(settings, "cast_outfit_weight", 0.0)
+    assert "15" not in visuals._workflow("Asha", 1, identity="asha.png")

@@ -226,6 +226,7 @@ def _server(low_memory: bool = False, custom_nodes: bool = False, video: bool = 
 
 IDENTITY_ADAPTER = "ip-adapter-plus-face_sdxl_vit-h.safetensors"
 IDENTITY_ENCODER = "CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors"
+OUTFIT_ADAPTER = "ip-adapter-plus_sdxl_vit-h.safetensors"  # whole look: clothes, hair, palette
 
 
 def identity_setup() -> str | None:
@@ -314,6 +315,14 @@ def _workflow(prompt: str, seed: int, *, landscape: bool = False, reference: str
             "weight": settings.cast_identity_weight, "weight_type": "linear", "combine_embeds": "concat",
             "start_at": settings.cast_identity_start, "end_at": 1.0, "embeds_scaling": "V only"}}
         graph["5"]["inputs"]["model"] = ["13", 0]
+        outfit = settings.comfyui_dir.expanduser() / "ComfyUI/models/ipadapter" / OUTFIT_ADAPTER
+        if settings.cast_outfit_weight > 0 and outfit.is_file():
+            graph["14"] = {"class_type": "IPAdapterModelLoader", "inputs": {"ipadapter_file": OUTFIT_ADAPTER}}
+            graph["15"] = {"class_type": "IPAdapterAdvanced", "inputs": {
+                "model": ["13", 0], "ipadapter": ["14", 0], "image": ["12", 0], "clip_vision": ["11", 0],
+                "weight": settings.cast_outfit_weight, "weight_type": "linear", "combine_embeds": "concat",
+                "start_at": settings.cast_outfit_start, "end_at": 1.0, "embeds_scaling": "V only"}}
+            graph["5"]["inputs"]["model"] = ["15", 0]
     if model == "flux" and not identity:  # the face adapter is SDXL-only
         _flux(graph, prompt)
     if upscale:

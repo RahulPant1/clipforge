@@ -1064,6 +1064,52 @@ still vs S2V frames): the cute look exists in the design sheet and the composed 
   shots, an overnight queue, a JoyVASA draft mode (30 s per shot) to check a story before the slow render.
 - [ ] **Captions over faces** still fail on one shot in ~8 (11 %): S2V close-ups move the head more than stills.
 
+### Hand-drawn whiteboard explainer (planned — from the user's sample, 2026-12-03)
+
+Goal: explainers that look like the user's reference (C:\Users\Rahul\Downloads\WhatsApp Video 2026-11-30 at 13.33.51.mp4:
+"What is a DBMS?", 71 s, 1920x1080, 24 fps, narration only, no captions). What that video does, frame by frame:
+  - a REALISTIC hand holding a black marker enters (bottom right), keeps the marker tip exactly on the line being drawn,
+    and leaves the frame when an item is finished
+  - each visual is drawn as a black OUTLINE stroke by stroke, then its COLOUR fills in (table → green, cloud → light
+    blue); consistent flat-colour icons with outlines (server rack, browser + gear, ID card, key, shield + lock,
+    stopwatch, magnifier over a database, group of people)
+  - sections: the hand WRITES the heading left to right ("What…" → "What is a DBMS?"), then 2-3 visuals in a row or a
+    loose arrangement, optional code typed with red keywords, then the board clears for the next section
+  - a handwritten takeaway line at the end with the keyword in red ("DBMS: the engine behind every app")
+Today explainer.py (CLI only) writes headings on, wipes in COLOUR EMOJI, follows them with a small drawn pen line and
+types code: 33.6 s DBMS explainer in 56 s (data/story-tests/explainer-dbms). Missing for the sample's look:
+- [ ] **1. Realistic hand.** A photo-like hand holding a black marker, generated locally (FLUX; no licence question),
+  cut out (rembg), with the marker tip marked as the anchor; 2-3 poses (writing text, drawing, resting); small
+  natural sway/rotation; enters and leaves the frame between items; never hides the item being narrated for long.
+- [ ] **2. Stroke engine.** Any visual → ordered stroke paths (from SVG paths, or contours traced from the icon's
+  own edges for raster icons), drawn progressively at a pen speed with marker styling (round caps, slight wobble);
+  the hand's anchor rides the current stroke end every frame; long strokes before details, left→right, top→bottom.
+- [ ] **3. Outline-then-colour reveal.** After the outline completes, the icon's colours fade/wipe in under it, as in
+  the sample; the outline stays on top.
+- [ ] **4. Icon library.** One consistent flat-colour-with-outline style, permissive licence, searchable by keyword
+  (candidates to check: Microsoft Fluent Emoji Flat/Color — MIT; Twemoji — CC-BY 4.0; NOT OpenMoji (share-alike);
+  outline-only sets Tabler (MIT) / Lucide (ISC) lack colour). Check what is on disk first; record in model_registry.
+  The planner picks icons by NAME from a local index (tags), never free text → no missing icons.
+- [ ] **5. Concept diagrams.** Parameterised templates drawn stroke by stroke for ideas icons cannot show: a table
+  with labelled columns/rows, boxes + arrows (flow), database cylinder, client → server, before/after, a list.
+- [ ] **6. Handwriting.** Headings and the takeaway written by the hand: text revealed along each glyph's outline in
+  writing order (not a left-to-right wipe), keyword in red, the hand following the baseline.
+- [ ] **7. Layout + sections.** Heading at the top centre, 2-3 items per section in a row or a loose arrangement with
+  safe margins; landscape 1920x1080 and portrait 1080x1920 layouts; the board clears (or an erase/wipe) between
+  sections; optional code block with syntax colours (exists).
+- [ ] **8. Planner + timing.** Topic or script → sections {heading, 2-3 visuals (icon names or diagram templates with
+  labels), optional code, takeaway}; validated like story.py (only known icons, label lengths); each item's drawing
+  finishes while its narration line is spoken (draw speed adapts to the line's length); a brief check like
+  missing_beats so every point of the script is shown.
+- [ ] **9. Voice + sound.** Kokoro / saved voice / Chatterbox narration levelled like exports; optional soft music;
+  optional marker-scratch sound under drawing; no captions by default (the sample has none), optional.
+- [ ] **10. In the app.** Projects home card "Make a whiteboard explainer": topic or script → editable plan (sections,
+  icons, diagrams) → background render job (like StoryJobs) → preview, per-section edits, export (landscape/portrait),
+  YouTube package. Listed with the other projects.
+- [ ] **11. Checks.** Every item fully drawn before its line ends; no overlaps; text inside safe margins; the hand never
+  covers a heading being read; licence entries for icons and the hand image; a side-by-side review against the
+  sample. Target: CPU only (the hand image is a one-off GPU job), ~1-2 min for a 60-70 s explainer.
+
 ### Clip selection evidence experiment
 
 - [x] **Compare a deterministic evidence boost on fixed windows.** Six fixtures from four saved sources matched

@@ -49,13 +49,21 @@ def ram_gb() -> float:
     return 0.0
 
 
+def text_encoder() -> str:
+    """S2V_TEXT_ENCODER when it is in ComfyUI's models (the smaller one, less RAM), else Wan's own encoder."""
+    root = settings.comfyui_dir.expanduser() / "ComfyUI/models/text_encoders"
+    if settings.s2v_text_encoder and (root / settings.s2v_text_encoder).exists():
+        return settings.s2v_text_encoder
+    return animate.WAN_FILES["text_encoders"]
+
+
 def setup() -> str | None:
     """None when S2V can run here, else why not (story_job then falls back to LTX + painted mouth)."""
     if settings.talk_engine != "s2v":
         return "Talking shots are set to the painted mouth (TALK_ENGINE)"
     root = settings.comfyui_dir.expanduser() / "ComfyUI/models"
     needed = {"unet": settings.s2v_unet, "audio_encoders": AUDIO_ENCODER, "vae": VAE,
-              "text_encoders": animate.WAN_FILES["text_encoders"]}
+              "text_encoders": text_encoder()}
     if settings.s2v_lora:
         needed["loras"] = settings.s2v_lora
     missing = [name for folder, name in needed.items() if not (root / folder / name).exists()]
@@ -79,7 +87,7 @@ def graph(image: str, audio: str, prompt: str, seed: int, frames: int, size: tup
     lora = settings.s2v_lora or None
     nodes = {
         "1": ("UnetLoaderGGUF", {"unet_name": settings.s2v_unet}),
-        "2": ("CLIPLoaderGGUF", {"clip_name": animate.WAN_FILES["text_encoders"], "type": "wan"}),
+        "2": ("CLIPLoaderGGUF", {"clip_name": text_encoder(), "type": "wan"}),
         "3": ("VAELoader", {"vae_name": VAE}),
         "4": ("AudioEncoderLoader", {"audio_encoder_name": AUDIO_ENCODER}),
         "5": ("LoadAudio", {"audio": audio}),

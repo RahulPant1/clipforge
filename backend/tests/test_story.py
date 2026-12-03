@@ -119,7 +119,8 @@ def test_a_short_story_is_asked_for_again():
 
     gemma = Twice(None)
     assert story.write("passwords", ["asha", "kabir"], gemma)["words"] == story.build(RAW, ["asha", "kabir"])["words"]
-    assert len(gemma.prompts) == 3 and "only 10 words" in gemma.prompts[1][0]  # still short: asked twice more
+    written = [prompt for prompt, schema in gemma.prompts if "lines" in schema["properties"]]
+    assert len(written) == 3 and "only 10 words" in written[1]  # still short: asked twice more
 
 
 def test_markdown_emphasis_is_stripped_from_lines():
@@ -131,3 +132,40 @@ def test_markdown_emphasis_is_stripped_from_lines():
 def test_two_shots_keep_both_people_in_speaking_order():
     plan = [Shot.model_validate(shot) for shot in story.build(RAW, ["kabir", "asha"], two_shots=True)["shots"]]
     assert (plan[0].kind, plan[0].cast, plan[0].speaker) == ("two_shot", ["asha", "kabir"], None)  # Asha speaks first
+
+
+def test_a_draft_that_misses_the_brief_or_repeats_itself_is_rewritten():
+    """Rhyme Time: asked to end with Tiko rhyming and the dog flipping, the draft did neither and looped a line."""
+    looping = {**RAW, "lines": RAW["lines"] + [{"speaker": "asha", "text": "Anyone who walks past can read it."}] * 2
+               + [{"speaker": "kabir", "text": f"Line {i} keeps the scene going on."} for i in range(4)]}
+    fixed = {**RAW, "lines": RAW["lines"] + [{"speaker": "kabir", "text": f"Then I change it now, take {i}."}
+                                             for i in range(6)]}
+
+    class Writer(Gemma):
+        drafts = [looping, fixed]
+
+        def chat_json(self, prompt, schema, temperature=None, think=None, images=None):
+            self.prompts.append((prompt, schema))
+            if "beats" in schema["properties"]:  # the brief check
+                ending = "take 5" in prompt
+                return {"beats": [{"event": "Kabir spots the note", "happens": True},
+                                  {"event": "Kabir changes his password", "happens": ending}]}
+            return self.drafts.pop(0)
+
+    writer = Writer(None)
+    result = story.write("Kabir changes his password at the end", ["asha", "kabir"], writer)
+    stories = [prompt for prompt, schema in writer.prompts if "lines" in schema["properties"]]
+    assert len(stories) == 2 and "Follow the brief" in stories[0]
+    assert "Kabir changes his password" in stories[1] and "repeated lines" in stories[1]  # told what went wrong
+    assert result["missing"] == [] and result["repeats"] == [] and "take 5" in result["text"]
+
+
+def test_repeats_and_a_broken_check_never_block_a_story():
+    assert story.repeats("You are not the one.\nWhy?\nyou are NOT the one!") == ["you are NOT the one!"]
+    assert story.repeats("Yes.\nNo.\nYes.") == []  # one-word answers may come back
+
+    class Broken:
+        def chat_json(self, *args, **kwargs):
+            raise RuntimeError("Ollama is down")
+
+    assert story.missing_beats("brief", "a line", Broken()) == []

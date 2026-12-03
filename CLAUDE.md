@@ -267,7 +267,10 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         (+ the portrait as reference). qa_inputs() → score_cut kinds/looks/keyframe references
                         (ScriptShortRequest.shots, excluded from the cut key). check() = unknown cast, empty close-ups,
                         same-side eyelines on a cut between different characters. API /api/cast, /shots/check
-    story.py            brief + cast ids → Gemma dialogue (one sentence per line, speaker = cast id) + shot list, then
+    story.py            brief + cast ids → Gemma dialogue (one sentence per line, speaker = cast id) + shot list. write()
+                        checks each draft: missing_beats() (the writer model lists the brief's events + ending and
+                        whether they happen) and repeats() (a line said twice) → rewrite with that feedback, ≤ 3
+                        drafts, keeps the best (Rhyme Time skipped its ending and looped a line); then
                         repaired by rule: lines split with script_lines (indices match narration), eyelines by side
                         (first speaker screen-left looking right), ONE human face per shot (two → over_shoulder of
                         the line's speaker), scene_starts sorted from line 0, ≤ STORY_WORDS. → text, line_voices (cast
@@ -351,7 +354,11 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         10.6 GB RAM → setup() refuses below S2V_MIN_RAM_GB (WSL memory=12GB). voice_for() = the scene's
                         narration with OTHER characters' lines silenced. story_job: talking_mode() (StoryOptions.talking
                         auto|s2v|mouth), _speak() for shots with a speaker, a failed S2V shot → LTX + painted mouth;
-                        line/cut edits re-render the S2V shots whose voice changed. TALK_ENGINE=mouth turns it off
+                        line/cut edits re-render the S2V shots whose voice changed. TALK_ENGINE=mouth turns it off.
+                        S2V_TEXT_ENCODER Q3_K_M (3.06 GB) when present, else Wan's Q5 (the Q5 + 14B swapped in 12 GB).
+                        Opening wide shots play over coverage.ESTABLISH_SECONDS of silence (pauses[0]) and
+                        coverage.opening() cuts to the first speaker's close-up at line 0: scene_starts [0, 0, ...]
+                        (script_short allows the first two scenes to share line 0 only after a lead-in)
     series.py           series = data/series/<id>.json (cast, template, logline, sets, music, episodes). previously()
                         = logline + last PREVIOUSLY episodes' dialogue → writer ("never repeat a plot");
                         add_episode() keeps the FIRST set per place and the first theme (30 s ACE-Step) for every later
@@ -973,6 +980,34 @@ desktop packaging, video Q&A, Blender and ComfyUI can wait until the narration w
 - [ ] **Thumbnail variations.** Compare alternate frames and title treatments together in the publishing review.
 - [ ] **Repurpose Studio exports.** Send landscape explainers to the existing Shorts workflow with their source context.
 - [ ] **Publishing analytics.** Revisit after enough uploads to compare topic, hook, title, and thumbnail performance.
+
+### Animated story quality roadmap (from the user's review of "Rhyme Time", 2026-12-03)
+
+Feedback: the wide-shot characters look cuter than the close-ups, and far and near shots should read as the SAME
+character; cute + consistent is the goal. Review (data/story-tests/s2v-story-1, design portrait vs wide vs close-up
+still vs S2V frames): the cute look exists in the design sheet and the composed stills, and is lost AFTER them:
+  - close-up stills: the SDXL harmonize pass (HARMONIZE 0.3) roughens skin/fur and widened Zara's face; the close-up
+    source is a redrawn portrait (img2img 0.3 of the head crop), not the sheet's own pixels
+  - S2V close-ups: realistic skin texture (freckles, pores), 480x832 upscaled → softer and less "cartoon"
+  - LTX wides: small characters are redrawn (Zara's goggles change, shirt turns light blue)
+- [ ] **Cute and consistent far/near.** In order:
+  1. Close-ups from the same pixels: design sheets at higher resolution (FLUX larger + Real-ESRGAN 2x) so a close-up
+     is a crop of the sheet, not a redrawn portrait; drop the 0.3 portrait redetail.
+  2. Harmonize gently: close-ups get colour/light matching only (or denoise ≤ 0.15) instead of a 0.3 redraw.
+  3. Style lock for S2V: prompt "smooth stylised 3D cartoon, soft shading, big cute eyes", negative "realistic skin,
+     freckles, pores, wrinkles, rough fur"; try 576x1024 if memory allows, then sharpen.
+  4. Wides without dialogue: keep the composed pixels (parallax/push) or a stronger image guide for LTX, so the
+     characters are not redrawn; measure which keeps the design.
+  5. Animated identity check: image-embedding similarity (DINOv2/CLIP, CPU) of each shot's character crop vs the
+     design portrait → best-of-N below a threshold (SFace only works on human faces).
+  6. Later: a per-character LoRA from the design sheet (identity + style lock; needs training time on the GPU).
+- [ ] **Verify today's fixes in the next real run** (code done and tested, not yet run on the GPU):
+  writer follows the brief (missing_beats + repeats → rewrite, "Rhyme Time" looped a line and skipped the ending);
+  S2V text encoder Q3_K_M 3.06 GB (Q5 4.15 GB swapped 4.9 GB, one shot 18 min instead of 5.5); opening wide over a
+  1.5 s lead-in with the first speaker's close-up at line 0 (scene_starts [0, 0, ...]).
+- [ ] **Talking-shot speed.** ~5.5 min per S2V shot → ~1 h per 20 s story. Options: 6 steps, shorter coverage
+  shots, an overnight queue, a JoyVASA draft mode (30 s per shot) to check a story before the slow render.
+- [ ] **Captions over faces** still fail on one shot in ~8 (11 %): S2V close-ups move the head more than stills.
 
 ### Clip selection evidence experiment
 

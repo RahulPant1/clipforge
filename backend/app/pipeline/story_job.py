@@ -89,6 +89,9 @@ def make(brief: str, cast_ids: list[str], out: Path, options: StoryOptions | Non
                                   for line, voice in planned["line_voices"].items()}
     planned.update(brief=brief, cast=cast_ids, options=asdict(options), seed=seed, template=options.template,
                    series=options.series, episode=episode)
+    if coverage.opens_wide(plan):  # the opening wide plays over a short silence; the first speaker talks on screen
+        planned["pauses"] = {**planned["pauses"], 0: coverage.ESTABLISH_SECONDS}
+        planned["establish"] = coverage.ESTABLISH_SECONDS
     if show:
         planned["sets"] = dict(show.get("sets", {}))  # the show's sets: same workshop every episode
     _write(out / "story.json", planned)
@@ -106,6 +109,9 @@ def make(brief: str, cast_ids: list[str], out: Path, options: StoryOptions | Non
             plan, planned["scene_starts"], spans, planned["speakers"], meta["duration"],
             footage_seconds(options.motion), names)
         planned["coverage"] = {"story_shots": before, "shots": len(plan)}
+    if planned.get("establish"):
+        plan, planned["scene_starts"] = coverage.opening(plan, planned["scene_starts"], planned["speakers"],
+                                                         {ident: cast.get(ident).name for ident in cast_ids})
     if options.motion in ("ltx", "wan"):  # the cut is checked as AI motion (shots.qa_kind)
         plan = [shot.model_copy(update={"render": "ltx"}) for shot in plan]
     planned["shots"] = [shot.model_dump() for shot in plan]

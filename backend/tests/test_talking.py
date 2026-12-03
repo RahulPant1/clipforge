@@ -96,3 +96,14 @@ def test_speaking_shots_go_to_s2v_and_a_failed_one_falls_back(monkeypatch, tmp_p
     story_job._motion(planned, plan, [0, 1, 2], meta, story_job.StoryOptions(motion="ltx"), lambda *a: None)
     assert spoken == [["b", "c"]] and animated == [["a", "c"]]  # Tiko's failed S2V shot moves the ordinary way
     assert planned["motion"][1]["engine"] == "s2v" and "engine" not in planned["motion"][2]
+
+
+def test_the_smaller_text_encoder_is_used_when_present(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "comfyui_dir", tmp_path)
+    assert talking.text_encoder() == "umt5-xxl-encoder-Q5_K_M.gguf"  # not downloaded: Wan's own
+    folder = tmp_path / "ComfyUI/models/text_encoders"
+    folder.mkdir(parents=True)
+    (folder / settings.s2v_text_encoder).write_bytes(b"x")
+    assert talking.text_encoder() == settings.s2v_text_encoder
+    graph = talking.graph("s.png", "v.wav", "x", 1, 29, (480, 832))
+    assert graph["2"]["inputs"]["clip_name"] == settings.s2v_text_encoder

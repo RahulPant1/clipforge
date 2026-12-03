@@ -52,3 +52,29 @@ def test_shot_count_is_capped_keeping_the_story_shots():
     plan = [Shot(kind="two_shot", cast=["a", "b"]), Shot(kind="close_up", cast=["a"], speaker="a")]
     out, starts = coverage.cover(plan, [0, 20], lines, ["a", "b"] * 20, duration, max_seconds=1.5)
     assert len(out) == coverage.MAX_SHOTS and 0 in starts and 20 in starts
+
+
+def test_an_opening_wide_keeps_the_lead_in_and_the_first_speaker_talks_on_screen():
+    plan = [Shot(kind="two_shot", cast=["a", "b"], location="workshop"),
+            Shot(kind="close_up", cast=["b"], speaker="b", look="screen_left")]
+    out, starts = coverage.opening(plan, [0, 2], ["a", "a", "b"], {"a": "Zara", "b": "Tiko"})
+    assert starts == [0, 0, 2] and out[0] == plan[0]
+    assert out[1].kind == "close_up" and out[1].speaker == "a" and out[1].location == "workshop"
+    assert "Tiko" in out[1].action
+    assert coverage.opening(out, starts, ["a", "a", "b"]) == (out, starts)  # once
+    talking = [Shot(kind="close_up", cast=["a"], speaker="a")]
+    assert coverage.opening(talking, [0], ["a"]) == (talking, [0])  # already opens on a talking face
+
+
+def test_script_short_cuts_to_the_speaker_when_line_0_starts():
+    from app.pipeline import script_short
+
+    narration = {"lines": [{"start": 1.5, "end": 2.5}, {"start": 3.0, "end": 4.0}], "duration": 4.2}
+    assert script_short._scene_frames(narration, 3, [0, 0, 1]) == [0, 36, 72, 101]
+    import pytest
+
+    with pytest.raises(ValueError):  # no lead-in: the two scenes would start on the same frame
+        script_short._scene_frames({**narration, "lines": [{"start": 0.0, "end": 1.0}, narration["lines"][1]]},
+                                   3, [0, 0, 1])
+    with pytest.raises(ValueError):  # only the first two may share line 0
+        script_short._scene_frames(narration, 3, [0, 1, 1])

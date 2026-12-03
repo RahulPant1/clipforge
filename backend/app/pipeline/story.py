@@ -84,6 +84,8 @@ def _prompt(brief: str, members, template: dict | None = None, previously: str =
         "- People do not explain their feelings or the backstory; they deflect, answer a question with a question, "
         "or say less than they mean. Short lines hit harder than speeches.\n"
         "- Never state the brief's lesson out loud; let the last line imply it.\n"
+        "- Follow the brief: every event it describes must actually happen in the dialogue, in the brief's order, and "
+        "the scene must END the way the brief says (the last lines deliver that ending). Never repeat a line.\n"
         "Example of the style (different topic, do not reuse): "
         "A: \"You kept the receipt.\" B: \"In case it didn't fit.\" A: \"It fits.\" B: \"Then why is it in "
         "the box?\"\n"
@@ -178,6 +180,41 @@ def build(raw: dict, ids: list[str], *, two_shots: bool | None = None, look: str
             "words": words, "problems": shots.check(plan)}
 
 
+BEAT_SCHEMA = {"type": "object", "required": ["beats"], "properties": {"beats": {
+    "type": "array", "minItems": 1, "maxItems": 5, "items": {"type": "object", "required": ["event", "happens"],
+                                                             "properties": {"event": {"type": "string"},
+                                                                            "happens": {"type": "boolean"}}}}}}
+
+
+def repeats(text: str) -> list[str]:
+    """Lines said twice ("Rhyme Time" looped on "you're not the one who needs to rhyme")."""
+    seen, twice = set(), []
+    for line in text.split("\n"):
+        key = re.sub(r"[^a-z0-9 ]+", "", line.lower()).strip()
+        if len(key.split()) >= 3 and key in seen and line not in twice:
+            twice.append(line.strip())
+        seen.add(key)
+    return twice
+
+
+def missing_beats(brief: str, text: str, llm: LLM) -> list[str]:
+    """The brief's events (its ending included) the dialogue does not make happen, as judged by the writer model.
+    Measured case: "Rhyme Time" was asked to end with Tiko rhyming and the dog flipping; neither happened. Any
+    malformed answer counts as nothing missing (never blocks a story)."""
+    numbered = "\n".join(f"{i + 1}. {line}" for i, line in enumerate(text.split("\n")))
+    prompt = ("Check a short dialogue against its brief. List the 2-5 concrete events the brief asks for, in order, "
+              "ALWAYS including how the brief says it should end. For each, answer whether the dialogue makes it "
+              "happen (a line says or clearly shows it). Be strict: a hint or a different event does not count.\n"
+              f"BRIEF: {brief}\nDIALOGUE:\n{numbered}")
+    try:
+        answer = llm.chat_json(prompt, BEAT_SCHEMA, temperature=0.1, think=settings.content_think)
+        beats = answer.get("beats") if isinstance(answer, dict) else None
+        return [str(beat["event"]).strip() for beat in beats or []
+                if isinstance(beat, dict) and beat.get("happens") is False and str(beat.get("event", "")).strip()]
+    except Exception:  # the check is advice; a failure must not stop the story
+        return []
+
+
 def write(brief: str, ids: list[str], llm: LLM, *, template: dict | None = None, previously: str = "") -> dict:
     """template: a story_templates.json format; previously: series context (series.previously)."""
     if not brief.strip():
@@ -187,18 +224,29 @@ def write(brief: str, ids: list[str], llm: LLM, *, template: dict | None = None,
     members = [cast.get(ident) for ident in ids]
     shape = {"look": (template or {}).get("look"), "pause": (template or {}).get("pause", TURN_PAUSE)}
     prompt = _prompt(brief, members, template, previously)
-    raw = llm.chat_json(prompt, _schema(ids), temperature=0.6, think=settings.content_think)
-    result = build(raw, ids, **shape)
-    for _ in range(2):  # qwen3:8b writes short; ask again (with the count) and keep the longest draft
-        if result["words"] >= MIN_WORDS:
-            break
-        longer = prompt + (f"\nYour last draft had only {result['words']} words. Write a fuller "
-                                            f"scene of about 55 words: add lines, not longer speeches.")
+    best, best_score, feedback = None, None, ""
+    for attempt in range(3):  # a draft that misses the brief, repeats itself or runs short is written again
         try:
-            retry = build(llm.chat_json(longer, _schema(ids), temperature=0.6, think=settings.content_think), ids,
-                          **shape)
+            result = build(llm.chat_json(prompt + feedback, _schema(ids), temperature=0.6,
+                                         think=settings.content_think), ids, **shape)
         except RuntimeError:
+            if attempt == 2 and best is None:
+                raise
+            continue
+        result["missing"] = missing_beats(brief, result["text"], llm)
+        result["repeats"] = repeats(result["text"])
+        score = (len(result["missing"]) + len(result["repeats"]), result["words"] < MIN_WORDS, -result["words"])
+        if best_score is None or score < best_score:
+            best, best_score = result, score
+        if score[:2] == (0, False):
             break
-        if retry["words"] > result["words"]:
-            result = retry
-    return result
+        notes = []
+        if result["missing"]:
+            notes.append("it never made these parts of the brief happen: " + "; ".join(result["missing"]))
+        if result["repeats"]:
+            notes.append("it repeated lines: " + " / ".join(result["repeats"]))
+        if result["words"] < MIN_WORDS:
+            notes.append(f"it had only {result['words']} words; write a fuller scene of about 55 words: add lines, "
+                         "not longer speeches")
+        feedback = "\nYour last draft failed because " + "; and ".join(notes) + ". Write it again."
+    return best

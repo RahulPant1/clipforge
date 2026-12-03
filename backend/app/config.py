@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     s2v_lora: str = "wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors"
     s2v_steps: int = 8  # trial: 20 = best (~10 min/s), 8 = default (~3.7 min/s), 4 = Zara's mouth barely moved
     s2v_min_ram_gb: float = 11.0  # the 14B GGUF peaked at 10.6 GB RAM; below this a run could crash WSL
+    # S2V's text encoder: Q3_K_M (3.06 GB) instead of Wan 5B's Q5_K_M (4.15 GB) — "Rhyme Time" swapped (4.9 GB swap,
+    # one shot 18 min instead of 5.5) with the 14B model + Q5 encoder in 12 GB; it only reads the short shot prompt
+    s2v_text_encoder: str = "umt5-xxl-encoder-Q3_K_M.gguf"
     # History of every video + its shorts (library.py): readable folders + "ClipForge history.xlsx".
     # Default data/library; e.g. /mnt/c/Users/<you>/Videos/ClipForge to browse it in Windows (files copied there).
     library_dir: Path | None = None

@@ -248,7 +248,7 @@ def test_script_short_renders_ordered_broll_and_captions(tmp_path, monkeypatch, 
     request.scene_starts = [0, 2]
     with pytest.raises(ValueError, match="changed"):
         script_short.create(request.model_copy(update={"text": "Changed wording."}))
-    with pytest.raises(ValueError, match="different script line"):
+    with pytest.raises(ValueError, match="lead-in pause"):  # [0, 0] needs a silent lead-in to cut on
         script_short.create(request.model_copy(update={"scene_starts": [0, 0]}))
     from app.models import ScriptShortDraft
 

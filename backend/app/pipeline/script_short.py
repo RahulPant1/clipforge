@@ -487,11 +487,17 @@ def _scene_frames(metadata: dict, count: int, starts: list[int] | None,
         frames = [i * frame_total // count for i in range(count + 1)]
     else:
         lines = metadata["lines"]
-        if (len(starts) != count or starts[0] != 0 or starts != sorted(set(starts))
+        # an establishing scene may cover only the lead-in pause: scenes 0 and 1 both start at line 0, and scene 1
+        # cuts in when line 0 is spoken (the frame check below needs a real lead-in for that)
+        later = starts[1:] if len(starts) > 1 and starts[:2] == [0, 0] else starts
+        if (len(starts) != count or starts[0] != 0 or later != sorted(set(later))
                 or any(not 0 <= index < len(lines) for index in starts)):
             raise ValueError("Assign each scene a different script line in order, starting with the first line")
         frames = [round(lines[index]["start"] * FPS) for index in starts] + [frame_total]
         frames[0] = 0  # A lead-in pause before the first line still belongs to the first scene.
+        if starts[:2] == [0, 0] and frames[1] == 0:
+            raise ValueError("Two scenes can only share the first script line after a lead-in pause; "
+                             "assign each scene a different script line otherwise")
     if offsets is not None:
         if len(offsets) != count or offsets[0] not in (None, 0):
             raise ValueError("The first scene must start at zero")

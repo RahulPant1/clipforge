@@ -15,6 +15,8 @@ from ..models import Shot
 
 MAX_SHOTS = 14
 CLOSE = ("close_up", "over_shoulder", "reaction")
+WIDE = ("two_shot", "wide", "establishing")
+ESTABLISH_SECONDS = 1.5  # silent lead-in the opening wide plays over, before the first line
 
 
 def scene_lengths(starts: list[int], spans: list[tuple[float, float]], duration: float) -> list[float]:
@@ -83,3 +85,23 @@ def cover(plan: list[Shot], starts: list[int], spans: list[tuple[float, float]],
         keep.sort()
         out_plan, out_starts = [out_plan[i] for i in keep], [out_starts[i] for i in keep]
     return out_plan, out_starts
+
+
+def opens_wide(plan: list[Shot]) -> bool:
+    return bool(plan) and plan[0].kind in WIDE and plan[0].speaker is None
+
+
+def opening(plan: list[Shot], starts: list[int], speakers: list[str], names: dict[str, str] | None = None
+            ) -> tuple[list[Shot], list[int]]:
+    """"Rhyme Time" opened on a silent two-shot while Zara spoke line 0, so the first line had no talking face. With
+    a lead-in pause (ESTABLISH_SECONDS) the opening wide keeps only that silence, and a close-up of the first speaker
+    cuts in when they speak: scene_starts [0, 0, ...] (Script → Short puts scene 1 at line 0's start)."""
+    if not opens_wide(plan) or not speakers or (len(starts) > 1 and starts[1] == 0):
+        return plan, starts
+    talker = speakers[0]
+    others = [ident for ident in dict.fromkeys(speakers) if ident != talker]
+    look = next((shot.look for shot in plan if shot.cast == [talker] and shot.look), "screen_right")
+    close = Shot(kind="close_up", cast=[talker], speaker=talker, look=look, location=plan[0].location,
+                 action=f"talking to {(names or {}).get(others[0], 'the other')}" if others else plan[0].action,
+                 render=plan[0].render)
+    return [plan[0], close, *plan[1:]], [0, 0, *starts[1:]]

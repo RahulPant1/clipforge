@@ -72,6 +72,25 @@ export const api = {
   queueStoryboardImages: (id, indexes) => req(`/script-shorts/drafts/${id}/image-job`, json('POST', indexes)),
   scriptImage: (id) => `/api/script-shorts/images/${id}`,
   cast: () => req('/cast'),
+  characters: () => req('/characters'),
+  characterTask: (id) => req(`/characters/tasks/${id}`),
+  createCharacter: (body) => req('/characters', json('POST', body)),
+  deleteCharacter: (id) => req(`/characters/${id}`, { method: 'DELETE' }),
+  characterTestClip: (id, line) => req(`/characters/${id}/test-clip`, json('POST', { line })),
+  characterTestClipUrl: (id, v) => `/api/characters/${id}/test-clip?v=${v}`,
+  createPerson: (name, consent, files) => {
+    const form = new FormData()
+    form.append('name', name)
+    form.append('consent', consent ? 'true' : 'false')
+    for (const file of files) form.append('files', file)
+    return req('/people', { method: 'POST', body: form })
+  },
+  deletePerson: (id) => req(`/people/${id}`, { method: 'DELETE' }),
+  personPhoto: (id, name) => `/api/people/${id}/photos/${name}`,
+  describePerson: (id) => req(`/people/${id}/describe`, { method: 'POST' }),
+  editPersonDescription: (id, description) => req(`/people/${id}/description`, json('PUT', { description })),
+  personVariants: (id) => req(`/people/${id}/variants`, { method: 'POST' }),
+  choosePersonVariant: (id, body) => req(`/people/${id}/choose`, json('POST', body)),
   stories: () => req('/stories'),
   startStory: (body) => req('/stories', json('POST', body)),
   storyTemplates: () => req('/story-templates'),

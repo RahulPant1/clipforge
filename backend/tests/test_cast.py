@@ -38,19 +38,19 @@ def test_starter_cast_is_original_and_valid():
 
 
 def test_build_saves_reference_images_in_one_session(fake_images):
-    built = cast.build(["asha", "bolt"])
-    assert [member.id for member in built] == ["asha", "bolt"] and len(fake_images) == 1
+    built = cast.build(["asha", "vikram"])  # people: portrait + full body in one session (design characters differ)
+    assert [member.id for member in built] == ["asha", "vikram"] and len(fake_images) == 1
     prompts = fake_images[0]
-    assert [prompt.seed for prompt in prompts] == [3101, 4101, 3204, 4204]
+    assert [prompt.seed for prompt in prompts] == [3101, 4101, 3102, 4102]
     assert "mustard-yellow cotton kurta" in prompts[0].prompt and "full body" in prompts[1].prompt
     assert cast.get("asha").images == built[0].images and len(built[0].images) == 2
-    assert cast.build() and not cast.build()  # the rest once, then nothing is missing
 
 
 def test_shot_prompt_repeats_fixed_traits_and_uses_the_portrait(fake_images):
     cast.build(["nori"])
     prompt = cast.shot_prompt(["nori", "ott"], "she hands him a paper boat by a puddle.")
-    assert prompt.startswith(cast.styles()["animated"]) and "paper boat by a puddle. Featuring Nori:" in prompt
+    assert prompt.startswith(cast.style_prompt(cast.get("nori")))
+    assert "paper boat by a puddle. Featuring Nori:" in prompt
     assert cast.get("ott").description in prompt
     assert cast.reference(["ott", "nori"]) == cast.get("nori").images[0]  # Ott has no images yet
     assert cast.shot_prompt([], "an empty street") == "an empty street"

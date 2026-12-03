@@ -64,55 +64,92 @@
    "id": "nori",
    "name": "Nori",
    "kind": "animated",
-   "style": "animated",
+   "style": "animated3d",
    "voice": "kokoro:af_bella",
    "seed": 3201,
-   "description": "stylized 8-year-old girl, round face, big dark brown eyes, black hair in two puffy buns, bright yellow raincoat, red rubber boots"
+   "description": "stylized 8-year-old girl, round face, big dark brown eyes, black hair in two puffy buns, bright yellow raincoat, red rubber boots",
+   "design": true,
+   "height": 0.7,
+   "mouth": [
+    0.514,
+    0.741,
+    0.244
+   ]
   },
   {
    "id": "ott",
    "name": "Grandpa Ott",
    "kind": "animated",
-   "style": "animated",
+   "style": "animated3d",
    "voice": "kokoro:bm_george",
    "seed": 3202,
-   "description": "stylized elderly man, round nose, huge bushy white mustache, green flat cap, brown wool vest over a cream shirt, small round spectacles"
+   "description": "stylized elderly man, round nose, huge bushy white mustache, green flat cap, brown wool vest over a cream shirt, small round spectacles",
+   "design": true,
+   "height": 0.95,
+   "mouth": [
+    0.557,
+    0.74,
+    0.22
+   ]
   },
   {
    "id": "juno",
    "name": "Juno",
    "kind": "animated",
-   "style": "animated",
+   "style": "animated3d",
    "voice": "kokoro:af_heart",
    "seed": 3203,
-   "description": "stylized teenage girl, long purple braid over one shoulder, freckles, light-blue denim jacket covered in colourful enamel pins"
+   "description": "stylized teenage girl, long purple braid over one shoulder, freckles, light-blue denim jacket covered in colourful enamel pins",
+   "design": true,
+   "height": 0.85,
+   "mouth": [
+    0.488,
+    0.557,
+    0.181
+   ]
   },
   {
    "id": "bolt",
    "name": "Bolt",
    "kind": "animated",
-   "style": "animated",
+   "style": "animated3d",
    "voice": "kokoro:am_michael",
    "seed": 3204,
-   "description": "small round teal robot, glossy rounded body, one dark screen face showing two glowing white dot eyes, short stubby arms, yellow antenna with a ball tip"
+   "description": "small round teal robot, glossy rounded body, one dark screen face showing two glowing white dot eyes, short stubby arms, yellow antenna with a ball tip",
+   "design": true,
+   "height": 0.45
   },
   {
    "id": "pip",
    "name": "Pip",
    "kind": "animated",
-   "style": "animated",
+   "style": "animated3d",
    "voice": "kokoro:af_heart",
    "seed": 3205,
-   "description": "small orange fox kit, cream chest fur, white-tipped bushy tail, large amber eyes, knitted blue scarf"
+   "description": "small orange fox kit, cream chest fur, white-tipped bushy tail, large amber eyes, knitted blue scarf",
+   "design": true,
+   "height": 0.5,
+   "mouth": [
+    0.469,
+    0.8,
+    0.14
+   ]
   },
   {
    "id": "miso",
    "name": "Miso",
    "kind": "animated",
-   "style": "animated",
+   "style": "animated3d",
    "voice": "kokoro:bf_emma",
    "seed": 3206,
-   "description": "chubby grey tabby cat, round green eyes, white paws and muzzle, small red collar with a gold bell"
+   "description": "chubby grey tabby cat, round green eyes, white paws and muzzle, small red collar with a gold bell",
+   "design": true,
+   "height": 0.45,
+   "mouth": [
+    0.482,
+    0.68,
+    0.12
+   ]
   },
   {
    "id": "tiko",
@@ -205,7 +242,7 @@
    "description": "stylized elderly woman baker, short and round, warm tan skin, silver hair in a tidy bun, rosy cheeks, half-moon glasses, flour-dusted pale blue apron over a mustard-yellow dress",
    "height": 0.85,
    "mouth": [
-    0.33,
+    0.496,
     0.585,
     0.15
    ]

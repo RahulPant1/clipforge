@@ -93,6 +93,21 @@ def save(member: CastMember) -> CastMember:
     return member
 
 
+def remove(ident: str) -> None:
+    """Delete one of YOUR characters (its saved record and images). The starter cast cannot be removed."""
+    if any(record["id"] == ident for record in _starter()["cast"]):
+        raise ValueError("Starter characters cannot be removed")
+    with _lock:
+        saved = _saved()
+        record = saved.pop(ident, None)
+        if record is None:
+            raise KeyError(ident)
+        with atomic_output(_path()) as staged:
+            staged.write_text(json.dumps(saved, ensure_ascii=False, indent=1), encoding="utf-8")
+    for image in record.get("images") or []:
+        visuals.discard(image)
+
+
 def style_prompt(member: CastMember) -> str:
     return styles().get(member.style, member.style)
 

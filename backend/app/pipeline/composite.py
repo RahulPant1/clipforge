@@ -124,7 +124,8 @@ def _head_box(cutout: Image.Image) -> tuple[int, int, int] | None:
     # the head's mass, not its extremes: Captain Basil's spyglass pulled an extremes-midpoint crop off his face
     centre = float((weights * np.arange(weights.size)).sum() / weights.sum()) if weights.sum() else cutout.width / 2
     side = int(height * 0.48)
-    left = int(max(0, min(cutout.width - side, centre - side / 2)))
+    # centred on the head even past the cut-out's edge (padded): clamping put slim figures' heads off-centre
+    left = int(centre - side / 2)
     return left, int(top - height * 0.04), side
 
 
@@ -154,29 +155,62 @@ def _save_png(picture: Image.Image) -> str:
 
 def build_designs(members: list[CastMember]) -> list[CastMember]:
     """Design sheet (one generation) → portrait made FROM it (head crop + light SDXL pass) → images [sheet,
-    portrait]. One session per model."""
+    portrait] (+ the 2x sheet). One session per model."""
     sheets = visuals.generate([design_prompt(member) for member in members])
     failed = [item["error"] for item in sheets if "error" in item]
     if failed:
         raise RuntimeError(f"Design failed: {failed[0]}")
+    return finish_designs([(member, sheet["id"]) for member, sheet in zip(members, sheets, strict=True)])
+
+
+def finish_designs(pairs: list[tuple[CastMember, str]]) -> list[CastMember]:
+    """A finished design sheet per member (generated, or made from photos by characters.py) → portrait from its head
+    crop (img2img 0.3) → saved with images [sheet, portrait] → 2x sheet → mouth mark when YuNet finds the face."""
     crops = []
-    for sheet in sheets:
-        with Image.open(visuals.image_path(sheet["id"])) as picture:
+    for _, sheet in pairs:
+        with Image.open(visuals.image_path(sheet)) as picture:
             crops.append(_save_png(head_crop(matte(picture))))
     refined = visuals.generate([VisualPrompt(
         prompt=f"{cast.style_prompt(member)}, close-up character portrait, head and shoulders, {member.description}, "
                f"plain light grey background", reference_image=crop, denoise=0.3, seed=member.seed + 1)
-        for member, crop in zip(members, crops, strict=True)])
+        for (member, _), crop in zip(pairs, crops, strict=True)])
     built = []
-    for member, sheet, portrait, crop in zip(members, sheets, refined, crops, strict=True):
+    for (member, sheet), portrait, crop in zip(pairs, refined, crops, strict=True):
         visuals.discard(crop)
         if "error" in portrait:
             raise RuntimeError(f"{member.name}: {portrait['error']}")
-        built.append(cast.save(member.model_copy(update={"images": [sheet["id"], portrait["id"]]})))
+        mouth = member.mouth or find_mouth(portrait["id"])
+        built.append(cast.save(member.model_copy(update={"images": [sheet, portrait["id"]], "mouth": mouth})))
     if visuals.upscale_setup() is None:  # close-ups crop the 2x sheet (images[2])
         hires = {member.id: member for member in build_hires(built)}
         built = [hires.get(member.id, member) for member in built]
     return built
+
+
+def find_mouth(portrait: str) -> list[float] | None:
+    """[x, y, width] of the mouth on a portrait (fractions) from YuNet's mouth corners — human-like cartoon faces
+    (Zara, Ines) are found; animals and robots (Tiko, Rook) are not and need marking by hand."""
+    import cv2
+
+    from . import face_id
+
+    models = face_id._models()
+    if models is None:
+        return None
+    with Image.open(visuals.image_path(portrait)) as picture:
+        frame = cv2.cvtColor(np.asarray(picture.convert("RGB")), cv2.COLOR_RGB2BGR)
+    height, width = frame.shape[:2]
+    detector = models[0]
+    detector.setInputSize((width, height))
+    _, faces = detector.detect(frame)
+    if faces is None or not len(faces):
+        return None
+    face = max(faces, key=lambda item: item[2] * item[3])
+    if face[14] < 0.6:
+        return None
+    (lx, ly), (rx, ry) = face[10:12], face[12:14]
+    return [round(float((lx + rx) / 2 / width), 3), round(float((ly + ry) / 2 / height), 3),
+            round(float(abs(rx - lx) / width), 3)]
 
 
 def sheet_id(member: CastMember) -> str:

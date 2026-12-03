@@ -29,6 +29,9 @@ from .models import (
     BrandVoice,
     BrollPlacement,
     CastMember,
+    CharacterChoice,
+    CharacterDescription,
+    CharacterTestClip,
     Clip,
     ClipAdd,
     ClipEdit,
@@ -103,6 +106,8 @@ from .pipeline import (
     broll_plan,
     capture,
     cast,
+    character_studio,
+    characters,
     chatterbox,
     cover,
     discover,
@@ -296,6 +301,7 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
     storyboard_jobs = StoryboardJobs()
     studio_draft_jobs = StudioDraftJobs()
     story_jobs = StoryJobs()
+    character_tasks = character_studio.Tasks()
 
     def gpu_work(fn, *, wait=False):
         """Run fn() holding GPU_LOCK with Gemma unloaded (8 GB: Whisper / TTS need the room). 409 while busy."""
@@ -693,6 +699,144 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
         except RuntimeError as error:
             raise HTTPException(502, str(error)) from None
         return {"items": [member.model_dump() for member in built]}
+
+    # ------------------------------------------------------------------ Character Studio
+    def character_task(kind: str, target: str, fn) -> dict:
+        try:
+            return character_tasks.submit(kind, target, fn, lambda work: gpu_work(work, wait=True))
+        except RuntimeError as error:
+            raise HTTPException(409, str(error)) from None
+
+    def person_or_404(pid: str) -> dict:
+        try:
+            return characters.get(pid)
+        except KeyError:
+            raise HTTPException(404, "person not found") from None
+
+    def design_or_404(ident: str):
+        try:
+            return cast.get(ident)
+        except KeyError:
+            raise HTTPException(404, "character not found") from None
+
+    @app.get("/api/characters")
+    def list_characters() -> dict:
+        """The cast with each character's studio sheet, the people (photo characters) and the recent studio tasks."""
+        items = [{**member.model_dump(), "studio": character_studio.sheet(member.id)} for member in cast.members()]
+        return {"items": items, "people": characters.people(), "tasks": character_tasks.list()[:30],
+                "styles": cast.styles(), "max_photos": characters.MAX_PHOTOS,
+                "voices": kokoro.voices() + chatterbox.voices()}
+
+    @app.get("/api/characters/tasks/{tid}")
+    def character_task_status(tid: str) -> dict:
+        try:
+            return character_tasks.get(tid)
+        except KeyError:
+            raise HTTPException(404, "task not found") from None
+
+    @app.post("/api/characters", status_code=202)
+    def create_character(body: CharacterDescription) -> dict:
+        """From a description: a FLUX design sheet → matte → portrait → 2x sheet, like the starter designs."""
+        if not body.name.strip():
+            raise HTTPException(400, "Name the character")
+        return character_task("from_description", body.name.strip().lower(), lambda: characters.from_description(
+            body.name, body.description, body.voice, body.height).model_dump())
+
+    @app.delete("/api/characters/{ident}")
+    def delete_character(ident: str) -> dict:
+        design_or_404(ident)
+        try:
+            cast.remove(ident)
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from None
+        character_studio.forget(ident)
+        for person in characters.people():
+            if person.get("character") == ident:
+                person["character"] = None
+                characters._write(person)
+        return {"deleted": ident}
+
+    @app.post("/api/characters/{ident}/test-clip", status_code=202)
+    def character_test_clip(ident: str, body: CharacterTestClip | None = None) -> dict:
+        """A 3-5 s talking clip (Wan S2V, ~5 min) to judge the character before using it in a story."""
+        design_or_404(ident)
+        line = body.line if body else ""
+        return character_task("test_clip", ident, lambda: character_studio.test_clip(ident, line))
+
+    @app.get("/api/characters/{ident}/test-clip")
+    def character_test_clip_file(ident: str) -> FileResponse:
+        name = character_studio.sheet(ident).get("test_clip")
+        path = broll.library_root() / name if name else None
+        if not path or not path.is_file():
+            raise HTTPException(404, "No test clip yet")
+        return FileResponse(path, media_type="video/mp4", headers={"Cache-Control": "no-cache"})
+
+    @app.post("/api/people", status_code=201)
+    def create_person(files: list[UploadFile] = File(...), name: str = Form(..., max_length=40),
+                      consent: bool = Form(False)) -> dict:
+        """Photos of a real person who agreed to become an animated character (consent is required)."""
+        if len(files) > characters.MAX_PHOTOS:
+            raise HTTPException(400, f"Add at most {characters.MAX_PHOTOS} photos")
+        photos = []
+        for upload in files:
+            data = upload.file.read(25 * 2**20 + 1)
+            if len(data) > 25 * 2**20:
+                raise HTTPException(413, "Each photo must be under 25 MB")
+            photos.append((upload.filename or "photo.jpg", data))
+        try:
+            return characters.create_person(name, photos, consent)
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from None
+        except OSError:
+            raise HTTPException(400, "One of the files is not an image") from None
+
+    @app.get("/api/people/{pid}")
+    def get_person(pid: str) -> dict:
+        return person_or_404(pid)
+
+    @app.delete("/api/people/{pid}")
+    def delete_person(pid: str) -> dict:
+        """Deletes the person's photos, takes and the character made from them."""
+        person = person_or_404(pid)
+        if person.get("character"):
+            character_studio.forget(person["character"])
+        characters.delete_person(pid)
+        return {"deleted": pid}
+
+    @app.get("/api/people/{pid}/photos/{name}")
+    def person_photo(pid: str, name: str) -> FileResponse:
+        person = person_or_404(pid)
+        if name not in {photo["file"] for photo in person["photos"]}:
+            raise HTTPException(404, "photo not found")
+        return FileResponse(characters._folder(pid) / "photos" / name, media_type="image/jpeg")
+
+    @app.post("/api/people/{pid}/describe", status_code=202)
+    def describe_person(pid: str) -> dict:
+        """Vision Gemma writes the stable traits; the user edits them before the takes are made."""
+        person = person_or_404(pid)
+
+        def run() -> dict:
+            characters.describe(person, llm_factory())
+            return characters.get(pid)
+        return character_task("describe", pid, run)
+
+    @app.put("/api/people/{pid}/description")
+    def edit_person_description(pid: str, body: CharacterDescription) -> dict:
+        person = person_or_404(pid)
+        person["description"] = body.description.strip()
+        return characters._write(person)
+
+    @app.post("/api/people/{pid}/variants", status_code=202)
+    def person_variants(pid: str) -> dict:
+        """Three takes on the likeness dial (closer to the photo ↔ cuter), ~1 min."""
+        person_or_404(pid)
+        return character_task("variants", pid, lambda: characters.variants(pid))
+
+    @app.post("/api/people/{pid}/choose", status_code=202)
+    def choose_person_variant(pid: str, body: CharacterChoice) -> dict:
+        person_or_404(pid)
+        return character_task("choose", pid, lambda: characters.choose(
+            pid, body.variant, body.name or None, body.voice, body.height).model_dump())
 
     @app.post("/api/stories", status_code=202)
     def start_story(body: StoryJobRequest) -> dict:

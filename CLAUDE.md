@@ -401,6 +401,11 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         ScriptVisuals.jsx "Characters in this scene" picker (≤ 2, framing wide/close-up/two-shot, the
                         scene prompt = place + action). Checked through the app: Zara identical in a close-up and a
                         two-shot on one shared bakery set
+    characters.py       Character Studio, from photos (consent REQUIRED, data/people/<id>/): check_photo, white_balance,
+                        describe (vision Gemma), variants = FLUX design_draft → SDXL img2img at DIAL + face/outfit
+                        adapters, choose → clean_sheet (rembg) → composite.finish_designs; from_description; delete
+                        removes photos, takes and the character. character_studio.py: talking test clip (S2V) +
+                        Tasks (background queue, data/characters/tasks). API /api/characters…, /api/people…
     model_registry.py   app/model_registry.json: every model/tool, version, measured VRAM, licence + licence_checked
                         (true only with a licence_source). `python -m app.model_registry --check` lists entries blocking
                         monetized use (non-commercial or unchecked: all of them until someone reads the licences)
@@ -1060,14 +1065,17 @@ still vs S2V frames): the cute look exists in the design sheet and the composed 
   animated story", in-progress stories under Continue working, a "Stories · N" list that opens one in the Stories
   screen — App.jsx openStoryId → StoryStudio openId). Content Studio scenes with design characters use composite.py
   like Stories. Open: Studio scenes have no S2V talking shots (narration, no on-screen speaker) and no identity check.
-- [ ] **Convert the six older animated characters into design characters.** Nori, Grandpa Ott, Juno, Bolt, Pip and Miso
-  are still drawn from text in every shot (style "animated"), so they drift (Bolt became a different robot per shot)
-  and get none of the consistency work (same pixels far/near, light match, mouth marks, identity check). Requires:
-  set design: true + style animated3d in cast_starter.json (keep their descriptions, seeds, voices), build_designs
-  (FLUX sheet → matte → portrait, ~1 min each) + build_hires (2x), a height each (Nori ~0.7, Ott ~0.95, Juno ~0.85,
-  Bolt ~0.45, Pip ~0.5, Miso ~0.45), mouth marks (YuNet for Nori/Ott/Juno, marked by hand for Bolt's screen face,
-  Pip, Miso), a review of the six cut-outs (matte edge cases: Bolt's glossy teal, Miso's grey fur on the grey
-  sheet — like Momo's pastel), then one short scene each to confirm. Their old portrait/full-body stills are replaced.
+- [x] **Convert the six older animated characters into design characters (2026-12-03).** Nori, Grandpa Ott, Juno, Bolt,
+  Pip and Miso are design: true + animated3d in cast_starter.json (descriptions, seeds, voices kept; heights 0.7 / 0.95 /
+  0.85 / 0.45 / 0.5 / 0.45). Built in one run (FLUX sheets → matte → portrait → 2x). Every cut-out is clean, Bolt's
+  glossy teal and Miso's grey fur on the grey sheet included. Mouth marks: YuNet found Nori and Juno; Ott (moustache
+  hides it: YuNet picked the nose), Pip and Miso marked by eye; Bolt has a screen face and no mouth → none (S2V animates
+  him from the voice). Composed on a shared kitchen set (two-shots Bolt+Pip, Nori+Miso, Ott close-up, Juno wide) with
+  sensible relative sizes. Found on the way: composite._head_box CLAMPED the head square inside the cut-out, so slim
+  figures' close-ups were off-centre (Juno 12 %, Ines 17 % of the head square) and the 1x portrait and 2x close-up
+  boxes disagreed (2x mattes keep floor-shadow bits that widen the cut-out). The square is now centred on the head even
+  past the cut-out's edge; existing mouth marks were shifted to match and checked on close-ups. Not yet: one short
+  scene each through Stories.
 - [ ] **Sound effects for actions.** Stories have room tone (ambient_bed) and a score, but no sounds for what happens
   (a whisk whirring, flour puffing, a door, footsteps, a splash, a whoosh on a fast move). Requires: a local SFX
   library with a permissive licence (check what is on disk first; candidates: CC0 packs such as Kenney / Sonniss GDC
@@ -1080,7 +1088,7 @@ still vs S2V frames): the cute look exists in the design sheet and the composed 
   shots, an overnight queue, a JoyVASA draft mode (30 s per shot) to check a story before the slow render.
 - [ ] **Captions over faces** still fail on one shot in ~8 (11 %): S2V close-ups move the head more than stills.
 
-### Characters from photos (planned — user request, 2026-12-03)
+### Characters from photos (user request, 2026-12-03; built 2026-12-03 — characters.py, character_studio.py)
 
 Goal: turn the user's photos of real people into animated design characters whose FACE and BODY stay recognisably that
 person, then write stories with them. Expected similarity: kept well — hair style/colour, skin tone, glasses, beard,
@@ -1088,6 +1096,33 @@ outfit + colours, overall build; kept partly — face shape and features (the cu
 not kept — photographic likeness, real proportions (bigger heads). "Clearly that person, as an animated character".
 Feasible with what is installed: rembg, SDXL Lightning + IP-Adapter plus-face / plus (Apache-2.0), FLUX schnell, vision
 Gemma (cast --describe), and the whole design-character pipeline (composite.py, 2x sheets, S2V, identity check).
+- [x] **Built (2026-12-03), tested on a GENERATED stand-in (cast Asha's two stills), never a real person's photo.**
+  Character Studio = "Characters" in the rail + "Create a character" on the Projects home (CharacterStudio.jsx):
+  - From a description: name, look, voice, height → characters.from_description → composite.build_designs (~1-2 min)
+  - From photos: name + 1-5 photos + a REQUIRED consent tick (POST /api/people 400 without it; consent_at stored) →
+    check_photo per photo (face found, size ≥ MIN_FACE, head turn ≤ MAX_TURN, sharpness, more than one person; kind
+    face / upper / body; warnings shown under each photo) → photos white-balanced 0.7 toward neutral when used →
+    "Describe from the photos" (vision Gemma, ~15-21 s, editable) → "Make three takes" → pick + name + voice + height →
+    design character. Deleting the person deletes photos, takes and the character.
+  - Takes, two passes (the one-pass plan failed): photo img2img + face adapter at 0.5/0.6/0.7 stayed a PHOTOGRAPH every
+    time, on a textured background. Now pass 1 = design_draft(): FLUX draws the description as an animated design on
+    the grey sheet; pass 2 = SDXL img2img of that draft at DIAL (0.3, 0.4, 0.5) with IP-Adapter plus-face on the face
+    photo + the outfit adapter on the body cut-out (sheet_source). Stand-in: the draft was cute and on-sheet; the dial
+    stepped cartoon → photo; 0.65 was a photograph again (so the dial stops at 0.5). ~105 s for the three takes.
+  - choose(): clean_sheet() cuts the take out with rembg (human seg: these are people) onto a perfectly flat sheet —
+    the take's floor shadow/haze otherwise stayed in the colour-key matte — then composite.finish_designs (portrait,
+    2x sheet, YuNet mouth mark). ~50 s. The stand-in's mouth mark landed on her mouth in a composed close-up.
+  - Description prompt: labelled phrases in a fixed order with neutral examples. With examples taken from the cast
+    the model copied them word for word; without, it wrote "fair skin" for an olive-skinned stand-in → the
+    description is always shown for editing before the takes.
+  - Talking test clip per design character (character_studio.test_clip: close-up on a plain set + one line in its voice
+    → Wan S2V; POST /api/characters/{id}/test-clip, ~5 min). Studio steps run as background Tasks (one at a time,
+    data/characters/tasks, a restart marks them failed; one step per character at a time → 409).
+  - Dropped after measuring (see character_studio.py): expression sheets and a turnaround via Lightning img2img — near-
+    identical faces at 0.45/0.6, no turn at 0.6/0.75. Need a masked face repaint or an instruction-editing model.
+  Open: a held object in the photo is only warned about (not masked); the portrait's img2img 0.3 redetail ages/roughens
+  photo characters (thumbnails only; close-ups crop the 2x sheet); the similarity scores of item 6; a real trial with
+  the user's own photos (with consent) and a two-person scene through Stories.
 - [ ] **1. Consent + people.** A person record per real person (name, photos, consent_at — like tts.create's voice
   consent); no character is built without recorded consent; only people who agreed, never public figures; photos and
   characters stay local; deleting the person deletes their photos, sheets and stills.

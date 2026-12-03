@@ -736,6 +736,26 @@ class StoryJobRequest(BaseModel):
     talking: Literal["auto", "s2v", "mouth"] = "auto"
 
 
+class CharacterDescription(BaseModel):
+    """A new design character from words (Character Studio), or a person's edited description."""
+    name: str = Field("", max_length=40)
+    description: str = Field(min_length=10, max_length=350)
+    voice: str = Field("kokoro:af_heart", max_length=40)
+    height: float = Field(1.0, gt=0.1, le=1.5)
+
+
+class CharacterChoice(BaseModel):
+    """The picked take on the likeness dial becomes the person's design character."""
+    variant: int = Field(ge=0, le=2)
+    name: str = Field("", max_length=40)
+    voice: str = Field("kokoro:af_heart", max_length=40)
+    height: float = Field(1.0, gt=0.1, le=1.5)
+
+
+class CharacterTestClip(BaseModel):
+    line: str = Field("", max_length=160)  # what the character says in the talking test clip
+
+
 class SeriesRequest(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     logline: str = Field("", max_length=400)

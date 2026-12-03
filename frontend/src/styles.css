@@ -815,3 +815,20 @@ main.rail-collapsed > aside { display: none; }
 
 .scene-cast { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; border: 1px solid var(--line, #ddd); border-radius: 8px; padding: 8px 10px; }
 .scene-cast legend { font-size: 13px; padding: 0 4px; }
+
+/* Character Studio */
+.cast-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.cast-tile { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; cursor: pointer; }
+.cast-tile img { width: 72px; height: 96px; object-fit: cover; border-radius: 8px; }
+.cast-tile.on, .variant.on { outline: 2px solid var(--accent, #6b5cff); }
+.variant { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; cursor: pointer; }
+.variant img { width: 150px; height: 200px; object-fit: contain; background: #ccc; border-radius: 8px; }
+.person-photo { margin: 0; max-width: 160px; }
+.person-photo img { width: 160px; height: 200px; object-fit: cover; border-radius: 8px; }
+.person-photo figcaption { font-size: 12px; }
+.person-photo .warn { color: #b45309; }
+.sheet-row figure { margin: 0; text-align: center; font-size: 12px; }
+.sheet-row img { width: 120px; height: 160px; object-fit: contain; background: #ccc; border-radius: 8px; }
+.test-clip { max-width: 270px; border-radius: 8px; }
+.photo-set { border-collapse: collapse; font-size: 13px; }
+.photo-set th, .photo-set td { border: 1px solid #ddd; padding: 4px 8px; text-align: left; }

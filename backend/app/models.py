@@ -777,7 +777,7 @@ class SeriesRequest(BaseModel):
 
 class StoryEditRequest(BaseModel):
     """One change to a finished story (story_job.edit)."""
-    op: Literal["line", "regenerate", "shot", "cut", "delete", "add"]
+    op: Literal["line", "regenerate", "shot", "cut", "delete", "add", "sound"]
     shot: int | None = Field(None, ge=0, le=40)
     line: int | None = Field(None, ge=0, le=60)
     text: str | None = Field(None, max_length=240)
@@ -785,6 +785,8 @@ class StoryEditRequest(BaseModel):
     look: ShotLook | None = None
     action: str | None = Field(None, max_length=600)
     what: Literal["image", "motion"] = "image"
+    cue: str | None = Field(None, pattern=r"^[a-z_]{2,30}$")  # sound: which action sound of the shot
+    on: bool | None = None  # sound: switch it on or off
 
 
 class StoryRequest(BaseModel):
@@ -870,6 +872,14 @@ class ScriptCaptionOptions(BaseModel):
     caption_position: Literal["bottom", "middle"] | None = None
 
 
+class SoundCue(BaseModel):
+    """An action sound in OUTPUT seconds (foley.py), mixed into the story's room-tone bed."""
+    t: float = Field(ge=0, le=600)
+    cue: str = Field(pattern=r"^[a-z_]{2,30}$")
+    gain_db: float = Field(0.0, ge=-30, le=6)
+    shot: int | None = Field(None, ge=0, le=40)
+
+
 class ScriptShortRequest(ScriptNarrationRequest, ScriptCaptionOptions):
     cut_token: str | None = Field(None, pattern=r"^[a-f0-9]{64}$")
     draft_id: str | None = Field(None, pattern=r"^[0-9a-f]{10}$")
@@ -880,6 +890,7 @@ class ScriptShortRequest(ScriptNarrationRequest, ScriptCaptionOptions):
     scene_starts: list[int] | None = Field(None, max_length=16)
     scene_offsets: list[float | None] | None = Field(None, max_length=16)
     shots: list[Shot | None] | None = Field(None, max_length=16)  # per scene, for Check shots
+    sound_cues: list[SoundCue] = Field(default_factory=list, max_length=24)  # story action sounds (foley.py)
 
 
 class ScriptShortDraft(ScriptCaptionOptions):

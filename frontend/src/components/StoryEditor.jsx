@@ -36,6 +36,9 @@ function ShotCard({ story, plan, index, shot, starts, lines, names, busy, edit }
   const last = index + 1 < starts.length ? starts[index + 1] : lines.length
   const reframed = kind !== shot.kind || look || action.trim() !== (shot.action || '')
   const talk = plan.talk?.[index]
+  const sounds = [  // action sounds that play here, then the ones switched off (so they can come back)
+    ...(plan.sound_cues || []).filter((c) => c.shot === index).map((c) => [c.cue, true]),
+    ...(plan.sound_off?.[index] || []).map((cue) => [cue, false])]
   return (
     <section className="editor-shot">
       <img src={api.storyFile(story.id, `shot-${index + 1}.png`) + `?v=${plan.version || 0}`} alt=""
@@ -64,6 +67,14 @@ function ShotCard({ story, plan, index, shot, starts, lines, names, busy, edit }
           <button type="button" className="btn ghost small danger" disabled={busy || starts.length === 1}
             onClick={() => edit({ op: 'delete', shot: index })}>Delete shot</button>
         </div>
+        {sounds.length > 0 && <div className="row-btns editor-actions" aria-label="Sound effects">
+          <span className="small muted">Sounds:</span>
+          {sounds.map(([cue, on]) => (
+            <label key={cue} className="small" title={on ? 'Plays in this shot' : 'Switched off'}>
+              <input type="checkbox" checked={on} disabled={busy}
+                onChange={(e) => edit({ op: 'sound', shot: index, cue, on: e.target.checked })} />
+              {' '}{cue.replace('_', ' ')}</label>))}
+        </div>}
         <details>
           <summary>Re-frame this shot</summary>
           <div className="row-btns editor-actions">

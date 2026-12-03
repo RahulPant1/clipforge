@@ -424,11 +424,12 @@ def _finish(out: Path, planned: dict, plan, meta: dict, report, timings: dict | 
     timings = timings if timings is not None else _read(out / "timings.json", {})
     music_track = planned.get("music") or ""
     report("cut", 0.88, "Cutting the short")
+    planned["sound_cues"] = sound_cues(planned, plan, meta)
     request = ScriptShortRequest(
         text=planned["text"], voice=_first_voice(planned), line_voices=planned["line_voices"],
         pauses=planned["pauses"], assets=planned["assets"], scene_starts=planned["scene_starts"], shots=plan,
         caption_style="karaoke", title=planned["title"], preview_id=planned["preview_id"], music=music_track,
-        music_gain_db=-4 if music_track else 0)
+        music_gain_db=-4 if music_track else 0, sound_cues=planned["sound_cues"])
     began = time.monotonic()
     video, starts, token = script_short.preview_cut(request)
     timings["cut_s"] = round(time.monotonic() - began, 1)
@@ -448,8 +449,19 @@ def _finish(out: Path, planned: dict, plan, meta: dict, report, timings: dict | 
     return summary(out)
 
 
-EDITS = ("line", "regenerate", "shot", "cut", "delete", "add")
-PER_SHOT = ("images", "motion", "assets", "talk", "revisions", "prompts", "mouth_marks", "boxes", "identity")
+def sound_cues(planned: dict, plan, meta: dict) -> list[dict]:
+    """Action sounds from each shot's action (foley.cues_for), minus those switched off in the editor; [] when the
+    library is missing or STORY_SOUNDS is off."""
+    from . import foley
+
+    if not settings.story_sounds or not foley.available():
+        return []
+    return foley.cues_for(plan, planned["scene_starts"], meta["lines"], meta["duration"], planned.get("sound_off"))
+
+
+EDITS = ("line", "regenerate", "shot", "cut", "delete", "add", "sound")
+PER_SHOT = ("images", "motion", "assets", "talk", "revisions", "prompts", "mouth_marks", "boxes", "identity",
+            "sound_off")
 
 
 def edit(out: Path, change: dict, progress=None) -> dict:
@@ -460,6 +472,7 @@ def edit(out: Path, change: dict, progress=None) -> dict:
       cut         {shot, line}: the shot starts at another line (its neighbour gives or takes the lines)
       delete      {shot}: the shot before it (or after, for the first) covers its lines
       add         {line, kind?, action?}: a new shot from that line, on the same set
+      sound       {shot, cue, on}: switch one of the shot's action sounds on or off (re-cut only)
     Nothing on disk changes unless the whole edit succeeds (story.json and the stills are written at the end)."""
     from ..models import Shot
     from . import script_short, shots
@@ -553,9 +566,19 @@ def edit(out: Path, change: dict, progress=None) -> dict:
         plan.insert(index, new)
         starts.insert(index, line)
         for key, empty in (("images", None), ("motion", None), ("assets", None), ("talk", None), ("revisions", 0),
-                           ("prompts", ""), ("mouth_marks", None), ("boxes", None), ("identity", None)):
+                           ("prompts", ""), ("mouth_marks", None), ("boxes", None), ("identity", None),
+                           ("sound_off", [])):
             planned.setdefault(key, [empty] * count).insert(index, empty)
         stills, motion, talk = {index}, {index}, {index - 1, index}
+    elif op == "sound":
+        from . import foley
+
+        index, cue = shot_index(), change.get("cue")
+        if cue not in foley.CUES or not isinstance(change.get("on"), bool):
+            raise ValueError("Choose one of the shot's sounds and whether it plays")
+        off = planned.setdefault("sound_off", [[] for _ in range(count)])
+        off.extend([] for _ in range(count - len(off)))
+        off[index] = sorted(set(off[index]) - {cue}) if change["on"] else sorted(set(off[index]) | {cue})
     planned["shots"] = [shot.model_dump() for shot in plan]
     planned["problems"] = shots.check(plan)
     if stills:

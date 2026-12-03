@@ -36,6 +36,7 @@ from . import (
     captions,
     chatterbox,
     dub,
+    foley,
     kokoro,
     narration_review,
     script_graphics,
@@ -836,13 +837,19 @@ def _room_kinds(request) -> list[str] | None:
 
 
 def _room_tone(work: Path, request, frames: list[int]) -> Path | None:
-    """Story shorts (shot specs present): a room-tone bed over the whole cut, one ambience per scene."""
+    """Story shorts (shot specs present): a room-tone bed over the whole cut, one ambience per scene, with the story's
+    action sounds (foley.py) mixed in."""
     kinds = _room_kinds(request)
-    if kinds is None:
+    cues = [cue.model_dump() for cue in getattr(request, "sound_cues", None) or []]
+    if kinds is None and not cues:
         return None
-    scenes = [((end - start) / FPS, kind) for start, end, kind in zip(frames, frames[1:], kinds, strict=False)]
     seed = int(hashlib.sha256((request.preview_id or request.text).encode()).hexdigest()[:8], 16)
-    return ambient_bed.render(scenes, work / "room.wav", seed=seed)
+    if kinds is None:
+        bed = foley.silent_bed(work / "room.wav", frames[-1] / FPS)
+    else:
+        scenes = [((end - start) / FPS, kind) for start, end, kind in zip(frames, frames[1:], kinds, strict=False)]
+        bed = ambient_bed.render(scenes, work / "room.wav", seed=seed)
+    return foley.mix_into(bed, cues, seed=seed) if cues else bed
 
 
 def _render(work: Path, output: Path, visuals: list[Path], words: list[Word], boundaries: list[int],

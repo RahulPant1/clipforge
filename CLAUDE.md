@@ -299,6 +299,13 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         do it first (Stage.downloading), POST /jobs/{id}/source/restore = worker task "restore"
                         (SourceArchived.jsx button); interactive endpoints 409 with RESTORE_HINT. Real restore: 20 MB
                         in 9.2 s, same size and duration as before
+    foley.py            action sounds for stories: match(action) = verb rules ("whisks" → whir, "squints at the whisk"
+                        → nothing), ≤ PER_SHOT per shot → cues_for() in OUTPUT time (LEAD after the shot start, never on a
+                        line's first syllable, ≥ MIN_GAP, ≤ MAX_CUES, DUCK_DB under speech). Sounds: Kenney CC0 packs in
+                        data/sounds/sfx (rpg/impact/interface, License.txt each) + numpy whir/puff/splash + sfx.py whoosh/pop.
+                        mix_into() adds them to the room-tone bed (silent bed when room tone is off), peak ≤ PEAK_DBFS.
+                        ScriptShortRequest.sound_cues (part of the cut key); story.json sound_cues + sound_off; edit op
+                        "sound" {shot, cue, on} = re-cut only. STORY_SOUNDS. Cake Chaos copy: -15.1 LUFS, -5.0 dBTP
     ambient_bed.py      room tone under story shorts (requests with shot specs; SCRIPT_ROOM_TONE): kind_for(location) →
                         room | rain | city | outdoors, numpy-shaped noise (swells, droplets) at -50 / -44 / -42 / -37 dBFS
                         RMS, crossfaded on scene boundaries, seeded → mixed as the ambience input; kinds join the cut key
@@ -1080,7 +1087,13 @@ still vs S2V frames): the cute look exists in the design sheet and the composed 
   boxes disagreed (2x mattes keep floor-shadow bits that widen the cut-out). The square is now centred on the head even
   past the cut-out's edge; existing mouth marks were shifted to match and checked on close-ups. Not yet: one short
   scene each through Stories.
-- [ ] **Sound effects for actions.** Stories have room tone (ambient_bed) and a score, but no sounds for what happens
+- [x] **Sound effects for actions (built 2026-12-03, foley.py).** Kenney CC0 packs (281 files, on disk in
+  data/sounds/sfx) + numpy-made whir/puff/splash; RULE-based cues from each shot's action (verbs only), not writer free
+  text; the Stories shot editor lists each shot's sounds with a checkbox (re-cut only, ~20 s). Re-cut of a Cake Chaos
+  copy (data/story-tests/foley-test): whir in the silent lead-in (+5 dB over room tone), the flour puff ducked under
+  speech, loudness -15.1 LUFS, true peak -5.0 dBTP. Open: a writer-chosen cue list (the original plan below), local
+  text-to-audio generation, listening review.
+  Original plan: Stories have room tone (ambient_bed) and a score, but no sounds for what happens
   (a whisk whirring, flour puffing, a door, footsteps, a splash, a whoosh on a fast move). Requires: a local SFX
   library with a permissive licence (check what is on disk first; candidates: CC0 packs such as Kenney / Sonniss GDC
   bundles — verify each licence) indexed by name/tags, or local generation (e.g. a text-to-audio model — measure

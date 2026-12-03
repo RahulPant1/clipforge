@@ -326,8 +326,11 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         edges so the generator's floor band is background; threshold 3× the sheet's edge noise, 10-32 —
                         a fixed 32 lost pastel Momo; contact shadow and sheet seen between the legs dropped, pale face
                         markings kept) → head_crop() (head mass centre, not extremes: Basil's spyglass) → portrait
-                        redetailed FROM the sheet (img2img 0.3). Shots are composed, never redrawn: empty location
-                        (best-of 3: rembg finds nobody, EMPTY_MAX — a stranger walked behind Zara in the first try) +
+                        redetailed FROM the sheet (img2img 0.3). Shots are composed, never redrawn: ONE set per
+                        location for the whole story (FLUX when installed; set_prompt() = environment art, interior/
+                        exterior from ambient_bed.kind_for, cast names stripped — at CFG 1 "no people" ADDED people and
+                        the character style drew figures; best-of 3 with rembg finding nobody, EMPTY_MAX); close kinds
+                        see a CLOSE_ZOOM slice shifted by eyeline with DEPTH_BLUR (set_view) +
                         cut-out placed by LAYOUT[kind] (facing = look; two-shots face each other, sized by
                         CastMember.height, never overlapping) + contact shadow → SDXL pass at HARMONIZE 0.3 →
                         animate.py moves it. Close-ups = the portrait cut out with the SHEET's head matte (keying the

@@ -41,6 +41,12 @@ MOTION = {  # mean |frame difference| in luma levels (0-255), per shot kind
     "insert": (0.2, 6.0),
     "still": (0.0, 0.3),
     "any": (0.2, 6.0),
+    # image-to-video (LTX / Wan): 20 singles across 5 stories measured 0.9-8.3, the highest two (8.3, 7.6) checked
+    # frame by frame = head turns and expression changes with the character on model. The live-action bands above
+    # failed 10 of them; the floor still catches a frozen clip
+    "ai_speaking": (0.3, 10.0),
+    "ai_reaction": (0.3, 10.0),
+    "ai": (0.2, 12.0),
 }
 SCENE_THRESHOLD = 10.0  # scdet score that counts as a visible cut
 CUT_TOLERANCE = 1.5  # frames: a detected change this close to a planned boundary is that boundary
@@ -141,6 +147,19 @@ def caption_band(position: str | None = None, preset: str | None = None, height:
     return 0.15, max(0.0, y0), 0.85, min(1.0, y0 + text)
 
 
+WEAK_FACE = 0.75  # a detection under this score...
+FACE_LEAD = 0.1  # ...this far below the frame's strongest face is a false face (Zara's goggles: 0.64-0.73 vs 0.83)
+
+
+def real_faces(faces: list) -> list:
+    """Drop weak detections next to a clearly stronger face in the same frame (props read as faces: goggles,
+    buttons); two real people score alike and both stay."""
+    if len(faces) < 2:
+        return list(faces)
+    best = max(float(face[2]) for face in faces)
+    return [face for face in faces if float(face[2]) >= WEAK_FACE or float(face[2]) >= best - FACE_LEAD]
+
+
 def face_box(face) -> tuple[float, float, float, float] | None:
     """A detector face (cx, area, score, cy, fh, …) → (x0, y0, x1, y1) fractions; None without cy/fh."""
     if len(face) < 5 or not face[4]:
@@ -166,9 +185,15 @@ def eyeline(looks: list[float], side: str) -> tuple[float | None, bool | None]:
     return round(median, 3), median * sign >= LOOK_MIN
 
 
+EDGE_GUARD = 0.06  # seconds sampled inside each end of a shot: a seek to 91/24 s decoded the previous shot's last
+                  # frame (Tiko's close-up) and counted his face under the next shot's captions
+
+
 def _faces(video: Path, start: float, end: float):
     from .reframe import get_detector, sample_faces
 
+    if end - start > 3 * EDGE_GUARD:
+        start, end = start + EDGE_GUARD, end - EDGE_GUARD
     try:
         samples, _, _ = sample_faces(video, start, end, get_detector())
     except RuntimeError as error:  # no detector: eyeline / caption checks report passed None
@@ -208,7 +233,7 @@ def score_shot(video: Path, *, start: float = 0.0, end: float | None = None, kin
             median, ok = eyeline([s.look for s in samples if s.look is not None], look)
             checks.append(Check("eyeline", median, f"head turned {look.replace('_', ' ')}", ok))
         if band:
-            boxes = [face_box(f) for s in samples for f in s.faces]
+            boxes = [face_box(f) for s in samples for f in real_faces(s.faces)]
             shares = [covered_share(box, band) for box in boxes if box]
             worst = round(float(max(shares)), 3) if shares else None
             checks.append(Check("captions", worst, f"face under captions <= {CAPTION_FACE_MAX}",

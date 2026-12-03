@@ -107,3 +107,10 @@ def test_cast_check_uses_face_identity(clips, monkeypatch):
     monkeypatch.undo()
     monkeypatch.setattr(face_id, "_models", lambda: None)  # no model: unmeasured, never a failure
     assert face_id.cast_match(clips["moving"], 0, 1, {"asha": clips["reference"]}) == (None, None)
+
+
+def test_props_read_as_faces_are_dropped_next_to_a_real_face():
+    real, goggles, other_person = (0.5, 0.1, 0.83, 0.5, 0.4), (0.7, 0.05, 0.68, 0.1, 0.2), (0.2, 0.1, 0.81, 0.5, 0.4)
+    assert shot_qa.real_faces([real, goggles]) == [real]
+    assert shot_qa.real_faces([real, other_person]) == [real, other_person]  # two people score alike
+    assert shot_qa.real_faces([goggles]) == [goggles]  # alone, a weak face is still a face

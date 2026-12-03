@@ -105,6 +105,67 @@ def track(frames: list[np.ndarray], detector, found: list | None = None
     return [(row[:2], row[2:]) for row in every]
 
 
+PATCH_MATCH = 0.45  # normalised correlation below which the mouth patch is lost for that frame
+SEARCH = 0.7  # how far (× mouth width) the mouth may move between frames
+
+
+def to_clip(anchor: tuple[float, float, float], still: tuple[int, int], clip: tuple[int, int]
+            ) -> tuple[float, float, float]:
+    """A mouth mark (fractions of the still) → pixels in a clip frame made from it by a centred cover crop
+    (animate._fit / the motion clips scale to fill, then crop the overflow)."""
+    (sw, sh), (cw, ch) = still, clip
+    scale = max(cw / sw, ch / sh)
+    off_x, off_y = (sw * scale - cw) / 2, (sh * scale - ch) / 2
+    x, y, w = anchor
+    return x * sw * scale - off_x, y * sh * scale - off_y, w * sw * scale
+
+
+def track_patch(frames: list[np.ndarray], centre: tuple[float, float], width: float, detector=None
+                ) -> tuple[list[tuple[np.ndarray, np.ndarray]], list]:
+    """Follow the mouth from a known start (a design character's marked mouth) by matching its patch frame to frame
+    — works on faces YuNet cannot find (Tiko, Rook's beak, side views). → (corners per frame, found per frame:
+    a truthy value where the match held, None where it was lost and the last position is held)."""
+    import cv2
+
+    grey = [cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY) for frame in frames]
+    height, width_px = grey[0].shape
+    half_w, half_h = max(6, int(width * 0.8)), max(5, int(width * 0.45))
+    x, y = float(centre[0]), float(centre[1])
+
+    def cut(image, cx, cy):
+        x0, y0 = int(round(cx)) - half_w, int(round(cy)) - half_h
+        if x0 < 0 or y0 < 0 or x0 + 2 * half_w > width_px or y0 + 2 * half_h > height:
+            return None
+        return image[y0:y0 + 2 * half_h, x0:x0 + 2 * half_w].astype(np.float32)
+
+    template = cut(grey[0], x, y)
+    corners, found = [], []
+    reach = int(width * SEARCH) + 2
+    for index, image in enumerate(grey):
+        hit = index == 0 and template is not None
+        if index and template is not None:
+            x0, y0 = int(round(x)) - half_w - reach, int(round(y)) - half_h - reach
+            x0c, y0c = max(0, x0), max(0, y0)
+            window = image[y0c:min(height, y0 + 2 * (half_h + reach)), x0c:min(width_px, x0 + 2 * (half_w + reach))]
+            if window.shape[0] > template.shape[0] and window.shape[1] > template.shape[1]:
+                scores = cv2.matchTemplate(window.astype(np.float32), template, cv2.TM_CCOEFF_NORMED)
+                _, best, _, (bx, by) = cv2.minMaxLoc(scores)
+                if best >= PATCH_MATCH:
+                    x, y, hit = x0c + bx + half_w, y0c + by + half_h, True
+                    fresh = cut(image, x, y)
+                    if fresh is not None:  # adapt slowly: expression changes, a slow push grows the face
+                        template = 0.85 * template + 0.15 * fresh
+        seen = _detect(frames[index], detector) if detector is not None else None
+        if seen is not None:  # a frontal face near the tracked mouth: snap to it and restart the patch there —
+            mid = (seen[0] + seen[1]) / 2  # the patch alone drifted up to Zara's nose when LTX moved her head
+            if np.hypot(mid[0] - x, mid[1] - y) < 1.5 * width:
+                x, y, hit = float(mid[0]), float(mid[1]), True
+                template = cut(image, x, y) if cut(image, x, y) is not None else template
+        corners.append((np.array([x - width / 2, y], np.float32), np.array([x + width / 2, y], np.float32)))
+        found.append(True if hit else None)
+    return corners, found
+
+
 def open_mouth(frame: np.ndarray, left: np.ndarray, right: np.ndarray, amount: float) -> np.ndarray:
     """The frame with the jaw dropped by `amount` (0..1) below the mouth line from `left` to `right`."""
     import cv2
@@ -167,22 +228,35 @@ def _audio(narration: Path, start: float, end: float, rate: int = 16000) -> np.n
 
 
 def flap_scene(clip: Path, narration: Path, start: float, end: float, gates: list[tuple[float, float]],
-               name: str) -> dict | None:
-    """→ {"asset", "name", "frames", "speaking"}, or None when no mouth could be followed (shot unchanged).
-    gates: this character's lines, seconds from the scene start."""
+               name: str, anchor: tuple[float, float, float] | None = None,
+               still: tuple[int, int] | None = None) -> dict | None:
+    """→ {"asset", "name", "frames", "speaking", "tracker"}, or None when no mouth could be followed (unchanged).
+    gates: this character's lines, seconds from the scene start. anchor + still: the design character's mouth as
+    fractions of the still the clip starts from → patch tracking; else YuNet on every frame."""
     from . import face_id
 
-    models = face_id._models()
     frames = _frames(clip)
-    if models is None or not frames or not gates:
+    if not frames or not gates:
         return None
     needed = max(len(frames), round((end - start) * FPS))
     frames += [frames[-1]] * (needed - len(frames))  # held to the scene's length, so the mouth keeps moving
-    found = [_detect(frame, models[0]) for frame in frames]
-    corners = track(frames, models[0], found)
-    if corners is None:
-        log.info("mouth: no face to follow in %s", clip.name)
-        return None
+    if anchor and still:
+        x, y, width = to_clip(anchor, still, (frames[0].shape[1], frames[0].shape[0]))
+        models = face_id._models()
+        corners, found = track_patch(frames, (x, y), width, models[0] if models else None)
+        tracker = "design mark"
+        if sum(item is not None for item in found) < TRACK_MIN * len(frames):
+            log.info("mouth: the marked mouth was lost in %s", clip.name)
+            return None
+    else:
+        models = face_id._models()
+        if models is None:
+            return None
+        found = [_detect(frame, models[0]) for frame in frames]
+        corners, tracker = track(frames, models[0], found), "face detector"
+        if corners is None:
+            log.info("mouth: no face to follow in %s", clip.name)
+            return None
     opening = envelope(_audio(narration, start, end), 16000, needed, gates) * near_found(found)
     height, width = frames[0].shape[:2]
     relative = Path("Generated") / f"AI motion {name} (mouth).mp4"
@@ -199,4 +273,4 @@ def flap_scene(clip: Path, narration: Path, start: float, end: float, gates: lis
         if encoder.wait(timeout=300):
             raise RuntimeError("Encoding the talking shot failed")
     return {"asset": broll.asset_id(relative), "name": relative.as_posix(), "frames": needed,
-            "speaking": round(float((opening > 0).mean()), 3)}
+            "speaking": round(float((opening > 0).mean()), 3), "tracker": tracker}

@@ -104,6 +104,8 @@ def make(brief: str, cast_ids: list[str], out: Path, options: StoryOptions | Non
             plan, planned["scene_starts"], spans, planned["speakers"], meta["duration"],
             footage_seconds(options.motion), names)
         planned["coverage"] = {"story_shots": before, "shots": len(plan)}
+    if options.motion in ("ltx", "wan"):  # the cut is checked as AI motion (shots.qa_kind)
+        plan = [shot.model_copy(update={"render": "ltx"}) for shot in plan]
     planned["shots"] = [shot.model_dump() for shot in plan]
     planned["problems"] = shots.check(plan)
     planned["revisions"] = [0] * len(plan)
@@ -203,9 +205,11 @@ def _stills(out: Path, planned: dict, plan, indices: list[int], options: StoryOp
     if failed:
         raise RuntimeError(f"Image generation failed: {failed[0]}")
     prompts = planned.setdefault("prompts", [""] * len(plan))
+    marks = planned.setdefault("mouth_marks", [None] * len(plan))
     for i, item in made.items():
         planned["images"][i] = item["id"]
         prompts[i] = requests[i].prompt
+        marks[i] = item.get("mouths") or None  # design characters: where each mouth is in the still
 
 
 def _link_stills(out: Path, planned: dict) -> None:
@@ -267,13 +271,23 @@ def _talk(planned: dict, plan, indices: list[int], meta: dict, options: StoryOpt
             report("motion", 0.76, f"Talking mouth on shot {i + 1}")
             gates = speaker_gates(meta["lines"], planned["speakers"], planned["scene_starts"], i, shot.speaker,
                                   edges)
+            mark = ((planned.get("mouth_marks") or [None] * len(plan))[i] or {}).get(shot.speaker)
             try:
+                still = None
+                if mark:
+                    from PIL import Image
+
+                    from . import visuals
+
+                    with Image.open(visuals.image_path(planned["images"][i])) as picture:
+                        still = picture.size
                 talking = mouth.flap_scene(broll.library_root() / clip["name"], narration, edges[i], edges[i + 1],
-                                           gates, tag)
+                                           gates, tag, anchor=tuple(mark) if mark else None, still=still)
             except Exception as error:  # a mouth never fails a story (cv2.error is none of the usual types)
                 log.warning("Talking mouth on shot %s failed: %s", i + 1, error)
                 talking = None
-            talk[i] = {"kind": "mouth", "applied": bool(talking), **({"speaking": talking["speaking"]}
+            talk[i] = {"kind": "mouth", "applied": bool(talking), **({"speaking": talking["speaking"],
+                                                                       "tracker": talking["tracker"]}
                                                                       if talking else {})}
             if talking:
                 planned["assets"][i] = talking["asset"]
@@ -319,7 +333,7 @@ def _finish(out: Path, planned: dict, plan, meta: dict, report, timings: dict | 
 
 
 EDITS = ("line", "regenerate", "shot", "cut", "delete", "add")
-PER_SHOT = ("images", "motion", "assets", "talk", "revisions", "prompts")
+PER_SHOT = ("images", "motion", "assets", "talk", "revisions", "prompts", "mouth_marks")
 
 
 def edit(out: Path, change: dict, progress=None) -> dict:
@@ -415,7 +429,7 @@ def edit(out: Path, change: dict, progress=None) -> dict:
         plan.insert(index, new)
         starts.insert(index, line)
         for key, empty in (("images", None), ("motion", None), ("assets", None), ("talk", None), ("revisions", 0),
-                           ("prompts", "")):
+                           ("prompts", ""), ("mouth_marks", None)):
             planned.setdefault(key, [empty] * count).insert(index, empty)
         stills, motion, talk = {index}, {index}, {index - 1, index}
     planned["shots"] = [shot.model_dump() for shot in plan]

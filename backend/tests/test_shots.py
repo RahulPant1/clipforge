@@ -69,7 +69,7 @@ def test_qa_inputs_map_kinds_looks_and_keyframes():
             Shot(kind="reaction", cast=["vikram"], look="camera", render="ltx", reference_image=keyframe),
             Shot(kind="insert", render="still"), None]
     kinds, looks, references = shots.qa_inputs(plan)
-    assert kinds == ["establishing", "speaking", "reaction", "still", "any"]
+    assert kinds == ["ai", "speaking", "ai_reaction", "still", "any"]  # LTX shots use the AI motion bands
     assert looks == [None, "screen_right", None, None, None]  # "camera" has no side to check
     assert references[2] == visuals.image_path(keyframe) and references.count(None) == 4
 
@@ -188,3 +188,21 @@ def test_two_shot_sends_one_face_reference_per_person_in_screen_order(monkeypatc
     assert "Asha on the left, Kabir on the right" in request.prompt
     assert cast.get("kabir").description in request.faces[1].prompt
     assert shots.visual_prompt(Shot(kind="two_shot", cast=["asha", "bolt"])).faces == []  # animated: no face pass
+
+
+def test_ai_motion_shots_get_their_own_motion_bands():
+    from app.pipeline import shot_qa
+
+    talking = Shot(kind="close_up", cast=["asha"], speaker="asha", render="ltx")
+    assert shots.qa_kind(talking) == "ai_speaking"
+    assert shots.qa_kind(Shot(kind="reaction", cast=["asha"], render="ltx")) == "ai_reaction"
+    assert shots.qa_kind(Shot(kind="wide", cast=["asha"], render="ltx")) == "ai"
+    assert shots.qa_kind(talking.model_copy(update={"render": "pan_zoom"})) == "speaking"  # unchanged elsewhere
+    low, high = shot_qa.MOTION["ai_speaking"]
+    assert low <= 8.3 <= high and low > 0  # a measured head turn passes; a frozen clip still fails
+
+
+def test_design_characters_have_no_eyeline_check():
+    _, looks, _ = shots.qa_inputs([Shot(kind="close_up", cast=["zara"], speaker="zara", look="screen_right"),
+                                   Shot(kind="close_up", cast=["asha"], speaker="asha", look="screen_right")])
+    assert looks == [None, "screen_right"]  # composed designs: set by mirroring, not measured

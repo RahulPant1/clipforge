@@ -219,6 +219,9 @@ def sample_faces(video: Path, start: float, end: float, detector: FaceDetector,
             t = cap.get(cv2.CAP_PROP_POS_MSEC) / 1000 - start
             if t > duration:
                 break
+            if t < -0.5 / fps:  # the seek landed on an earlier keyframe: that frame belongs to the shot before
+                idx += 1        # (Check shots counted the previous close-up's face under this shot's captions)
+                continue
             scale = DETECT_WIDTH / frame.shape[1]
             small = cv2.resize(frame, (DETECT_WIDTH, int(frame.shape[0] * scale)))
             hsv = cv2.cvtColor(small, cv2.COLOR_BGR2HSV)

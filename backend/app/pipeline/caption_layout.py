@@ -14,7 +14,8 @@ from . import shot_qa
 
 log = logging.getLogger(__name__)
 
-SAMPLE_FPS = 2.0
+SAMPLE_FPS = 4.0  # 2/s missed the in-between positions of an AI-animated head (Check shots then found 5-14 %)
+FACE_PAD = 0.12  # face boxes grown by this share of their height above and below: a chin moves between samples
 MIN_FACE = 0.08  # face height as a share of the frame
 PLAN_LINES = 1  # chunks are a few words (one line); two would leave no room under a landscape close-up
 CANDIDATES = {  # tried in order; "low" only on landscape (portrait keeps clear of the Shorts bottom UI)
@@ -44,7 +45,7 @@ def scene_faces(video: Path, sample_fps: float = SAMPLE_FPS) -> list[tuple[float
                     break
                 scale = DETECT_WIDTH / frame.shape[1]
                 small = cv2.resize(frame, (DETECT_WIDTH, int(frame.shape[0] * scale)))
-                for face in detector.detect(small):
+                for face in shot_qa.real_faces(detector.detect(small)):
                     box = shot_qa.face_box(face)
                     if box and box[3] - box[1] >= MIN_FACE:
                         boxes.append(tuple(float(value) for value in box))
@@ -54,14 +55,23 @@ def scene_faces(video: Path, sample_fps: float = SAMPLE_FPS) -> list[tuple[float
         capture.release()
 
 
-def worst_cover(boxes, position: str, preset: str | None, height: int) -> float:
+def _padded(box):
+    pad = (box[3] - box[1]) * FACE_PAD
+    return box[0], max(0.0, box[1] - pad), box[2], min(1.0, box[3] + pad)
+
+
+def worst_cover(boxes, position: str, preset: str | None, height: int, pad: bool = False) -> float:
     band = shot_qa.caption_band(position, preset, height=height, lines=PLAN_LINES)
-    return max((shot_qa.covered_share(box, band) for box in boxes), default=0.0)
+    return max((shot_qa.covered_share(_padded(box) if pad else box, band) for box in boxes), default=0.0)
 
 
 def choose(boxes, requested: str, preset: str | None, height: int, landscape: bool) -> tuple[str, float]:
-    """(position, worst share of a face under it) for one scene's face boxes."""
+    """(position, worst share of a face under it) for one scene's face boxes: the first position clear of every
+    face even with FACE_PAD margin, else the first clear of the faces as sampled, else the least covered."""
     options = CANDIDATES.get((requested, landscape), (requested,))
+    for position in options:
+        if worst_cover(boxes, position, preset, height, pad=True) <= shot_qa.CAPTION_FACE_MAX:
+            return position, round(worst_cover(boxes, position, preset, height), 3)
     scored = []
     for position in options:
         share = worst_cover(boxes, position, preset, height)

@@ -85,6 +85,8 @@ def qa_kind(shot: Shot | None) -> str:
         return "any"
     if shot.render == "still":
         return "still"
+    if shot.render == "ltx":  # AI motion (LTX or Wan) moves more than live action: its own bands
+        return "ai_reaction" if shot.kind == "reaction" else "ai_speaking" if shot.speaker else "ai"
     if shot.kind == "reaction":
         return "reaction"
     if shot.speaker and shot.kind in ("close_up", "over_shoulder", "two_shot"):
@@ -109,10 +111,20 @@ def portraits(shot: Shot | None) -> dict[str, Path] | None:
     return found or None
 
 
+def _designed(shot: Shot) -> bool:
+    """All design characters (composite.py): their eyeline is set by mirroring the design, and measuring it is
+    noise on these near-frontal faces — a still Zara close-up read +0.12 and -0.12 on alternate samples."""
+    try:
+        return bool(shot.cast) and all(cast.get(ident).design for ident in shot.cast)
+    except KeyError:
+        return False
+
+
 def qa_inputs(shots: list[Shot | None]) -> tuple[list[str], list[str | None], list[Path | None]]:
     """(kinds, looks, references) for shot_qa.score_cut, one per scene (portraits() gives the cast check)."""
     kinds = [qa_kind(shot) for shot in shots]
-    looks = [shot.look if shot and shot.look in ("screen_left", "screen_right") else None for shot in shots]
+    looks = [shot.look if shot and shot.look in ("screen_left", "screen_right") and not _designed(shot) else None
+             for shot in shots]
     references = []
     for shot in shots:
         path = None

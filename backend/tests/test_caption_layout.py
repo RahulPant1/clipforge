@@ -56,3 +56,10 @@ def test_plan_keeps_requested_position_when_detection_fails(tmp_path, monkeypatc
         {"position": "middle", "covered": None, "faces": None}]
     monkeypatch.setattr(caption_layout, "scene_faces", lambda video, sample_fps=2: [CLOSE_UP])
     assert caption_layout.plan([tmp_path / "a.mp4"], None, None, 608, True)[0]["position"] == "low"
+
+
+def test_a_position_with_room_to_move_wins_over_a_tight_fit():
+    """A chin just above the bottom band (Check shots then found 5-14 % as the animated head moved)."""
+    chin = (0.3, 0.35, 0.7, 0.705)  # bottom band starts at 0.719 on 1280: clear by a hair
+    position, covered = caption_layout.choose([chin], "bottom", None, 1280, landscape=False)
+    assert position == "top" and covered == 0

@@ -217,7 +217,7 @@ def test_captions_move_off_faces_per_scene(engines, tmp_path, monkeypatch):
     assert script_short._cut_key(planned) != token  # shots choose the room tone, so they are part of the cut
     _, _, planned_token = script_short.preview_cut(planned)
     planned = planned.model_copy(update={"cut_token": planned_token})
-    assert [shot["kind"] for shot in script_short.check_cut(planned)["shots"]] == ["establishing", "reaction"]
+    assert [shot["kind"] for shot in script_short.check_cut(planned)["shots"]] == ["establishing", "ai_reaction"]
 
     monkeypatch.setattr(settings, "script_captions_avoid_faces", False)
     assert script_short._cut_key(request) != token  # the setting is part of the cached cut

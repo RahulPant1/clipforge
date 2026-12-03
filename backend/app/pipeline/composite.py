@@ -43,7 +43,7 @@ SET_STYLE = ("high-end 3D animated feature film background art, environment desi
              "dressing, rich global illumination, warm cinematic lighting, wide shot at eye level, empty and quiet")
 CLOSE_ZOOM = 1.5  # close kinds see a 1/1.5 slice of the shared set...
 DEPTH_BLUR = 0.006  # ...blurred by this share of the width (a long lens): the character stays the sharp subject
-HEAD_ROOM = (0.02, 0.22)  # where the head square's top may sit, as a share of the frame height
+HEAD_ROOM = (0.02, 0.14)  # head square top, share of the frame height: 0.22 put a 9:16 chin on the captions (0.72-0.78)
 
 
 def design_prompt(member: CastMember) -> VisualPrompt:
@@ -177,17 +177,21 @@ def _edge_fade(size: int, share: float = 0.1) -> Image.Image:
     return Image.fromarray((np.minimum.outer(ramp, ramp) * 255).astype(np.uint8))
 
 
-def _layer(member: CastMember, source: str, height_px: int, flip: bool) -> tuple[Image.Image, tuple[int, ...]]:
-    """(RGBA piece, anchor box in it). Body: the whole cut-out. Head: the full-body cut-out scaled so its head square
-    is `height_px`, with the redetailed portrait laid over that square (faded at the square's edges) — the
-    character's own silhouette continues past the square, where a square crop showed hard straight sides."""
+def _layer(member: CastMember, source: str, height_px: int, flip: bool
+           ) -> tuple[Image.Image, tuple[int, ...], tuple[float, float, float] | None]:
+    """(RGBA piece, anchor box in it, head square (x, y, side) in it — where the portrait's pixels are, so a mouth
+    marked on the portrait can be found in the shot). Body: the whole cut-out. Head: the full-body cut-out scaled so
+    its head square is `height_px`, with the redetailed portrait laid over that square (faded at the square's edges)
+    — the character's own silhouette continues past the square, where a square crop showed hard straight sides."""
     with Image.open(visuals.image_path(member.images[0])) as picture:
         piece = matte(picture)
-    box = _head_box(piece) if source == "head" else None
+    head = _head_box(piece)
+    box = head if source == "head" else None
     if box is None:
         scale = height_px / piece.height
         piece = piece.resize((max(1, round(piece.width * scale)), height_px), Image.LANCZOS)
         anchor = (0, 0, piece.width, piece.height)
+        square = (head[0] * scale, head[1] * scale, head[2] * scale) if head else None
     else:
         left, top, side = box
         scale = height_px / side
@@ -203,10 +207,11 @@ def _layer(member: CastMember, source: str, height_px: int, flip: bool) -> tuple
         shape = ImageChops.multiply(shape, piece.getchannel("A").filter(ImageFilter.MinFilter(5)))
         piece = Image.composite(under, piece, shape)
         anchor = (x, y, x + height_px, y + height_px)
+        square = (float(x), float(y), float(height_px))
     if flip:
         piece = ImageOps.mirror(piece)
         anchor = (piece.width - anchor[2], anchor[1], piece.width - anchor[0], anchor[3])
-    return piece, anchor
+    return piece, anchor, square
 
 
 def _shadow(size: tuple[int, int], centre_x: int, baseline: int, width: int) -> Image.Image:
@@ -218,9 +223,10 @@ def _shadow(size: tuple[int, int], centre_x: int, baseline: int, width: int) -> 
     return shadow.filter(ImageFilter.GaussianBlur(width // 12 + 1))
 
 
-def compose(background: Image.Image, shot: Shot) -> Image.Image:
+def compose(background: Image.Image, shot: Shot, mouths: dict | None = None) -> Image.Image:
     """Place the shot's design characters into an empty location by shot kind; facing follows the planned look
-    (design sheets face image-right in three-quarter view; screen_left mirrors them)."""
+    (design sheets face image-right in three-quarter view; screen_left mirrors them). `mouths` (a dict) is filled
+    with ident → [x, y, width] as fractions of the frame for characters whose portrait has a mouth mark."""
     frame = background.convert("RGB").copy()
     width, height = frame.size
     share, baseline, source = LAYOUT.get(shot.kind, LAYOUT["wide"])
@@ -229,14 +235,15 @@ def compose(background: Image.Image, shot: Shot) -> Image.Image:
     tallest = max(member.height for member in members)
     if source == "head":
         share = min(share, HEAD_MAX_WIDTH * width / height)
+    flips = [shot.look == "screen_left" if len(members) == 1 else index == 1 for index in range(len(members))]
     layers = [_layer(member, source, round(height * share * (member.height / tallest if len(members) > 1 else 1)),
-                     flip=shot.look == "screen_left" if len(members) == 1 else index == 1)
-              for index, member in enumerate(members)]
-    crowded = sum(anchor[2] - anchor[0] for _, anchor in layers) / (width * 0.94)
+                     flip=flip) for member, flip in zip(members, flips, strict=True)]
+    crowded = sum(anchor[2] - anchor[0] for _, anchor, _ in layers) / (width * 0.94)
     if len(layers) > 1 and crowded > 1:  # side by side without covering each other (Tiko's tail hid Zara's arm)
         layers = [(piece.resize((max(1, round(piece.width / crowded)), max(1, round(piece.height / crowded))),
-                                Image.LANCZOS), tuple(round(v / crowded) for v in anchor)) for piece, anchor in layers]
-    for x, (piece, anchor) in zip(slots, layers, strict=True):
+                                Image.LANCZOS), tuple(round(v / crowded) for v in anchor),
+                   tuple(v / crowded for v in square) if square else None) for piece, anchor, square in layers]
+    for member, flip, x, (piece, anchor, square) in zip(members, flips, slots, layers, strict=True):
         left = round(x * width - (anchor[0] + anchor[2]) / 2)  # the anchor (body, or head square) sits on the slot
         top = round(height * baseline) - anchor[3]
         if source == "head":  # a fixed baseline put 9:16 heads low and pushed landscape heads off the top
@@ -246,6 +253,13 @@ def compose(background: Image.Image, shot: Shot) -> Image.Image:
             shade = _shadow(frame.size, round(x * width), round(height * baseline), piece.width)
             frame.paste(Image.new("RGB", frame.size, (20, 16, 12)), (0, 0), shade)
         frame.paste(piece, (left, top), piece)
+        if mouths is not None and square and member.mouth:
+            mx, my, mw = member.mouth
+            sx, sy, side = square
+            if flip:  # the square sits mirrored in the flipped piece, and the mouth inside it too
+                sx, mx = piece.width - sx - side, 1 - mx
+            mouths[member.id] = [round((left + sx + mx * side) / width, 4), round((top + sy + my * side) / height, 4),
+                                 round(mw * side / width, 4)]
     return frame
 
 
@@ -326,10 +340,12 @@ def shot_images(plan: list[Shot], prompts: list[str], *, aspect: str = "portrait
     by_place = {**known, **{key: item["id"] for key, item in zip(missing, backgrounds, strict=True)}}
     if keep:
         sets.update(by_place)
-    composites = []
+    composites, marks = [], []
     for shot, where in zip(plan, places, strict=True):
+        found = {}
         with Image.open(visuals.image_path(by_place[where.lower()])) as picture:
-            composites.append(_save_png(compose(set_view(picture, shot), shot)))
+            composites.append(_save_png(compose(set_view(picture, shot), shot, found)))
+        marks.append(found)
     if not keep:
         for ident in by_place.values():
             visuals.discard(ident)
@@ -338,7 +354,7 @@ def shot_images(plan: list[Shot], prompts: list[str], *, aspect: str = "portrait
                                 for i in range(len(plan))])
     for ident in composites:
         visuals.discard(ident)
-    return blended
+    return [{**item, "mouths": found} for item, found in zip(blended, marks, strict=True)]  # blend keeps geometry
 
 
 def is_design_shot(shot: Shot) -> bool:

@@ -136,3 +136,23 @@ def test_one_set_per_location_shared_by_its_shots(monkeypatch, tmp_path):
     assert "workshop, interior" in calls[0][0].prompt and "Zara" not in calls[0][0].prompt
     assert "the rooftop, exterior" in calls[0][1].prompt and "no people" not in calls[0][1].prompt
     assert composite.place("Zara’s workshop", ["Zara"]) == "workshop" and composite.place(None, []) == "a cozy room"
+
+
+def test_compose_reports_where_a_marked_mouth_lands(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    body = sheet()
+    portrait = composite.head_crop(composite.matte(body))
+    member = CastMember(id="a", name="A", kind="animated", description="x", design=True,
+                        images=[save(body), save(portrait)], mouth=[0.3, 0.6, 0.2])
+    monkeypatch.setattr(cast, "get", lambda ident: member)
+    background = Image.new("RGB", (720, 1280), (20, 40, 160))
+    right, left = {}, {}
+    composite.compose(background, Shot(kind="close_up", cast=["a"], look="screen_right"), right)
+    composite.compose(background, Shot(kind="close_up", cast=["a"], look="screen_left"), left)
+    assert 0 < right["a"][0] < 1 and 0 < right["a"][1] < 1
+    assert abs(left["a"][1] - right["a"][1]) < 1e-3 and left["a"][0] != right["a"][0]  # mirrored: other side
+    plain = member.model_copy(update={"mouth": None})
+    monkeypatch.setattr(cast, "get", lambda ident: plain)
+    none = {}
+    composite.compose(background, Shot(kind="close_up", cast=["a"]), none)
+    assert none == {}

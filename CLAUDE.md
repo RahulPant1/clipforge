@@ -337,7 +337,12 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         TRACK_MIN of frames or the shot is left alone; envelope() = narration loudness inside the
                         speaker's OWN lines (gates), fast attack/slower release, shut 2 frames after a line;
                         open_mouth() = jaw/lower lip remapped down (OPEN_MAX × mouth width) + dark interior with a teeth
-                        hint; opens only near real detections (near_found). Clip held to the scene length first
+                        hint; opens only near real detections (near_found). Clip held to the scene length first.
+                        DESIGN characters: CastMember.mouth = [x, y, width] marked once on the portrait
+                        (cast_starter.json); composite.compose() reports where it lands in the still (mirroring, two-
+                        shots, crowding), story.json mouth_marks; track_patch() follows that patch frame to frame
+                        (Tiko, Rook's beak: no face for YuNet) and snaps to YuNet's mouth whenever a frontal face is
+                        near (the patch alone drifted to Zara's nose under LTX motion). Run 3: 4/4 speaking shots
     series.py           series = data/series/<id>.json (cast, template, logline, sets, music, episodes). previously()
                         = logline + last PREVIOUSLY episodes' dialogue → writer ("never repeat a plot");
                         add_episode() keeps the FIRST set per place and the first theme (30 s ACE-Step) for every later

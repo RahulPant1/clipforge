@@ -45,3 +45,20 @@ def test_tracking_gives_up_when_the_face_is_mostly_lost():
     found = [(np.array([10, 50.0]), np.array([30, 50.0]))] * 6 + [None] * 4
     corners = mouth.track([None] * 10, None, found)
     assert len(corners) == 10 and abs(corners[9][1][0] - 30) < 1e-3  # gaps hold the last mouth
+
+
+def test_a_mark_on_the_still_maps_into_the_cropped_clip():
+    x, y, w = mouth.to_clip((0.5, 0.5, 0.1), still=(768, 1344), clip=(720, 1280))
+    assert abs(x - 360) < 1 and abs(y - 640) < 1 and abs(w - 73.1) < 1  # cover crop: centre stays centre
+
+
+def test_patch_tracking_follows_a_mouth_the_detector_cannot_see():
+    rng = np.random.default_rng(0)
+    base = (rng.random((240, 240, 3)) * 255).astype(np.uint8)  # fur-like texture: no face for YuNet
+    frames = [np.roll(base, shift=(2 * i, 3 * i), axis=(0, 1)) for i in range(10)]  # the head drifts
+    corners, found = mouth.track_patch(frames, (120.0, 120.0), 30.0)
+    assert all(found)
+    left, right = corners[-1]
+    assert abs((left[0] + right[0]) / 2 - (120 + 27)) <= 1 and abs(left[1] - (120 + 18)) <= 1
+    lost, seen = mouth.track_patch([base] + [np.zeros_like(base)] * 5, (120.0, 120.0), 30.0)
+    assert seen[0] and not any(seen[1:]) and abs(lost[-1][0][0] - 105) < 1e-3  # lost → holds the last place

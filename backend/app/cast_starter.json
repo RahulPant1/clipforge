@@ -1,5 +1,5 @@
 {
- "note": "Original starter cast for Script → Short stories. Every character is invented (no real people, no existing franchise characters). Reference portraits are generated locally with the configured SDXL checkpoint from these exact prompts and seeds (python -m app.pipeline.cast --build). Descriptions are injected into every shot prompt that features the character, so keep them to stable traits: face, hair, build, signature clothing, palette.",
+ "note": "Original starter cast for Script → Short stories. Every character is invented (no real people, no existing franchise characters). Reference portraits are generated locally with the configured SDXL checkpoint from these exact prompts and seeds (python -m app.pipeline.cast --build). Descriptions are injected into every shot prompt that features the character, so keep them to stable traits: face, hair, build, signature clothing, palette. mouth = [x, y, width] of a design character's mouth on its portrait (fractions), marked by eye once: talking shots find the mouth from it (mouth.py).",
  "styles": {
   "photo": "cinematic film still, natural skin texture, soft practical lighting, 35mm photograph, shallow depth of field",
   "animated": "3D animated feature film still, stylized proportions, soft subsurface shading, expressive eyes, warm cinematic lighting",
@@ -123,7 +123,12 @@
    "seed": 3301,
    "design": true,
    "description": "small red panda explorer, fluffy rust-red fur with cream face markings, big round amber eyes, striped bushy tail, green knitted scarf, worn brown leather satchel across the chest",
-   "height": 0.55
+   "height": 0.55,
+   "mouth": [
+    0.53,
+    0.665,
+    0.24
+   ]
   },
   {
    "id": "zara",
@@ -134,7 +139,12 @@
    "seed": 3302,
    "design": true,
    "description": "10-year-old girl inventor, warm brown skin, two big curly hair puffs, brass goggles pushed up on her forehead, bright orange overalls over a white t-shirt, grease smudge on one cheek, red sneakers",
-   "height": 0.75
+   "height": 0.75,
+   "mouth": [
+    0.55,
+    0.64,
+    0.14
+   ]
   },
   {
    "id": "basil",
@@ -145,7 +155,12 @@
    "seed": 3303,
    "design": true,
    "description": "elderly sea turtle captain standing upright, wrinkled olive-green skin, mossy patterned shell, navy blue captain's coat with gold buttons, white captain's hat, small round spectacles, brass spyglass",
-   "height": 0.8
+   "height": 0.8,
+   "mouth": [
+    0.55,
+    0.745,
+    0.45
+   ]
   },
   {
    "id": "momo",
@@ -156,7 +171,12 @@
    "seed": 3304,
    "design": true,
    "description": "small round pastel-pink mochi creature, soft squishy body, huge shiny black eyes, tiny stubby arms and feet, rosy cheeks, a little green leaf sprouting from the top of its head",
-   "height": 0.35
+   "height": 0.35,
+   "mouth": [
+    0.25,
+    0.875,
+    0.14
+   ]
   },
   {
    "id": "rook",
@@ -167,7 +187,12 @@
    "seed": 3305,
    "design": true,
    "description": "small robot crow, matte charcoal-grey metal body, copper wing panels with visible rivets, glowing cyan round eyes, short brass beak, thin jointed legs",
-   "height": 0.45
+   "height": 0.45,
+   "mouth": [
+    0.42,
+    0.52,
+    0.32
+   ]
   },
   {
    "id": "ines",
@@ -178,7 +203,12 @@
    "seed": 3306,
    "design": true,
    "description": "stylized elderly woman baker, short and round, warm tan skin, silver hair in a tidy bun, rosy cheeks, half-moon glasses, flour-dusted pale blue apron over a mustard-yellow dress",
-   "height": 0.85
+   "height": 0.85,
+   "mouth": [
+    0.33,
+    0.585,
+    0.15
+   ]
   }
  ]
 }

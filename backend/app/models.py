@@ -731,6 +731,27 @@ class StoryJobRequest(BaseModel):
     lipsync: bool = False
     music: bool = True
     expressive: bool = False
+    template: str = Field("dialogue", pattern=r"^[a-z0-9_-]{1,40}$")
+    series: str | None = Field(None, pattern=r"^[a-f0-9]{10}$")
+
+
+class SeriesRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    logline: str = Field("", max_length=400)
+    cast: list[str] = Field(min_length=1, max_length=4)
+    template: str = Field("dialogue", pattern=r"^[a-z0-9_-]{1,40}$")
+
+
+class StoryEditRequest(BaseModel):
+    """One change to a finished story (story_job.edit)."""
+    op: Literal["line", "regenerate", "shot", "cut", "delete", "add"]
+    shot: int | None = Field(None, ge=0, le=40)
+    line: int | None = Field(None, ge=0, le=60)
+    text: str | None = Field(None, max_length=240)
+    kind: ShotKind | None = None
+    look: ShotLook | None = None
+    action: str | None = Field(None, max_length=600)
+    what: Literal["image", "motion"] = "image"
 
 
 class StoryRequest(BaseModel):
@@ -820,11 +841,11 @@ class ScriptShortRequest(ScriptNarrationRequest, ScriptCaptionOptions):
     draft_id: str | None = Field(None, pattern=r"^[0-9a-f]{10}$")
     publish: StudioPublishOptions | None = None
     title: str = Field("Script short", max_length=120)
-    assets: list[str] = Field(min_length=1, max_length=6)
+    assets: list[str] = Field(min_length=1, max_length=16)  # story coverage cuts more often than the 6-scene editor
     preview_id: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")
-    scene_starts: list[int] | None = Field(None, max_length=6)
-    scene_offsets: list[float | None] | None = Field(None, max_length=6)
-    shots: list[Shot | None] | None = Field(None, max_length=6)  # per scene, for Check shots
+    scene_starts: list[int] | None = Field(None, max_length=16)
+    scene_offsets: list[float | None] | None = Field(None, max_length=16)
+    shots: list[Shot | None] | None = Field(None, max_length=16)  # per scene, for Check shots
 
 
 class ScriptShortDraft(ScriptCaptionOptions):

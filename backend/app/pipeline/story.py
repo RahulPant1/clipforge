@@ -66,8 +66,14 @@ def _schema(ids: list[str]) -> dict:
     }}
 
 
-def _prompt(brief: str, members) -> str:
+def _prompt(brief: str, members, template: dict | None = None, previously: str = "") -> str:
     people = [{"id": m.id, "name": m.name, "looks": m.description} for m in members]
+    solo = len(members) == 1
+    framing = ("Open with a wide shot of the character, then close-ups; add an insert of an object they mention "
+               "if it helps. " if solo else
+               "Open with ONE two_shot of both characters (cast = both), then singles: a "
+               "close_up or over_shoulder on whoever speaks and a reaction shot of the listener for the key line. ")
+    extra = "".join(f"{part}\n" for part in ((template or {}).get("guidance", ""), previously) if part)
     return (
         "Write a 15-30 second dialogue scene for a vertical short, from the brief below, using ONLY these "
         f"characters. About 55 spoken words in total (never under {MIN_WORDS}), 8-12 lines, each line said by "
@@ -81,9 +87,9 @@ def _prompt(brief: str, members) -> str:
         "Example of the style (different topic, do not reuse): "
         "A: \"You kept the receipt.\" B: \"In case it didn't fit.\" A: \"It fits.\" B: \"Then why is it in "
         "the box?\"\n"
+        + extra +
         "Then plan 3-6 shots like a film editor: each shot starts at a line (first_line, 0 first, increasing) and "
-        "lasts until the next shot. Open with ONE two_shot of both characters (cast = both), then singles: a "
-        "close_up or over_shoulder on whoever speaks and a reaction shot of the listener for the key line. "
+        "lasts until the next shot. " + framing +
         "cast = who is "
         "visible; speaker = who talks in that shot (omit for reactions and establishing). location = one short "
         "place description reused across shots; action = what the visible character does, physically.\n"
@@ -99,7 +105,8 @@ def _sides(ordered: list[str]) -> dict[str, str]:
     return sides
 
 
-def build(raw: dict, ids: list[str], *, two_shots: bool | None = None) -> dict:
+def build(raw: dict, ids: list[str], *, two_shots: bool | None = None, look: str | None = None,
+          pause: float = TURN_PAUSE) -> dict:
     """Validate and repair Gemma's story (pure: tested without a model). two_shots: keep shots with two humans
     (visuals' per-face identity pass); default = when the face adapter is installed."""
     if two_shots is None:
@@ -152,37 +159,44 @@ def build(raw: dict, ids: list[str], *, two_shots: bool | None = None) -> dict:
             action = f"seen over the blurred shoulder of {others[0]} in the foreground, {shot.action.strip()}"
             shot = shot.model_copy(update={"action": action[:300]})
         focus = speaker or (visible[0] if len(visible) == 1 else None)
-        look = sides.get(focus) if focus and kind not in ("establishing", "wide", "insert") else None
-        planned.setdefault(start, Shot(kind=kind, cast=visible, speaker=speaker, look=look,
+        eyeline = sides.get(focus) if focus and kind not in ("establishing", "wide", "insert") else None
+        if look and len(visible) == 1:  # talk-to-camera formats (POV, explainer)
+            eyeline = look
+        planned.setdefault(start, Shot(kind=kind, cast=visible, speaker=speaker, look=eyeline,
                                        location=shot.location.strip(), action=shot.action.strip(), render="pan_zoom"))
     if 0 not in planned:  # the first line always opens a shot: its speaker
-        planned[0] = Shot(kind="close_up", cast=[speakers[0]], speaker=speakers[0], look=sides.get(speakers[0]),
+        planned[0] = Shot(kind="close_up", cast=[speakers[0]], speaker=speakers[0],
+                          look=look or sides.get(speakers[0]),
                           render="pan_zoom",
                           location=next((s.location for s in planned.values() if s.location), ""))
     starts = sorted(planned)[:6]
     plan = [planned[start] for start in starts]
     voices = {index: cast.get(ident).voice for index, ident in enumerate(speakers) if cast.get(ident).voice}
-    pauses = {index: TURN_PAUSE for index in range(1, len(lines)) if speakers[index] != speakers[index - 1]}
+    pauses = {index: pause for index in range(1, len(lines)) if speakers[index] != speakers[index - 1]}
     return {"title": story.title.strip(), "text": "\n".join(lines), "speakers": speakers, "line_voices": voices,
             "pauses": pauses, "scene_starts": starts, "shots": [shot.model_dump() for shot in plan],
             "words": words, "problems": shots.check(plan)}
 
 
-def write(brief: str, ids: list[str], llm: LLM) -> dict:
+def write(brief: str, ids: list[str], llm: LLM, *, template: dict | None = None, previously: str = "") -> dict:
+    """template: a story_templates.json format; previously: series context (series.previously)."""
     if not brief.strip():
         raise ValueError("Enter a brief")
     if not 1 <= len(ids) <= 4 or len(set(ids)) != len(ids):
         raise ValueError("Choose one to four different characters")
     members = [cast.get(ident) for ident in ids]
-    raw = llm.chat_json(_prompt(brief, members), _schema(ids), temperature=0.6, think=settings.content_think)
-    result = build(raw, ids)
+    shape = {"look": (template or {}).get("look"), "pause": (template or {}).get("pause", TURN_PAUSE)}
+    prompt = _prompt(brief, members, template, previously)
+    raw = llm.chat_json(prompt, _schema(ids), temperature=0.6, think=settings.content_think)
+    result = build(raw, ids, **shape)
     for _ in range(2):  # qwen3:8b writes short; ask again (with the count) and keep the longest draft
         if result["words"] >= MIN_WORDS:
             break
-        longer = _prompt(brief, members) + (f"\nYour last draft had only {result['words']} words. Write a fuller "
+        longer = prompt + (f"\nYour last draft had only {result['words']} words. Write a fuller "
                                             f"scene of about 55 words: add lines, not longer speeches.")
         try:
-            retry = build(llm.chat_json(longer, _schema(ids), temperature=0.6, think=settings.content_think), ids)
+            retry = build(llm.chat_json(longer, _schema(ids), temperature=0.6, think=settings.content_think), ids,
+                          **shape)
         except RuntimeError:
             break
         if retry["words"] > result["words"]:

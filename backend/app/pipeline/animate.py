@@ -157,7 +157,7 @@ def _fit(picture: Image.Image, size: tuple[int, int]) -> Image.Image:
 
 def animate_many(items: list[tuple[str, str, float]], *, engine: str = "ltx", aspect: str = "portrait",
                  seed: int | None = None, progress=None, portraits: list[dict | None] | None = None,
-                 attempts: int = 1) -> list[dict]:
+                 attempts: int = 1, variant: int = 0) -> list[dict]:
     """items = [(still image id, shot prompt, seconds)] → one ComfyUI session, one model load. Each result:
     {"asset": B-roll id, "name", "seconds" (generation), "frames", "cast", "tries"} or {"error"}.
     portraits[i] = {cast id: portrait path} (shots.portraits): the clip must keep every face (face_id.cast_match,
@@ -185,7 +185,7 @@ def animate_many(items: list[tuple[str, str, float]], *, engine: str = "ltx", as
                     graph = (ltx_graph if engine == "ltx" else wan_graph)(
                         upload, motion_prompt(prompt), base_seed + attempt * visuals.RETRY_SEED_STEP, frames, size)
                     video = visuals._run_graph(session, base, graph, output="13", timeout=1800, limit=200 * 2**20)
-                    saved = _save(video, image_id, engine, out_size, take=attempt)
+                    saved = _save(video, image_id, engine, out_size, take=attempt, variant=variant)
                     scores, ok = _cast_check(saved["name"], frames, expected)
                     saved.update(cast=scores, passed=ok, tries=attempt + 1)
                     if best is None or _rank(saved) > _rank(best):
@@ -218,8 +218,10 @@ def _cast_check(name: str, frames: int, expected: dict | None) -> tuple[dict | N
     return face_id.cast_match(broll.library_root() / name, 0.0, frames / FPS, expected)
 
 
-def _save(video: bytes, image_id: str, engine: str, size: tuple[int, int], take: int = 0) -> dict:
-    suffix = (", landscape" if size[0] > size[1] else "") + (f", take {take + 1}" if take else "")
+def _save(video: bytes, image_id: str, engine: str, size: tuple[int, int], take: int = 0, variant: int = 0) -> dict:
+    """variant: a re-made shot's revision (story edits), so a new take never overwrites the clip a cut used."""
+    suffix = (", landscape" if size[0] > size[1] else "") + (f", take {take + 1}" if take else "") + (
+        f", v{variant}" if variant else "")
     relative = Path("Generated") / f"AI motion {image_id[:12]} ({engine}{suffix}).mp4"
     output = broll.library_root() / relative
     output.parent.mkdir(parents=True, exist_ok=True)

@@ -40,6 +40,10 @@ class StoryOptions:
     attempts: int = 3
     seed: int | None = None
     upscale: bool = False
+    template: str = "dialogue"  # a story_templates.json format
+    series: str | None = None  # make this story the next episode of a series (series.py)
+    coverage: bool = True  # split scenes longer than their footage into covered parts (coverage.py)
+    mouths: bool = True  # animated speakers get a talking mouth from their own lines (mouth.py)
 
 
 def _write(path: Path, data) -> None:
@@ -49,9 +53,10 @@ def _write(path: Path, data) -> None:
 
 def make(brief: str, cast_ids: list[str], out: Path, options: StoryOptions | None = None, progress=None,
          llm_factory=None) -> dict:
-    """Run the chain; progress(stage, fraction 0..1, message). Raises RuntimeError on a failed stage."""
-    from ..models import ScriptNarrationRequest, ScriptShortRequest, Shot
-    from . import animate, broll, music, script_short, shots, story, visuals
+    """Run the chain; progress(stage, fraction 0..1, message). Raises RuntimeError on a failed stage.
+    story.json keeps everything an edit needs (images, motion clips, final assets, narration take, score)."""
+    from ..models import Shot
+    from . import cast, coverage, music, series, sfx, shots, story
     from .llm import OllamaClient
 
     options = options or StoryOptions()
@@ -64,130 +69,390 @@ def make(brief: str, cast_ids: list[str], out: Path, options: StoryOptions | Non
     def timed(name, began):
         timings[f"{name}_s"] = round(time.monotonic() - began, 1)
 
-    report("writing", 0.02, "Writing the dialogue and shot list")
+    template = series.template(options.template)
+    show = series.get(options.series) if options.series else None
+    episode = series.next_number(show) if show else None
+    report("writing", 0.02, f"Writing episode {episode}" if show else "Writing the dialogue and shot list")
     began = time.monotonic()
     llm = factory(settings.story_model or None)
     try:
-        planned = story.write(brief, cast_ids, llm)
+        planned = story.write(brief, cast_ids, llm, template=template,
+                              previously=series.previously(show) if show else "")
     finally:
         llm.unload()
     timed("story", began)
     plan = [Shot.model_validate(shot) for shot in planned["shots"]]
-    requests = [shots.visual_prompt(shot, seed=seed + index).model_copy(update={"upscale": options.upscale})
-                for index, shot in enumerate(plan)]
     if options.expressive:
         planned["line_voices"] = {line: voice.replace("kokoro:", "chatterbox:")
                                   for line, voice in planned["line_voices"].items()}
-    planned.update(brief=brief, cast=cast_ids, options=asdict(options), prompts=[r.prompt for r in requests])
+    planned.update(brief=brief, cast=cast_ids, options=asdict(options), seed=seed, template=options.template,
+                   series=options.series, episode=episode)
+    if show:
+        planned["sets"] = dict(show.get("sets", {}))  # the show's sets: same workshop every episode
     _write(out / "story.json", planned)
 
-    report("images", 0.1, f"Generating {len(plan)} shots")
+    # the voices first: real line times decide how many shots the story needs (coverage)
+    report("narration", 0.06, "Recording the voices")
     began = time.monotonic()
-    from . import composite
-
-    designed = [i for i, shot in enumerate(plan) if composite.is_design_shot(shot)]
-    drawn = [i for i in range(len(plan)) if i not in designed]
-    images = [None] * len(plan)
-    if drawn:  # people and older animated cast: generated per shot, best-of-N on face, outfit and eyeline
-        made = shots.best_of([requests[i] for i in drawn], [plan[i] for i in drawn], attempts=options.attempts,
-                             progress=lambda k, r: r and report("images", 0.1 + 0.25 * (k + 1) / len(plan),
-                                                                f"Shot {drawn[k] + 1} of {len(plan)}"))
-        for i, item in zip(drawn, made, strict=True):
-            images[i] = item
-    if designed:  # design characters: composited from their one design sheet, so they cannot drift
-        report("images", 0.3, f"Placing the animated characters in {len(designed)} shots")
-        made = composite.shot_images([plan[i] for i in designed], [requests[i].prompt for i in designed],
-                                     seed=seed)
-        for i, item in zip(designed, made, strict=True):
-            images[i] = item
-    failed = [item["error"] for item in images if "error" in item]
-    if failed:
-        raise RuntimeError(f"Image generation failed: {failed[0]}")
-    timed("images", began)
-    planned["best_of"] = [{"passed": item.get("passed"), "attempts": item.get("attempts")} for item in images]
-    for index, item in enumerate(images):
-        still = out / f"shot-{index + 1}.png"
-        still.unlink(missing_ok=True)
-        os.link(visuals.image_path(item["id"]), still)
-
-    report("narration", 0.38, "Recording the voices")
-    first_voice = planned["line_voices"].get(0) or next(iter(planned["line_voices"].values()))
-    began = time.monotonic()
-    narration = ScriptNarrationRequest(text=planned["text"], voice=first_voice, line_voices=planned["line_voices"],
-                                       pauses=planned["pauses"])
-    preview_id = script_short.preview(narration)["id"]
+    meta = _narrate(planned)
     timed("narration", began)
-    meta = script_short._preview_metadata(preview_id)
-    edges = [meta["lines"][line]["start"] for line in planned["scene_starts"]] + [meta["duration"]]
-    edges[0] = 0.0
-    lengths = [round(b - a, 2) for a, b in zip(edges, edges[1:], strict=False)]
+    spans = [(line["start"], line["end"]) for line in meta["lines"]]
+    if options.coverage and len(spans) == len(planned["speakers"]):
+        names = {ident: cast.get(ident).name for ident in cast_ids}
+        before = len(plan)
+        plan, planned["scene_starts"] = coverage.cover(
+            plan, planned["scene_starts"], spans, planned["speakers"], meta["duration"],
+            footage_seconds(options.motion), names)
+        planned["coverage"] = {"story_shots": before, "shots": len(plan)}
+    planned["shots"] = [shot.model_dump() for shot in plan]
+    planned["problems"] = shots.check(plan)
+    planned["revisions"] = [0] * len(plan)
+    planned["images"], planned["motion"], planned["assets"] = [None] * len(plan), [None] * len(plan), \
+        [None] * len(plan)
+    _write(out / "story.json", planned)
 
+    everything = list(range(len(plan)))
     began = time.monotonic()
-    if options.motion in ("ltx", "wan"):
-        report("motion", 0.45, f"Animating {len(plan)} shots ({options.motion.upper()})")
-        moved = animate.animate_many(
-            [(item["id"], requests[i].prompt, lengths[i]) for i, item in enumerate(images)], engine=options.motion,
-            seed=seed, attempts=options.attempts, portraits=[shots.portraits(shot) for shot in plan],
-            progress=lambda i, r: report("motion", 0.45 + 0.3 * (i + 1) / len(plan), f"Shot {i + 1} moving"))
-        failed = [item["error"] for item in moved if "error" in item]
-        if failed:
-            raise RuntimeError(f"{options.motion} motion failed: {failed[0]}")
-        assets = [item["asset"] for item in moved]
-        planned["motion"] = [{k: item.get(k) for k in ("seconds", "frames", "cast", "passed", "tries")}
-                             for item in moved]
-        if options.lipsync:
-            from . import lipsync
-
-            for i, (shot, item) in enumerate(zip(plan, moved, strict=True)):
-                if shot.speaker and len(shot.cast) == 1 and shot.kind in ("close_up", "over_shoulder"):
-                    report("motion", 0.76, f"Lip-sync on shot {i + 1}")
-                    synced = lipsync.sync_scene(broll.library_root() / item["name"],
-                                                script_short.preview_file(preview_id), edges[i], edges[i + 1],
-                                                f"{images[i]['id'][:12]}-{i}")
-                    assets[i] = synced["asset"]
-                    planned.setdefault("lipsync", []).append({"shot": i, **synced})
-    else:
-        report("motion", 0.45, "Adding camera moves")
-        assets = []
-        for index, item in enumerate(images):
-            move = options.motion if options.motion != "auto" else (
-                "pan-zoom" if plan[index].kind in ("wide", "establishing") else "push")
-            assets.append(visuals.save(item["id"], move)["id"])
+    _stills(out, planned, plan, everything, options, report)
+    timed("images", began)
+    began = time.monotonic()
+    _motion(planned, plan, everything, meta, options, report)
+    _talk(planned, plan, everything, meta, options, report)
     timed("motion", began)
     _write(out / "story.json", planned)
 
-    music_track = ""
-    if options.music and music.available():
+    planned["music"] = ""
+    theme = (show or {}).get("music") or ""
+    if options.music and theme and (sfx.music_dir() / theme).is_file():
+        planned["music"] = theme  # the series theme, made once
+    elif options.music and music.available():
         report("music", 0.8, "Composing the score")
         began = time.monotonic()
-        llm = factory(None)
-        try:
-            planned["music_prompt"] = music.suggest(planned["text"], llm)
-        finally:
-            llm.unload()
-        music_track = music.generate(planned["music_prompt"], min(30, max(10, round(meta["duration"]) + 1)))
+        if template and template.get("music"):
+            planned["music_prompt"] = template["music"]
+        else:
+            llm = factory(None)
+            try:
+                planned["music_prompt"] = music.suggest(planned["text"], llm)
+            finally:
+                llm.unload()
+        length = 30 if show else min(30, max(10, round(meta["duration"]) + 1))  # a theme outlasts any episode
+        planned["music"] = music.generate(planned["music_prompt"], length)
         timed("music", began)
+    result = _finish(out, planned, plan, meta, report, timings)
+    if show:
+        series.add_episode(show["id"], out.name, episode, planned["title"], planned["text"].split("\n"),
+                           planned.get("sets", {}), planned["music"])
+    return result
 
+
+def _first_voice(planned: dict) -> str:
+    voices = {int(k): v for k, v in planned["line_voices"].items()}
+    return voices.get(0) or next(iter(voices.values()))
+
+
+def _narrate(planned: dict, previous: str | None = None) -> dict:
+    """Record (or, with `previous`, re-record only the changed lines of) the narration → its metadata."""
+    from ..models import ScriptNarrationRequest
+    from . import script_short
+
+    request = ScriptNarrationRequest(text=planned["text"], voice=_first_voice(planned),
+                                     line_voices=planned["line_voices"], pauses=planned["pauses"],
+                                     **({"previous_id": previous} if previous else {}))
+    planned["preview_id"] = script_short.preview(request)["id"]
+    meta = script_short._preview_metadata(planned["preview_id"])
+    planned["lines"] = [{"text": line["text"], "speaker": speaker, "start": line["start"], "end": line["end"]}
+                        for line, speaker in zip(meta["lines"], planned["speakers"], strict=False)]
+    return meta
+
+
+def _edges(meta: dict, starts: list[int]) -> list[float]:
+    edges = [meta["lines"][line]["start"] for line in starts] + [meta["duration"]]
+    edges[0] = 0.0
+    return edges
+
+
+def _request(plan, index: int, planned: dict, options: StoryOptions):
+    from . import shots
+
+    seed = planned["seed"] + index + 1000 * planned["revisions"][index]
+    return shots.visual_prompt(plan[index], seed=seed).model_copy(update={"upscale": options.upscale})
+
+
+def _stills(out: Path, planned: dict, plan, indices: list[int], options: StoryOptions, report) -> None:
+    """Generate the stills of `indices` (design characters composited, others best-of-N) into planned["images"]."""
+    from . import composite, shots
+
+    requests = {i: _request(plan, i, planned, options) for i in indices}
+    report("images", 0.12, f"Generating {len(indices)} shot{'s' if len(indices) != 1 else ''}")
+    designed = [i for i in indices if composite.is_design_shot(plan[i])]
+    drawn = [i for i in indices if i not in designed]
+    made = {}
+    if drawn:  # people and older animated cast: generated per shot, best-of-N on face, outfit and eyeline
+        results = shots.best_of([requests[i] for i in drawn], [plan[i] for i in drawn], attempts=options.attempts,
+                                progress=lambda k, r: r and report("images", 0.12 + 0.25 * (k + 1) / len(indices),
+                                                                   f"Shot {drawn[k] + 1}"))
+        made.update(zip(drawn, results, strict=True))
+    if designed:  # design characters: composited from their one design sheet, so they cannot drift
+        report("images", 0.3, f"Placing the animated characters in {len(designed)} shots")
+        seed = planned["seed"] + 1000 * max(planned["revisions"][i] for i in designed)
+        results = composite.shot_images([plan[i] for i in designed], [requests[i].prompt for i in designed],
+                                        seed=seed, sets=planned.setdefault("sets", {}))
+        made.update(zip(designed, results, strict=True))
+    failed = [item["error"] for item in made.values() if "error" in item]
+    if failed:
+        raise RuntimeError(f"Image generation failed: {failed[0]}")
+    prompts = planned.setdefault("prompts", [""] * len(plan))
+    for i, item in made.items():
+        planned["images"][i] = item["id"]
+        prompts[i] = requests[i].prompt
+
+
+def _link_stills(out: Path, planned: dict) -> None:
+    """shot-N.png = hard links to the current stills (renumbered after a shot is added or deleted)."""
+    from . import visuals
+
+    for old in out.glob("shot-*.png"):
+        old.unlink()
+    for index, ident in enumerate(planned["images"]):
+        if ident and visuals.image_path(ident).is_file():
+            os.link(visuals.image_path(ident), out / f"shot-{index + 1}.png")
+
+
+def _motion(planned: dict, plan, indices: list[int], meta: dict, options: StoryOptions, report) -> None:
+    """Footage for `indices` → planned["motion"][i] = {"asset", "name"} (the clip before any mouth/lip-sync)."""
+    from . import animate, shots, visuals
+
+    edges = _edges(meta, planned["scene_starts"])
+    lengths = [round(b - a, 2) for a, b in zip(edges, edges[1:], strict=False)]
+    if options.motion in animate.ENGINES:
+        report("motion", 0.45, f"Animating {len(indices)} shots ({options.motion.upper()})")
+        moved = animate.animate_many(
+            [(planned["images"][i], planned["prompts"][i], lengths[i]) for i in indices], engine=options.motion,
+            seed=planned["seed"] + 1000 * max(planned["revisions"][i] for i in indices), attempts=options.attempts,
+            portraits=[shots.portraits(plan[i]) for i in indices],
+            variant=max(planned["revisions"][i] for i in indices),
+            progress=lambda k, r: report("motion", 0.45 + 0.3 * (k + 1) / len(indices),
+                                         f"Shot {indices[k] + 1} moving"))
+        failed = [item["error"] for item in moved if "error" in item]
+        if failed:
+            raise RuntimeError(f"{options.motion} motion failed: {failed[0]}")
+        for i, item in zip(indices, moved, strict=True):
+            planned["motion"][i] = {k: item.get(k) for k in ("asset", "name", "seconds", "frames", "cast", "passed",
+                                                             "tries")}
+    else:
+        report("motion", 0.45, "Adding camera moves")
+        for i in indices:
+            move = options.motion if options.motion != "auto" else (
+                "pan-zoom" if plan[i].kind in ("wide", "establishing") else "push")
+            planned["motion"][i] = {"asset": visuals.save(planned["images"][i], move)["id"], "name": None}
+
+
+def _talk(planned: dict, plan, indices: list[int], meta: dict, options: StoryOptions, report) -> None:
+    """Final asset per shot: the motion clip, with a talking mouth (animated speakers) or lip-sync (opt-in,
+    humans) laid onto it for the shot's slice of the narration. Re-run after any timing change: CPU, seconds."""
+    from . import broll, cast, mouth, script_short
+
+    edges = _edges(meta, planned["scene_starts"])
+    narration = script_short.preview_file(planned["preview_id"])
+    talk = planned.setdefault("talk", [None] * len(plan))
+    for i in indices:
+        shot, clip = plan[i], planned["motion"][i]
+        planned["assets"][i], talk[i] = clip["asset"], None
+        talker = cast.get(shot.speaker) if shot.speaker else None
+        if talker is None or not clip.get("name"):
+            continue
+        tag = f"{planned['images'][i][:12]}-{i}-{planned['revisions'][i]}"
+        if talker.kind == "animated" and options.mouths:
+            report("motion", 0.76, f"Talking mouth on shot {i + 1}")
+            gates = speaker_gates(meta["lines"], planned["speakers"], planned["scene_starts"], i, shot.speaker,
+                                  edges)
+            try:
+                talking = mouth.flap_scene(broll.library_root() / clip["name"], narration, edges[i], edges[i + 1],
+                                           gates, tag)
+            except Exception as error:  # a mouth never fails a story (cv2.error is none of the usual types)
+                log.warning("Talking mouth on shot %s failed: %s", i + 1, error)
+                talking = None
+            talk[i] = {"kind": "mouth", "applied": bool(talking), **({"speaking": talking["speaking"]}
+                                                                      if talking else {})}
+            if talking:
+                planned["assets"][i] = talking["asset"]
+        elif options.lipsync and len(shot.cast) == 1 and shot.kind in ("close_up", "over_shoulder"):
+            from . import lipsync
+
+            report("motion", 0.76, f"Lip-sync on shot {i + 1}")
+            synced = lipsync.sync_scene(broll.library_root() / clip["name"], narration, edges[i], edges[i + 1], tag)
+            planned["assets"][i] = synced["asset"]
+            talk[i] = {"kind": "lipsync", "applied": True}
+
+
+def _finish(out: Path, planned: dict, plan, meta: dict, report, timings: dict | None = None) -> dict:
+    """Cut, check and contact sheet from planned["assets"]; writes story.json/check.json/timings.json."""
+    from ..models import ScriptShortRequest
+    from . import script_short
+
+    timings = timings if timings is not None else _read(out / "timings.json", {})
+    music_track = planned.get("music") or ""
     report("cut", 0.88, "Cutting the short")
     request = ScriptShortRequest(
-        text=planned["text"], voice=first_voice, line_voices=planned["line_voices"], pauses=planned["pauses"],
-        assets=assets, scene_starts=planned["scene_starts"], shots=plan, caption_style="karaoke",
-        title=planned["title"], preview_id=preview_id, music=music_track, music_gain_db=-4 if music_track else 0)
+        text=planned["text"], voice=_first_voice(planned), line_voices=planned["line_voices"],
+        pauses=planned["pauses"], assets=planned["assets"], scene_starts=planned["scene_starts"], shots=plan,
+        caption_style="karaoke", title=planned["title"], preview_id=planned["preview_id"], music=music_track,
+        music_gain_db=-4 if music_track else 0)
     began = time.monotonic()
     video, starts, token = script_short.preview_cut(request)
-    timed("cut", began)
-    (out / "short.mp4").write_bytes(video)
-
+    timings["cut_s"] = round(time.monotonic() - began, 1)
+    with atomic_output(out / "short.mp4") as staged:
+        staged.write_bytes(video)
     report("check", 0.95, "Checking every shot")
     began = time.monotonic()
     checked = script_short.check_cut(request.model_copy(update={"cut_token": token}))
-    timed("check", began)
+    timings["check_s"] = round(time.monotonic() - began, 1)
     _write(out / "check.json", checked)
+    _link_stills(out, planned)
     contact_sheet(out, starts, plan)
     timings["duration_s"] = round(starts[-1], 2)
+    planned["version"] = planned.get("version", 0) + 1
     _write(out / "timings.json", timings)
     _write(out / "story.json", planned)
     return summary(out)
+
+
+EDITS = ("line", "regenerate", "shot", "cut", "delete", "add")
+PER_SHOT = ("images", "motion", "assets", "talk", "revisions", "prompts")
+
+
+def edit(out: Path, change: dict, progress=None) -> dict:
+    """Change one thing in a finished story and re-make only what it touches, then re-cut and re-check.
+      line        {line, text}: re-record that line (other takes reused), mouths re-timed
+      regenerate  {shot, what: image|motion}: a new take of the shot (motion only keeps the still)
+      shot        {shot, kind?, look?, action?}: re-frame the shot, then a new still + motion
+      cut         {shot, line}: the shot starts at another line (its neighbour gives or takes the lines)
+      delete      {shot}: the shot before it (or after, for the first) covers its lines
+      add         {line, kind?, action?}: a new shot from that line, on the same set
+    Nothing on disk changes unless the whole edit succeeds (story.json and the stills are written at the end)."""
+    from ..models import Shot
+    from . import script_short, shots
+    from .script_short import script_lines
+
+    report = progress or (lambda stage, fraction, message: None)
+    planned = _read(out / "story.json", None)
+    if not planned or not planned.get("preview_id") or "assets" not in planned:
+        raise ValueError("This story was made before editing existed; make it again to edit it.")
+    options = StoryOptions(**planned["options"])
+    plan = [Shot.model_validate(shot) for shot in planned["shots"]]
+    op = change.get("op")
+    if op not in EDITS:
+        raise ValueError(f"Unknown edit {op!r}")
+    count, lines_total = len(plan), len(planned["speakers"])
+    starts = planned["scene_starts"]
+
+    def shot_index() -> int:
+        index = change.get("shot")
+        if not isinstance(index, int) or not 0 <= index < count:
+            raise ValueError("Choose a shot of this story")
+        return index
+
+    meta = script_short._preview_metadata(planned["preview_id"])
+    stills, motion, talk = set(), set(), set()
+    if op == "line":
+        line, text = change.get("line"), (change.get("text") or "").strip()
+        if not isinstance(line, int) or not 0 <= line < lines_total or not text:
+            raise ValueError("Choose a line and write its new text")
+        if len(script_lines(text)) != 1:
+            raise ValueError("Keep the line to one sentence (it is one take)")
+        rows = planned["text"].split("\n")
+        rows[line] = script_lines(text)[0].strip()
+        planned["text"] = "\n".join(rows)
+        report("narration", 0.1, f"Re-recording line {line + 1}")
+        meta = _narrate(planned, previous=planned["preview_id"])
+        talk = set(range(count))
+    elif op in ("regenerate", "shot"):
+        index = shot_index()
+        if op == "shot":
+            fields = {key: change[key] for key in ("kind", "look", "action") if change.get(key) is not None}
+            updated = Shot.model_validate({**plan[index].model_dump(), **fields})
+            if updated.kind in ("establishing", "insert") and updated.speaker:
+                updated = updated.model_copy(update={"speaker": None})
+            plan[index] = updated
+        planned["revisions"][index] += 1
+        if op == "shot" or change.get("what", "image") == "image":
+            stills.add(index)
+        motion.add(index)
+        talk.add(index)
+    elif op == "cut":
+        index, line = shot_index(), change.get("line")
+        upper = starts[index + 1] if index + 1 < count else lines_total
+        if index == 0 or not isinstance(line, int) or not starts[index - 1] < line < upper:
+            raise ValueError("A cut must fall between the lines of the shots around it")
+        starts[index] = line
+        talk = {index - 1, index}
+    elif op == "delete":
+        index = shot_index()
+        if count == 1:
+            raise ValueError("A story needs at least one shot")
+        plan.pop(index)
+        starts.pop(index)
+        for key in PER_SHOT:
+            if key in planned:
+                planned[key].pop(index)
+        starts[0] = 0
+        talk = {max(0, index - 1)}
+    elif op == "add":
+        line = change.get("line")
+        if not isinstance(line, int) or not 0 < line < lines_total or line in starts:
+            raise ValueError("Add a shot at a line that does not start one already")
+        index = sum(start < line for start in starts)
+        base = plan[index - 1]
+        speaker = planned["speakers"][line]
+        kind = change.get("kind") or "close_up"
+        visible = [speaker] if kind in ("close_up", "over_shoulder") else base.cast
+        new = Shot.model_validate({**base.model_dump(), "kind": kind, "cast": visible,
+                                   "speaker": speaker if speaker in visible and kind not in ("reaction",
+                                                                                              "establishing") else None,
+                                   "look": next((s.look for s in plan if s.cast == visible and s.look), base.look),
+                                   "action": change.get("action") or base.action})
+        plan.insert(index, new)
+        starts.insert(index, line)
+        for key, empty in (("images", None), ("motion", None), ("assets", None), ("talk", None), ("revisions", 0),
+                           ("prompts", "")):
+            planned.setdefault(key, [empty] * count).insert(index, empty)
+        stills, motion, talk = {index}, {index}, {index - 1, index}
+    planned["shots"] = [shot.model_dump() for shot in plan]
+    planned["problems"] = shots.check(plan)
+    if stills:
+        _stills(out, planned, plan, sorted(stills), options, report)
+    if motion:
+        _motion(planned, plan, sorted(motion), meta, options, report)
+    _talk(planned, plan, sorted(talk), meta, options, report)
+    planned.setdefault("edits", []).append({"op": op, "at": round(time.time()), **{
+        key: value for key, value in change.items() if key in ("shot", "line", "what", "kind", "look")}})
+    return _finish(out, planned, plan, meta, report)
+
+
+def _read(path: Path, default):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def footage_seconds(motion: str) -> float:
+    """How long one shot's footage lasts before it would hold: an AI clip's frame cap (+ a short hold), or a
+    comfortable edit pace for still moves (which loop)."""
+    from . import animate
+
+    if motion in animate.ENGINES:
+        return round(animate.frames_for(60, motion) / animate.FPS + 0.4, 2)
+    return 4.5
+
+
+def speaker_gates(lines: list[dict], speakers: list[str], starts: list[int], scene: int, speaker: str,
+                  edges: list[float]) -> list[tuple[float, float]]:
+    """The scene's lines said by `speaker`, as (start, end) seconds from the scene start."""
+    last = starts[scene + 1] if scene + 1 < len(starts) else len(lines)
+    return [(max(0.0, lines[k]["start"] - edges[scene]), lines[k]["end"] - edges[scene])
+            for k in range(starts[scene], last) if speakers[k] == speaker]
 
 
 def contact_sheet(out: Path, starts: list[float], plan) -> None:
@@ -235,10 +500,11 @@ def summary(out: Path) -> dict:
 class StoryJobs:
     """Background story jobs in data/stories/<id>/job.json (one at a time; `run` wraps the GPU lock)."""
 
-    def __init__(self, make_fn=None):
+    def __init__(self, make_fn=None, edit_fn=None):
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="story")
         self._lock = Lock()
         self._make = make_fn or make
+        self._edit = edit_fn or edit
         self._recover()
 
     @staticmethod
@@ -272,7 +538,10 @@ class StoryJobs:
 
     def _recover(self) -> None:
         for record in self.list():
-            if record.get("status") in ("queued", "running"):
+            if record.get("status") == "editing":  # the story itself is intact: an edit only lands at the end
+                record.update(status="done", stage="done", edit_error="ClipForge restarted during this edit.")
+                self._save(record["id"], record)
+            elif record.get("status") in ("queued", "running"):
                 record.update(status="failed", error="ClipForge restarted while this story was being made.")
                 self._save(record["id"], record)
 
@@ -286,6 +555,34 @@ class StoryJobs:
             self._save(ident, record)
         self._pool.submit(self._process, ident, run)
         return record
+
+    def edit(self, ident: str, change: dict, run) -> dict:
+        """Queue an edit of a finished story; its current short stays until the edit succeeds."""
+        with self._lock:
+            record = self.get(ident)
+            if record.get("status") != "done":
+                raise RuntimeError("Wait until this story is finished before editing it.")
+            record.update(status="editing", stage="queued", progress=0.0, message="Waiting for the GPU",
+                          edit_error=None)
+            self._save(ident, record)
+        self._pool.submit(self._process_edit, ident, change, run)
+        return record
+
+    def _process_edit(self, ident: str, change: dict, run) -> None:
+        record = self.get(ident)
+
+        def progress(stage, fraction, message):
+            record.update(stage=stage, progress=round(fraction, 3), message=message)
+            self._save(ident, record)
+
+        try:
+            result = run(lambda: self._edit(self.folder(ident), change, progress))
+            record.update(result=result, edits=record.get("edits", 0) + 1, message="Edit done")
+        except Exception as error:  # the story stays as it was
+            log.exception("Editing story %s failed", ident)
+            record.update(edit_error=getattr(error, "detail", None) or str(error)[:400])
+        record.update(status="done", stage="done", progress=1.0)
+        self._save(ident, record)
 
     def _process(self, ident: str, run) -> None:
         record = self.get(ident)

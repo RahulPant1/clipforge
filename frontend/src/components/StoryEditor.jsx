@@ -1,0 +1,128 @@
+import { useEffect, useState } from 'react'
+import { api } from '../api.js'
+
+// Shot-by-shot editing of a finished story (backend story_job.edit): each change re-makes only what it touches,
+// then the short is re-cut and re-checked. The current short stays until an edit succeeds.
+const KINDS = [['close_up', 'Close-up'], ['over_shoulder', 'Over the shoulder'], ['reaction', 'Reaction'],
+  ['two_shot', 'Two-shot'], ['wide', 'Wide'], ['establishing', 'Establishing'], ['insert', 'Insert']]
+const LOOKS = [['', 'Eyeline: keep'], ['screen_right', 'Looks right'], ['screen_left', 'Looks left'],
+  ['camera', 'Looks at camera']]
+const kindName = (kind) => (KINDS.find(([value]) => value === kind) || [kind, kind])[1]
+
+function LineRow({ line, index, names, busy, canAddShot, onSave, onAddShot }) {
+  const [text, setText] = useState(line.text)
+  useEffect(() => setText(line.text), [line.text])
+  const changed = text.trim() && text.trim() !== line.text
+  return (
+    <li className="editor-line">
+      <span className="muted editor-time">{line.start.toFixed(1)}s</span>
+      <strong>{names[line.speaker] || line.speaker}</strong>
+      <input value={text} maxLength={240} disabled={busy} onChange={(e) => setText(e.target.value)}
+        aria-label={`Line ${index + 1}`} onKeyDown={(e) => e.key === 'Enter' && changed && onSave(index, text)} />
+      <button type="button" className="btn ghost small" disabled={busy || !changed}
+        onClick={() => onSave(index, text)}>Re-record</button>
+      {canAddShot && <button type="button" className="btn ghost small" disabled={busy} title="Start a new shot here"
+        onClick={() => onAddShot(index)}>＋ Shot</button>}
+    </li>
+  )
+}
+
+function ShotCard({ story, plan, index, shot, starts, lines, names, busy, edit }) {
+  const [kind, setKind] = useState(shot.kind)
+  const [look, setLook] = useState('')
+  const [action, setAction] = useState(shot.action || '')
+  useEffect(() => { setKind(shot.kind); setAction(shot.action || ''); setLook('') }, [shot])
+  const first = starts[index]
+  const last = index + 1 < starts.length ? starts[index + 1] : lines.length
+  const reframed = kind !== shot.kind || look || action.trim() !== (shot.action || '')
+  const talk = plan.talk?.[index]
+  return (
+    <section className="editor-shot">
+      <img src={api.storyFile(story.id, `shot-${index + 1}.png`) + `?v=${plan.version || 0}`} alt=""
+        className="editor-still" />
+      <div className="editor-body">
+        <h4>Shot {index + 1} · {kindName(shot.kind)} · {shot.cast.map((id) => names[id] || id).join(' + ')}
+          {talk?.applied && <span className="badge" title="Mouth moves with the voice"> 🗣 talking</span>}</h4>
+        <ul className="editor-lines">
+          {lines.slice(first, last).map((line, k) => (
+            <LineRow key={first + k} line={line} index={first + k} names={names} busy={busy}
+              canAddShot={k > 0} onSave={(i, text) => edit({ op: 'line', line: i, text })}
+              onAddShot={(i) => edit({ op: 'add', line: i, kind: 'close_up' })} />
+          ))}
+        </ul>
+        <div className="row-btns editor-actions">
+          <button type="button" className="btn ghost small" disabled={busy}
+            onClick={() => edit({ op: 'regenerate', shot: index, what: 'image' })}>New picture</button>
+          <button type="button" className="btn ghost small" disabled={busy}
+            onClick={() => edit({ op: 'regenerate', shot: index, what: 'motion' })}>New motion</button>
+          {index > 0 && <label className="small">Starts at line
+            <select value={first} disabled={busy} onChange={(e) => edit({ op: 'cut', shot: index,
+              line: Number(e.target.value) })}>
+              {lines.map((_, i) => i).filter((i) => i > starts[index - 1] && i < last).map((i) => (
+                <option key={i} value={i}>{i + 1}</option>))}
+            </select></label>}
+          <button type="button" className="btn ghost small danger" disabled={busy || starts.length === 1}
+            onClick={() => edit({ op: 'delete', shot: index })}>Delete shot</button>
+        </div>
+        <details>
+          <summary>Re-frame this shot</summary>
+          <div className="row-btns editor-actions">
+            <select value={kind} disabled={busy} onChange={(e) => setKind(e.target.value)} aria-label="Framing">
+              {KINDS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+            <select value={look} disabled={busy} onChange={(e) => setLook(e.target.value)} aria-label="Eyeline">
+              {LOOKS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+          </div>
+          <input value={action} maxLength={600} disabled={busy} placeholder="What happens in the shot"
+            onChange={(e) => setAction(e.target.value)} aria-label="Action" className="editor-action" />
+          <button type="button" className="btn small" disabled={busy || !reframed}
+            onClick={() => edit({ op: 'shot', shot: index, kind, action: action.trim() || undefined,
+              look: look || undefined })}>Re-make this shot</button>
+        </details>
+      </div>
+    </section>
+  )
+}
+
+export default function StoryEditor({ story, cast, onChanged }) {
+  const [plan, setPlan] = useState(null)
+  const [error, setError] = useState('')
+  const busy = story.status === 'editing'
+  const version = story.result ? `${story.edits || 0}` : '0'
+
+  useEffect(() => {
+    fetch(api.storyFile(story.id, 'story.json') + `?v=${version}-${Date.now()}`)
+      .then((response) => response.ok ? response.json() : Promise.reject(new Error('No story file')))
+      .then(setPlan).catch((e) => setError(e.message))
+  }, [story.id, version])
+
+  const edit = async (change) => {
+    setError('')
+    try {
+      await api.editStory(story.id, change)
+      onChanged()
+    } catch (e) { setError(e.message) }
+  }
+  if (error && !plan) return <p className="banner error">{error}</p>
+  if (!plan) return <p className="muted">Loading the shots…</p>
+  if (!plan.assets || !plan.lines) {
+    return <p className="muted">This story was made before editing existed. Make it again to edit it shot by shot.</p>
+  }
+  const names = Object.fromEntries((cast || []).map((member) => [member.id, member.name]))
+  return (
+    <div className="story-editor">
+      <h3>Edit shot by shot</h3>
+      <p className="muted">Each change re-makes only that part, then re-cuts and re-checks the short.
+        {' '}Re-recording a line keeps every other take.</p>
+      {busy && <div>
+        <p><strong>{story.message}</strong></p>
+        <progress value={story.progress || 0} max={1} style={{ width: '100%' }} />
+      </div>}
+      {story.edit_error && <p className="banner error">That edit did not work: {story.edit_error}</p>}
+      {error && <p className="banner error">{error}</p>}
+      {plan.shots.map((shot, index) => (
+        <ShotCard key={`${index}-${plan.version}`} story={story} plan={plan} index={index} shot={shot}
+          starts={plan.scene_starts} lines={plan.lines} names={names} busy={busy} edit={edit} />
+      ))}
+    </div>
+  )
+}

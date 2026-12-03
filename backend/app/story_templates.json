@@ -1,0 +1,62 @@
+{
+ "note": "Story formats (story.py adds `guidance` to the writer prompt). look = an eyeline every single shot uses (camera: talking to the viewer); cast = how many characters the format is written for; pause = seconds before a line when the speaker changes; music = the score prompt (skips the model's suggestion).",
+ "templates": [
+  {
+   "id": "dialogue",
+   "name": "Dialogue scene",
+   "description": "Two or more characters in one moment, with subtext and a turn. The default.",
+   "guidance": "",
+   "cast": [1, 4]
+  },
+  {
+   "id": "comedy",
+   "name": "Comedy sketch",
+   "description": "Setup, escalation, punchline. Short lines, timing over wordiness.",
+   "guidance": "Format: a comedy sketch. One absurd premise taken seriously by the characters. Escalate in three beats, each funnier than the last, and land a punchline on the LAST line (a reversal or a deadpan understatement). No jokes explained, no puns about the premise in the first line.",
+   "cast": [2, 3],
+   "music": "playful comedic underscore, pizzicato strings, light woodblock, bouncy, instrumental"
+  },
+  {
+   "id": "fable",
+   "name": "Kids' fable",
+   "description": "A small problem, a kind choice, a lesson shown and never said. Simple words for ages 5-9.",
+   "guidance": "Format: a short fable for children aged 5-9. Simple everyday words, short sentences, warm tone. One small problem, one character makes a kind or brave choice, and the lesson is shown by what happens, never said as a moral.",
+   "cast": [1, 3],
+   "music": "gentle whimsical storybook music, glockenspiel and soft strings, warm, instrumental"
+  },
+  {
+   "id": "pov",
+   "name": "POV to camera",
+   "description": "One character talks straight to the viewer, as if the viewer is in the scene.",
+   "guidance": "Format: POV. Exactly ONE character speaks every line, straight to the viewer, as if the viewer is the other person in the scene (address them as 'you'). The title starts with 'POV:'. Every shot shows only that character: close_up, wide or insert, never two_shot or reaction.",
+   "cast": [1, 1],
+   "look": "camera"
+  },
+  {
+   "id": "explainer",
+   "name": "Mascot explainer",
+   "description": "A character explains one idea to the viewer: hook, everyday example, takeaway.",
+   "guidance": "Format: an explainer hosted by ONE character talking to the viewer. Three beats: a surprising hook question, the idea itself with ONE concrete everyday example, and a one-line takeaway. Only facts that are common knowledge and certainly true; never invent numbers, studies or names. Every shot shows the host: close_up, wide or insert.",
+   "cast": [1, 1],
+   "look": "camera",
+   "music": "light curious background music, soft plucks and marimba, steady, instrumental"
+  },
+  {
+   "id": "bedtime",
+   "name": "Bedtime story",
+   "description": "Calm, slow and warm, ending peacefully. Longer pauses between speakers.",
+   "guidance": "Format: a calm bedtime moment. Soft, slow, reassuring lines; nothing scary; small wonders. The scene winds down and ends peacefully, someone falling asleep or saying good night.",
+   "cast": [1, 3],
+   "pause": 0.8,
+   "music": "soft lullaby, music box and warm piano, slow, sleepy, instrumental"
+  },
+  {
+   "id": "ad",
+   "name": "Product ad",
+   "description": "A relatable problem, the product as the turn, the payoff, a call to action.",
+   "guidance": "Format: a 20-second ad. A relatable everyday problem in the first line, the product (from the brief, by name) as the turn, a visible payoff, and a short call to action on the last line. Claims only what the brief says; no prices, statistics or guarantees unless the brief states them.",
+   "cast": [1, 2],
+   "music": "upbeat modern commercial music, light percussion, positive, instrumental"
+  }
+ ]
+}

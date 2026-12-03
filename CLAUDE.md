@@ -315,11 +315,35 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         sync_scene() lip-syncs to that scene's slice of the narration (video-only B-roll). ~26 s per 2-3 s
                         shot, 5.1 GB. Sync accuracy NOT measured properly yet (crude darkness/loudness r 0.33 vs 0.32)
     story_job.py        the Story flow as ONE function + background queue: make(brief, cast, out, StoryOptions, progress)
-                        = write → stills (best_of; design characters via composite.py) → narration → motion (animate,
-                        LTX default) → optional lip-sync / score → Script → Short cut → Check shots → contact sheet, into
-                        data/stories/<id>/. StoryJobs: one at a time under gpu_work(wait=True), job.json progress,
-                        restart → failed. API /api/stories (POST 202, GET list/one, files/{name}); StoryStudio.jsx
-                        ("Stories" in the rail). benchmarks/story_e2e.py is a thin CLI over make()
+                        = write (template + series "previously") → narration FIRST (real line times) → coverage.cover
+                        → _stills (best_of; design characters via composite.py with the story's/series' sets) →
+                        _motion (animate, LTX default) → _talk (mouth.py for animated speakers, opt-in lip-sync for
+                        humans) → score (series theme / template music / suggested) → _finish (Script → Short cut,
+                        Check shots, stills relinked, contact sheet) into data/stories/<id>/. story.json keeps every
+                        shot's state (images, motion, assets, talk, revisions, prompts, sets, preview_id, music,
+                        lines with times, version). edit(out, change) = one change re-makes only what it touches:
+                        line (re-record, other takes reused, mouths re-timed) | regenerate {what: image|motion} |
+                        shot (re-frame) | cut | delete | add; story.json/stills written only at the end, so a failed
+                        edit leaves the story as it was. StoryJobs: one at a time under gpu_work(wait=True), job.json
+                        progress; status "editing" during an edit (restart → done + edit_error); a restart mid-make →
+                        failed. API /api/stories (POST 202, GET list/one, POST {id}/edit 202, files/{name});
+                        StoryStudio.jsx + StoryEditor.jsx ("Stories" in the rail). benchmarks/story_e2e.py = thin CLI
+    coverage.py         shot coverage: an AI clip is ≤ ~3 s (frames_for caps) and a longer scene held its last frame
+                        ("Tiny Wings" froze 6 s). cover() splits scenes over footage_seconds(motion) at line starts:
+                        speaker changes → close-up of the new speaker; same speaker continues → listener reaction,
+                        then a two-shot; one character → close/wide alternating. Same location/action; ≤ MAX_SHOTS
+    mouth.py            talking mouths for ANIMATED speakers (CPU): YuNet mouth corners per frame (frontal only: turn
+                        ≤ MAX_TURN, mouth below the nose — a profile put "corners" on Zara's cheek), interpolated, ≥
+                        TRACK_MIN of frames or the shot is left alone; envelope() = narration loudness inside the
+                        speaker's OWN lines (gates), fast attack/slower release, shut 2 frames after a line;
+                        open_mouth() = jaw/lower lip remapped down (OPEN_MAX × mouth width) + dark interior with a teeth
+                        hint; opens only near real detections (near_found). Clip held to the scene length first
+    series.py           series = data/series/<id>.json (cast, template, logline, sets, music, episodes). previously()
+                        = logline + last PREVIOUSLY episodes' dialogue → writer ("never repeat a plot");
+                        add_episode() keeps the FIRST set per place and the first theme (30 s ACE-Step) for every later
+                        episode. templates() = app/story_templates.json formats (dialogue, comedy, fable, pov,
+                        explainer, bedtime, ad): guidance into story._prompt, look "camera" for talk-to-viewer formats,
+                        pause, cast range (API 400 outside it), music prompt. API /api/story-templates, /api/series
     composite.py        DESIGN characters (cast_starter "design": true, style animated3d: Tiko, Zara, Captain Basil,
                         Momo, Rook, Grandma Ines): one full-body sheet on flat grey (FLUX when installed) → colour-key
                         matte() (rembg's human model fails on animals/robots; sheet modelled per row from the left/right

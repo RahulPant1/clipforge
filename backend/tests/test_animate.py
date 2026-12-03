@@ -2,6 +2,7 @@
 import shutil
 import subprocess
 import uuid
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -87,7 +88,7 @@ def test_a_clip_that_loses_the_face_is_rendered_again(monkeypatch, tmp_path):
         seeds.append(graph["10"]["inputs"]["noise_seed"])
         return b"video"
 
-    def save(video, image_id, engine, size, take=0):
+    def save(video, image_id, engine, size, take=0, variant=0):
         name = f"Generated/clip {take}.mp4"
         (broll.library_root() / name).parent.mkdir(parents=True, exist_ok=True)
         (broll.library_root() / name).write_bytes(video)
@@ -101,3 +102,17 @@ def test_a_clip_that_loses_the_face_is_rendered_again(monkeypatch, tmp_path):
     assert result["tries"] == 2 and result["passed"] and result["cast"] == {"asha": 0.61}
     assert seeds == [10, 10 + visuals.RETRY_SEED_STEP]
     assert not (broll.library_root() / "Generated/clip 0.mp4").exists()  # the failed take is deleted
+
+
+def test_a_remade_shot_gets_its_own_clip_name(monkeypatch):
+    calls = []
+
+    def run(cmd, **kwargs):
+        calls.append(cmd[-1])
+        Path(cmd[-1]).write_bytes(b"clip")  # ffmpeg writes the staged file
+
+    monkeypatch.setattr(animate.subprocess, "run", run)
+    first = animate._save(b"v", "a" * 32, "ltx", (720, 1280))
+    again = animate._save(b"v", "a" * 32, "ltx", (720, 1280), variant=2)
+    assert first["name"].endswith("(ltx).mp4") and again["name"].endswith("(ltx, v2).mp4")
+    assert first["asset"] != again["asset"]  # the cut cache and the previous take stay valid

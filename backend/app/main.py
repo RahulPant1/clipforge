@@ -73,12 +73,14 @@ from .models import (
     Segment,
     SentencePickup,
     SentencePickups,
+    SeriesRequest,
     Shot,
     SmartJudge,
     SmartTopic,
     SpeakRequest,
     Stage,
     StoryboardRequest,
+    StoryEditRequest,
     StoryJobRequest,
     StoryRequest,
     StudioLineEdit,
@@ -118,6 +120,7 @@ from .pipeline import (
     revoice,
     scenes,
     script_short,
+    series,
     sfx,
     shots,
     source_archive,
@@ -697,12 +700,48 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
         known = {member.id for member in cast.members()}
         if any(ident not in known for ident in body.cast) or len(set(body.cast)) != len(body.cast):
             raise HTTPException(400, "Choose different characters from the cast")
+        try:
+            template = series.template(body.template)
+            show = series.get(body.series) if body.series else None
+        except KeyError:
+            raise HTTPException(400, "Unknown format or series") from None
+        low, high = template["cast"]
+        if not low <= len(body.cast) <= high:
+            raise HTTPException(400, f"{template['name']} is written for {low}–{high} character(s)"
+                                if low != high else f"{template['name']} is written for {low} character")
+        if show and not set(show["cast"]) & set(body.cast):
+            raise HTTPException(400, "An episode needs at least one of the series' characters")
         options = StoryOptions(motion=body.motion, lipsync=body.lipsync, music=body.music,
-                               expressive=body.expressive)
+                               expressive=body.expressive, template=body.template, series=body.series)
         try:
             return story_jobs.submit(body.brief.strip(), body.cast, options, lambda fn: gpu_work(fn, wait=True))
         except RuntimeError as error:
             raise HTTPException(409, str(error)) from None
+
+    @app.get("/api/story-templates")
+    def story_templates() -> dict:
+        return {"items": series.templates()}
+
+    @app.get("/api/series")
+    def list_series() -> dict:
+        return {"items": series.items()}
+
+    @app.post("/api/series", status_code=201)
+    def create_series(body: SeriesRequest) -> dict:
+        known = {member.id for member in cast.members()}
+        if any(ident not in known for ident in body.cast) or len(set(body.cast)) != len(body.cast):
+            raise HTTPException(400, "Choose different characters from the cast")
+        try:
+            return series.create(body.name, body.logline, body.cast, body.template)
+        except KeyError:
+            raise HTTPException(400, "Unknown format") from None
+
+    @app.get("/api/series/{ident}")
+    def get_series(ident: str) -> dict:
+        try:
+            return series.get(ident)
+        except KeyError:
+            raise HTTPException(404, "Series not found") from None
 
     @app.get("/api/stories")
     def list_stories() -> dict:
@@ -714,6 +753,16 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
             return story_jobs.get(ident)
         except KeyError:
             raise HTTPException(404, "Story not found") from None
+
+    @app.post("/api/stories/{ident}/edit", status_code=202)
+    def edit_story(ident: str, body: StoryEditRequest) -> dict:
+        """Re-make one part of a finished story (a line, a shot, a cut) in the background; poll GET."""
+        try:
+            return story_jobs.edit(ident, body.model_dump(exclude_none=True), lambda fn: gpu_work(fn, wait=True))
+        except KeyError:
+            raise HTTPException(404, "Story not found") from None
+        except RuntimeError as error:
+            raise HTTPException(409, str(error)) from None
 
     @app.get("/api/stories/{ident}/files/{name}")
     def story_file(ident: str, name: str) -> FileResponse:

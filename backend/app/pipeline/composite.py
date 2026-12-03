@@ -305,27 +305,34 @@ def set_view(background: Image.Image, shot: Shot) -> Image.Image:
     return view.resize((width, height), Image.LANCZOS).filter(ImageFilter.GaussianBlur(width * DEPTH_BLUR))
 
 
-def shot_images(plan: list[Shot], prompts: list[str], *, aspect: str = "portrait", seed: int = 0) -> list[dict]:
+def shot_images(plan: list[Shot], prompts: list[str], *, aspect: str = "portrait", seed: int = 0,
+                sets: dict[str, str] | None = None) -> list[dict]:
     """ONE empty set per location (every shot there shares it, like a real set: per-shot backgrounds jumped between
     a street and a workshop inside one scene) → composites → one gentle blending pass each. → [{"id"}]."""
     names = sorted({cast.get(ident).name for shot in plan for ident in shot.cast}, key=len, reverse=True)
     places = [place(shot.location, names) for shot in plan]
     unique = list(dict.fromkeys(item.lower() for item in places))
     first = {key: next(i for i, item in enumerate(places) if item.lower() == key) for key in unique}
+    keep = sets is not None  # a story keeps its sets, so one re-made shot lands on the same set as the rest
+    known = {key: ident for key, ident in (sets or {}).items() if visuals.image_path(ident).is_file()}
+    missing = [key for key in unique if key not in known]
     model = "flux" if visuals.flux_setup() is None else "sdxl"  # one set per location: FLUX's ~30 s is affordable
-    sets = [VisualPrompt(prompt=set_prompt(places[first[key]]), aspect=aspect, seed=seed + index, model=model)
-            for index, key in enumerate(unique)]
-    backgrounds = visuals.generate(sets, judge=_empty_location, attempts=EMPTY_ATTEMPTS)
+    prompts_ = [VisualPrompt(prompt=set_prompt(places[first[key]]), aspect=aspect, seed=seed + unique.index(key),
+                             model=model) for key in missing]
+    backgrounds = visuals.generate(prompts_, judge=_empty_location, attempts=EMPTY_ATTEMPTS) if prompts_ else []
     failed = [item["error"] for item in backgrounds if "error" in item]
     if failed:
         raise RuntimeError(f"Location failed: {failed[0]}")
-    by_place = {key: background["id"] for key, background in zip(unique, backgrounds, strict=True)}
+    by_place = {**known, **{key: item["id"] for key, item in zip(missing, backgrounds, strict=True)}}
+    if keep:
+        sets.update(by_place)
     composites = []
     for shot, where in zip(plan, places, strict=True):
         with Image.open(visuals.image_path(by_place[where.lower()])) as picture:
             composites.append(_save_png(compose(set_view(picture, shot), shot)))
-    for ident in by_place.values():
-        visuals.discard(ident)
+    if not keep:
+        for ident in by_place.values():
+            visuals.discard(ident)
     blended = visuals.generate([VisualPrompt(prompt=prompts[i], aspect=aspect, reference_image=composites[i],
                                              denoise=HARMONIZE, seed=seed + 100 + i, model="sdxl")
                                 for i in range(len(plan))])

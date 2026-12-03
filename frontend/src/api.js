@@ -74,6 +74,10 @@ export const api = {
   cast: () => req('/cast'),
   stories: () => req('/stories'),
   startStory: (body) => req('/stories', json('POST', body)),
+  storyTemplates: () => req('/story-templates'),
+  series: () => req('/series'),
+  createSeries: (body) => req('/series', json('POST', body)),
+  editStory: (id, change) => req(`/stories/${id}/edit`, json('POST', change)),
   storyFile: (id, name) => `/api/stories/${id}/files/${name}`,
   saveScriptImage: (id, motion, aspect, prompt = '') => req(`/script-shorts/images/${id}/broll`, json('POST', { motion, aspect, prompt })),
   planScriptBroll: (previewId, assets) =>

@@ -93,3 +93,119 @@ def test_regression_table_flags_more_failures():
     text = regression.table(now, briefs, {"a": {"failed": {"eyeline": 1}}})
     assert "| a | 16.0 (15-30) | 40 | 5 | eyeline 2 | 0.55 | 10.0 | **+1 failures** |" in text
     assert "needs a saved video job" in text
+
+
+def test_footage_length_and_speaker_gates():
+    assert 3.0 < story_job.footage_seconds("wan") < 4.0 and story_job.footage_seconds("push") == 4.5
+    lines = [{"start": 0.0, "end": 1.0}, {"start": 1.5, "end": 2.5}, {"start": 3.0, "end": 4.0},
+             {"start": 4.5, "end": 5.0}]
+    gates = story_job.speaker_gates(lines, ["a", "b", "a", "b"], [0, 1], 1, "a", [0.0, 1.5, 5.0])
+    assert gates == [(1.5, 2.5)]  # scene 2 = lines 1..3; only a's line, from the scene start
+
+
+@pytest.fixture
+def story_folder(tmp_path, monkeypatch):
+    """A finished 3-shot story on disk with every GPU stage faked; returns (folder, calls)."""
+    from app.pipeline import script_short, shots
+
+    calls = {"stills": [], "motion": [], "talk": [], "narrate": []}
+    plan = [{"kind": "two_shot", "cast": ["zara", "tiko"]},
+            {"kind": "close_up", "cast": ["zara"], "speaker": "zara", "look": "screen_right"},
+            {"kind": "close_up", "cast": ["tiko"], "speaker": "tiko", "look": "screen_left"}]
+    planned = {"title": "T", "text": "One.\nTwo.\nThree.\nFour.\nFive.", "speakers": ["zara", "tiko"] * 2 + ["zara"],
+               "line_voices": {"0": "kokoro:af_heart"}, "pauses": {}, "scene_starts": [0, 2, 4], "shots": plan,
+               "options": {"motion": "ltx"}, "seed": 7, "preview_id": "p1", "revisions": [0, 0, 0],
+               "images": ["a", "b", "c"], "motion": [{"asset": "ma"}, {"asset": "mb"}, {"asset": "mc"}],
+               "assets": ["A", "B", "C"], "talk": [None, None, None], "prompts": ["pa", "pb", "pc"]}
+    (tmp_path / "story.json").write_text(json.dumps(planned))
+    meta = {"lines": [{"start": float(i), "end": i + 0.8} for i in range(5)], "duration": 5.0}
+    monkeypatch.setattr(script_short, "_preview_metadata", lambda ident: meta)
+    monkeypatch.setattr(shots, "check", lambda plan: [])
+    monkeypatch.setattr(story_job, "_stills", lambda out, p, plan, idx, o, r: calls["stills"].append(idx))
+    monkeypatch.setattr(story_job, "_motion", lambda p, plan, idx, m, o, r: calls["motion"].append(idx))
+    monkeypatch.setattr(story_job, "_talk", lambda p, plan, idx, m, o, r: calls["talk"].append(idx))
+
+    def narrate(p, previous=None):
+        calls["narrate"].append((p["text"], previous))
+        return meta
+
+    monkeypatch.setattr(story_job, "_narrate", narrate)
+    monkeypatch.setattr(story_job, "_finish", lambda out, p, plan, meta, report, timings=None: (
+        _write_json(out / "story.json", p), {"shots": len(plan)})[1])
+    return tmp_path, calls
+
+
+def _write_json(path, data):
+    path.write_text(json.dumps(data))
+
+
+def saved(folder):
+    return json.loads((folder / "story.json").read_text())
+
+
+def test_edit_a_line_rerecords_only_the_narration(story_folder):
+    folder, calls = story_folder
+    story_job.edit(folder, {"op": "line", "line": 3, "text": "Four, but better."})
+    assert saved(folder)["text"].split("\n")[3] == "Four, but better."
+    assert calls["narrate"] == [(saved(folder)["text"], "p1")]  # previous take: other lines reused
+    assert calls["stills"] == [] and calls["motion"] == [] and calls["talk"] == [[0, 1, 2]]
+    with pytest.raises(ValueError, match="one sentence"):
+        story_job.edit(folder, {"op": "line", "line": 0, "text": "Two sentences. Like this."})
+
+
+def test_regenerate_motion_keeps_the_still_and_reframe_redraws(story_folder):
+    folder, calls = story_folder
+    story_job.edit(folder, {"op": "regenerate", "shot": 1, "what": "motion"})
+    assert calls["stills"] == [] and calls["motion"] == [[1]] and saved(folder)["revisions"] == [0, 1, 0]
+    story_job.edit(folder, {"op": "shot", "shot": 2, "kind": "wide", "action": "paces around"})
+    shot = saved(folder)["shots"][2]
+    assert calls["stills"] == [[2]] and shot["kind"] == "wide" and shot["action"] == "paces around"
+
+
+def test_cut_delete_and_add_keep_every_list_aligned(story_folder):
+    folder, calls = story_folder
+    with pytest.raises(ValueError, match="between"):
+        story_job.edit(folder, {"op": "cut", "shot": 1, "line": 4})
+    story_job.edit(folder, {"op": "cut", "shot": 1, "line": 1})
+    assert saved(folder)["scene_starts"] == [0, 1, 4] and calls["talk"][-1] == [0, 1]
+    story_job.edit(folder, {"op": "delete", "shot": 0})
+    after = saved(folder)
+    assert after["scene_starts"] == [0, 4] and after["images"] == ["b", "c"] and len(after["revisions"]) == 2
+    story_job.edit(folder, {"op": "add", "line": 2, "kind": "reaction"})
+    after = saved(folder)
+    assert after["scene_starts"] == [0, 2, 4] and after["images"] == ["b", None, "c"]
+    assert after["shots"][1]["kind"] == "reaction" and after["shots"][1]["speaker"] is None
+    assert calls["stills"][-1] == [1] and calls["talk"][-1] == [0, 1]
+    with pytest.raises(ValueError):
+        story_job.edit(folder, {"op": "add", "line": 2})  # already a cut there
+
+
+def test_edit_jobs_keep_the_story_when_an_edit_fails(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+
+    def fake_edit(out, change, progress):
+        progress("images", 0.3, "Shot 2")
+        if change["op"] == "delete":
+            raise ValueError("A story needs at least one shot")
+        return {"title": "Edited", "seconds": 14.0}
+
+    jobs = story_job.StoryJobs(make_fn=fake_make, edit_fn=fake_edit)
+    ident = jobs.submit("a kitchen", ["asha"], story_job.StoryOptions(), lambda fn: fn())["id"]
+    wait(jobs, ident, "done")
+    jobs.edit(ident, {"op": "line", "line": 0, "text": "Hi."}, lambda fn: fn())
+    for _ in range(200):
+        if jobs.get(ident).get("edits"):
+            break
+        time.sleep(0.01)
+    assert jobs.get(ident)["result"]["title"] == "Edited"
+    jobs.edit(ident, {"op": "delete", "shot": 0}, lambda fn: fn())
+    for _ in range(200):
+        if jobs.get(ident).get("edit_error"):
+            break
+        time.sleep(0.01)
+    record = jobs.get(ident)
+    assert record["status"] == "done" and "at least one" in record["edit_error"]
+    assert record["result"]["title"] == "Edited"
+    record.update(status="editing")
+    jobs._save(ident, record)
+    assert story_job.StoryJobs(make_fn=fake_make).get(ident)["status"] == "done"  # restart: story intact

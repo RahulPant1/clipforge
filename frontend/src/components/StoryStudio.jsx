@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
+import StoryEditor from './StoryEditor.jsx'
 
 // Brief + cast → a checked vertical short, made in the background (backend story_job.py).
 const MOTIONS = [
@@ -14,16 +15,18 @@ const CHECK_NAMES = { cast: 'right character', eyeline: 'eyeline', motion: 'move
 function Result({ story }) {
   const result = story.result || {}
   const failed = Object.entries(result.failed || {})
+  const version = `?v=${story.edits || 0}`
   return (
     <div className="story-result">
-      <video src={api.storyFile(story.id, 'short.mp4')} controls playsInline className="story-video" />
+      <video src={api.storyFile(story.id, 'short.mp4') + version} controls playsInline className="story-video" />
       <div>
         <h3>{result.title || 'Story'}</h3>
         <p className="muted">{result.seconds} s · {result.words} words · {result.shots} shots · made in
           {' '}{Math.round((result.make_seconds || 0) / 60)} min</p>
         <p>{failed.length === 0 ? '✓ Every shot passed its checks.'
           : `Needs a look: ${failed.map(([name, count]) => `${CHECK_NAMES[name] || name} (${count})`).join(', ')}`}</p>
-        <img src={api.storyFile(story.id, 'contact.jpg')} alt="One frame per shot" className="story-contact" />
+        <img src={api.storyFile(story.id, 'contact.jpg') + version} alt="One frame per shot"
+          className="story-contact" />
         <p><a href={api.storyFile(story.id, 'short.mp4')} download>Download the short</a></p>
       </div>
     </div>
@@ -38,13 +41,43 @@ export default function StoryStudio() {
   const [music, setMusic] = useState(true)
   const [lipsync, setLipsync] = useState(false)
   const [expressive, setExpressive] = useState(false)
+  const [templates, setTemplates] = useState([])
+  const [template, setTemplate] = useState('dialogue')
+  const [shows, setShows] = useState([])
+  const [show, setShow] = useState('')
+  const [newShow, setNewShow] = useState(null)
   const [stories, setStories] = useState([])
   const [open, setOpen] = useState(null)
   const [error, setError] = useState('')
 
   const refresh = () => api.stories().then((data) => setStories(data.items)).catch(() => {})
-  useEffect(() => { api.cast().then((data) => setCast(data.items)).catch((e) => setError(e.message)); refresh() }, [])
-  const busy = stories.some((story) => ['queued', 'running'].includes(story.status))
+  const loadShows = () => api.series().then((data) => setShows(data.items)).catch(() => {})
+  useEffect(() => {
+    api.cast().then((data) => setCast(data.items)).catch((e) => setError(e.message))
+    api.storyTemplates().then((data) => setTemplates(data.items)).catch(() => {})
+    loadShows()
+    refresh()
+  }, [])
+  const format = templates.find((item) => item.id === template)
+  const series = shows.find((item) => item.id === show)
+  const episode = series ? Math.max(0, ...series.episodes.map((item) => item.number)) + 1 : null
+  const pickShow = (ident) => {
+    setShow(ident)
+    const chosenShow = shows.find((item) => item.id === ident)
+    if (chosenShow) { setChosen(chosenShow.cast); setTemplate(chosenShow.template) }
+  }
+  const saveShow = async () => {
+    setError('')
+    try {
+      const made = await api.createSeries({ name: newShow.name.trim(), logline: newShow.logline.trim(),
+        cast: chosen, template })
+      await loadShows()
+      setShow(made.id)
+      setNewShow(null)
+    } catch (e) { setError(e.message) }
+  }
+  const busy = stories.some((story) => ['queued', 'running', 'editing'].includes(story.status))
+  useEffect(() => { if (!busy) loadShows() }, [busy])
   useEffect(() => {
     if (!busy) return undefined
     const timer = setInterval(refresh, 3000)
@@ -56,7 +89,8 @@ export default function StoryStudio() {
   const start = async () => {
     setError('')
     try {
-      const story = await api.startStory({ brief: brief.trim(), cast: chosen, motion, music, lipsync, expressive })
+      const story = await api.startStory({ brief: brief.trim(), cast: chosen, motion, music, lipsync, expressive,
+        template, series: show || undefined })
       setOpen(story.id)
       await refresh()
     } catch (e) { setError(e.message) }
@@ -69,6 +103,31 @@ export default function StoryStudio() {
         <h2>Story</h2>
         <p className="muted">Describe a moment, pick the characters, and ClipForge writes the dialogue, plans the shots,
           generates and animates them, records the voices and checks every shot.</p>
+        <div className="row-btns story-options">
+          <label>Format <select value={template} onChange={(e) => setTemplate(e.target.value)} disabled={!!series}>
+            {templates.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+          <label>Series <select value={show} onChange={(e) => e.target.value === 'new' ? setNewShow({ name: '',
+            logline: '' }) : pickShow(e.target.value)}>
+            <option value="">One-off story</option>
+            {shows.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.episodes.length} ep.)</option>)}
+            <option value="new">＋ New series…</option></select></label>
+        </div>
+        {format && <p className="muted">{format.description}</p>}
+        {series && <p className="muted">Episode {episode} of <strong>{series.name}</strong>
+          {series.logline ? ` — ${series.logline}` : ''}. Same sets and theme music as earlier episodes; the writer
+          knows what happened before.</p>}
+        {newShow && <div className="card story-new-show">
+          <label>Series name <input value={newShow.name} maxLength={80}
+            onChange={(e) => setNewShow({ ...newShow, name: e.target.value })} /></label>
+          <label>What it's about <input value={newShow.logline} maxLength={400} placeholder="Zara invents things; Tiko has to test them"
+            onChange={(e) => setNewShow({ ...newShow, logline: e.target.value })} /></label>
+          <p className="muted">Uses the characters picked below and the format above.</p>
+          <div className="row-btns">
+            <button type="button" className="btn" disabled={!newShow.name.trim() || chosen.length === 0}
+              onClick={saveShow}>Create series</button>
+            <button type="button" className="btn ghost" onClick={() => setNewShow(null)}>Cancel</button>
+          </div>
+        </div>}
         <label>Brief<textarea rows={3} value={brief} maxLength={1200} onChange={(e) => setBrief(e.target.value)}
           placeholder="A daughter and her father meet in the kitchen at night; she left home years ago…" /></label>
         <div className="story-cast" role="group" aria-label="Characters">
@@ -91,7 +150,7 @@ export default function StoryStudio() {
             {' '}Expressive voices</label>
         </div>
         <button type="button" className="btn" disabled={!brief.trim() || chosen.length === 0}
-          onClick={start}>Make the story</button>
+          onClick={start}>{series ? `Make episode ${episode}` : 'Make the story'}</button>
         {error && <p className="banner error">{error}</p>}
       </section>
 
@@ -102,7 +161,10 @@ export default function StoryStudio() {
           <p className="muted">You can leave this page; the story keeps going.</p>
         </div>}
         {current.status === 'failed' && <p className="banner error">This story stopped: {current.error}</p>}
-        {current.status === 'done' && <Result story={current} />}
+        {['done', 'editing'].includes(current.status) && current.result && <>
+          <Result story={current} />
+          <StoryEditor story={current} cast={cast} onChanged={refresh} />
+        </>}
       </section>}
 
       {stories.length > 0 && <section className="card">
@@ -111,6 +173,8 @@ export default function StoryStudio() {
           {stories.map((story) => (
             <li key={story.id}>
               <button type="button" className="btn ghost" onClick={() => setOpen(story.id)}>
+                {story.options?.series && shows.find((item) => item.id === story.options.series)
+                  ? `${shows.find((item) => item.id === story.options.series).name} · ` : ''}
                 {story.result?.title || story.brief.slice(0, 60)} — {story.status}
                 {story.result ? ` · ${story.result.seconds} s` : ''}</button>
             </li>

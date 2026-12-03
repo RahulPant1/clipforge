@@ -25,6 +25,20 @@ def test_matte_keeps_only_the_character():
     assert composite.head_crop(cut).size == (1024, 1024)
 
 
+
+def test_matte_handles_a_pale_character_and_a_floor_band():
+    """Momo (pastel pink, ~20 Lab from the sheet) vanished with a fixed key; a lighter floor band under the feet
+    must stay background."""
+    picture = Image.new("RGB", (768, 1024), composite.SHEET)
+    draw = ImageDraw.Draw(picture)
+    draw.rectangle((0, 820, 767, 1023), fill=(222, 222, 222))  # the floor the generator adds anyway
+    draw.ellipse((260, 300, 510, 840), fill=(226, 190, 196))  # pale pink body standing on it
+    cut = composite.matte(picture)
+    assert 520 <= cut.height <= 560 and 240 <= cut.width <= 260  # the body, not the floor or nothing
+    face = composite.head_crop(cut)
+    assert face.getpixel((512, 600))[0] > face.getpixel((512, 600))[1] + 20  # pink in the middle
+
+
 def save(picture) -> str:
     visuals._root().mkdir(parents=True, exist_ok=True)
     ident = uuid.uuid4().hex
@@ -34,9 +48,14 @@ def save(picture) -> str:
 
 def test_compose_places_and_faces_characters(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "data_dir", tmp_path)
-    red, blue = save(sheet((220, 40, 40))), save(sheet((40, 40, 220)))
-    members = {"a": CastMember(id="a", name="A", kind="animated", description="x", design=True, images=[red, red]),
-               "b": CastMember(id="b", name="B", kind="animated", description="y", design=True, images=[blue, blue])}
+    def design(colour):  # [sheet, portrait] the way build_designs makes them (the portrait = the head crop)
+        body = sheet(colour)
+        return [save(body), save(composite.head_crop(composite.matte(body)))]
+
+    members = {"a": CastMember(id="a", name="A", kind="animated", description="x", design=True,
+                               images=design((220, 40, 40))),
+               "b": CastMember(id="b", name="B", kind="animated", description="y", design=True,
+                               images=design((40, 40, 220)))}
     monkeypatch.setattr(cast, "get", lambda ident: members[ident])
     background = Image.new("RGB", (768, 1024), (90, 120, 160))
     two = np.asarray(composite.compose(background, Shot(kind="two_shot", cast=["a", "b"])))
@@ -56,6 +75,8 @@ def test_shot_images_composites_then_blends_gently(monkeypatch, tmp_path):
 
     def generate(items, **kwargs):
         calls.append(items)
+        if len(calls) == 1:
+            assert kwargs["judge"] is composite._empty_location and kwargs["attempts"] > 1
         return [{"id": save(Image.new("RGB", (768, 1024), (90, 120, 160)))} for _ in items]
 
     monkeypatch.setattr(visuals, "generate", generate)
@@ -63,3 +84,32 @@ def test_shot_images_composites_then_blends_gently(monkeypatch, tmp_path):
     assert len(result) == 1 and "nobody in it" in calls[0][0].prompt
     blend = calls[1][0]
     assert blend.reference_image and blend.denoise == composite.HARMONIZE and blend.model == "sdxl"
+
+
+def test_close_up_cuts_the_portrait_out_with_the_sheet_matte(monkeypatch, tmp_path):
+    """The portrait touches its own edges, so keying it left a grey sheet panel behind every close-up."""
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    body = sheet()
+    portrait = composite.head_crop(composite.matte(body))  # what build_designs redetails: the crop on the sheet
+    member = CastMember(id="a", name="A", kind="animated", description="x", design=True,
+                        images=[save(body), save(portrait)])
+    monkeypatch.setattr(cast, "get", lambda ident: member)
+    frame = np.asarray(composite.compose(Image.new("RGB", (720, 1280), (20, 40, 160)), Shot(kind="close_up",
+                                                                                            cast=["a"])))
+    sheet_grey = (np.abs(frame.astype(int) - composite.SHEET).sum(axis=2) < 12).mean()
+    assert sheet_grey < 0.01  # background or character, no grey panel
+    assert (np.abs(frame.astype(int) - (200, 80, 40)).sum(axis=2) < 30).mean() > 0.1  # the head fills the shot
+
+
+def test_backgrounds_with_people_are_rejected(monkeypatch, tmp_path):
+    from app.pipeline import cutout
+
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    empty = save(Image.new("RGB", (768, 1024), (90, 120, 160)))
+    monkeypatch.setattr(cutout, "_mask", lambda rgb: np.zeros(rgb.shape[:2], np.uint8))
+    assert composite._empty_location(0, {"id": empty})["passed"]
+    busy = np.zeros((512, 384), np.uint8)
+    busy[200:300, 100:140] = 255  # a stranger walking through
+    monkeypatch.setattr(cutout, "_mask", lambda rgb: busy)
+    verdict = composite._empty_location(0, {"id": empty})
+    assert not verdict["passed"] and verdict["score"] < 1

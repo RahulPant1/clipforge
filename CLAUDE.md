@@ -322,10 +322,16 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         ("Stories" in the rail). benchmarks/story_e2e.py is a thin CLI over make()
     composite.py        DESIGN characters (cast_starter "design": true, style animated3d: Tiko, Zara, Captain Basil,
                         Momo, Rook, Grandma Ines): one full-body sheet on flat grey (FLUX when installed) → colour-key
-                        matte() (rembg's human model fails on animals/robots) → head_crop() → portrait redetailed FROM
-                        the sheet (img2img 0.3). Shots are composed, never redrawn: empty location + cut-out placed by
-                        LAYOUT[kind] (facing = look; two-shots face each other) + contact shadow → SDXL pass at
-                        HARMONIZE 0.3 → animate.py moves it. story_job routes all-design shots here
+                        matte() (rembg's human model fails on animals/robots; sheet modelled per row from the left/right
+                        edges so the generator's floor band is background; threshold 3× the sheet's edge noise, 10-32 —
+                        a fixed 32 lost pastel Momo; contact shadow and sheet seen between the legs dropped, pale face
+                        markings kept) → head_crop() (head mass centre, not extremes: Basil's spyglass) → portrait
+                        redetailed FROM the sheet (img2img 0.3). Shots are composed, never redrawn: empty location
+                        (best-of 3: rembg finds nobody, EMPTY_MAX — a stranger walked behind Zara in the first try) +
+                        cut-out placed by LAYOUT[kind] (facing = look; two-shots face each other, sized by
+                        CastMember.height, never overlapping) + contact shadow → SDXL pass at HARMONIZE 0.3 →
+                        animate.py moves it. Close-ups = the portrait cut out with the SHEET's head matte (keying the
+                        portrait itself left a grey panel). story_job routes all-design shots here
     model_registry.py   app/model_registry.json: every model/tool, version, measured VRAM, licence + licence_checked
                         (true only with a licence_source). `python -m app.model_registry --check` lists entries blocking
                         monetized use (non-commercial or unchecked: all of them until someone reads the licences)

@@ -16,7 +16,7 @@ import logging
 from io import BytesIO
 
 import numpy as np
-from PIL import Image, ImageFilter, ImageOps
+from PIL import Image, ImageChops, ImageFilter, ImageOps
 
 from ..models import CastMember, Shot, VisualPrompt
 from . import cast, visuals
@@ -24,13 +24,22 @@ from . import cast, visuals
 log = logging.getLogger(__name__)
 
 SHEET = (200, 200, 200)  # the flat background colour the design is generated on
-KEY_DISTANCE = 32  # Lab distance from the sheet colour that counts as character
+KEY_DISTANCE = 32  # Lab distance from the sheet colour that surely counts as character
+KEY_FLOOR = 10  # ...and the least that may (pale characters on the light sheet)
+OPEN_BELOW = 0.6  # sheet-coloured holes below this share of the figure's height are gaps (between the legs)
+FOOT_BAND = 0.08  # bottom share of the figure searched for the sheet's contact shadow
+SHADOW_CHROMA = 6  # Lab a*b* distance from the sheet: grey, not a coloured shoe
+SHADOW_DEPTH = 70  # how much darker than the sheet a shadow may be (Rook's dark metal feet are ~150 darker)
 HARMONIZE = 0.3  # img2img strength of the blending pass: light and edges, not a redraw
+EMPTY_MAX = 0.004  # people share above which a background location is regenerated
+EMPTY_ATTEMPTS = 3
 LAYOUT = {  # kind → (character height as a share of the frame, feet baseline as a share of the height, source)
     "establishing": (0.38, 0.86, "body"), "wide": (0.52, 0.9, "body"), "two_shot": (0.55, 0.92, "body"),
-    "insert": (0.45, 0.9, "body"), "over_shoulder": (0.95, 1.18, "head"), "close_up": (0.9, 1.12, "head"),
-    "reaction": (0.9, 1.12, "head"),
+    "insert": (0.45, 0.9, "body"), "over_shoulder": (0.95, 0.88, "head"), "close_up": (0.9, 0.84, "head"),
+    "reaction": (0.9, 0.84, "head"),  # head kinds: the baseline is the bottom of the head square
 }
+HEAD_MAX_WIDTH = 0.95  # a close-up's head square is at most this × the frame width (9:16: 1.6× cut faces off)
+HEAD_ROOM = (0.02, 0.22)  # where the head square's top may sit, as a share of the frame height
 
 
 def design_prompt(member: CastMember) -> VisualPrompt:
@@ -48,10 +57,25 @@ def matte(picture: Image.Image) -> Image.Image:
 
     rgb = np.asarray(picture.convert("RGB"))
     lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB).astype(np.float32)
-    border = np.concatenate([lab[:8].reshape(-1, 3), lab[-8:].reshape(-1, 3), lab[:, :8].reshape(-1, 3),
-                             lab[:, -8:].reshape(-1, 3)])
-    sheet = np.median(border, axis=0)
-    mask = (np.linalg.norm(lab - sheet, axis=2) > KEY_DISTANCE).astype(np.uint8)
+    # the sheet per row, blended between the left and right edges: generated "flat" sheets still grow a lighter
+    # floor band under the feet, and a single border colour kept that band as part of the character
+    left = cv2.GaussianBlur(np.median(lab[:, :8], axis=1)[:, None, :], (1, 0), 3)[:, 0]
+    right = cv2.GaussianBlur(np.median(lab[:, -8:], axis=1)[:, None, :], (1, 0), 3)[:, 0]
+    share = np.linspace(0, 1, lab.shape[1], dtype=np.float32)[None, :, None]
+    sheet = left[:, None, :] * (1 - share) + right[:, None, :] * share
+    distance = np.linalg.norm(lab - sheet, axis=2)
+    # threshold from the sheet's own noise (3x its 99th percentile at the edges, KEY_FLOOR..KEY_DISTANCE): a fixed
+    # 32 lost pale Momo (pink 19-28 away from the sheet) entirely; the sheet itself stays within ~3-6
+    edges = np.concatenate([distance[:8].ravel(), distance[:, :8].ravel(), distance[:, -8:].ravel()])
+    cut = min(KEY_DISTANCE, max(KEY_FLOOR, 3 * float(np.percentile(edges, 99))))
+    mask = (distance > cut).astype(np.uint8)
+    rows = np.where(mask.any(axis=1))[0]
+    if rows.size:  # the contact shadow the generator draws anyway: grey, a little darker than the sheet, at the feet
+        band = slice(rows[-1] - int((rows[-1] - rows[0]) * FOOT_BAND), rows[-1] + 1)
+        chroma = np.linalg.norm(lab[band, :, 1:] - sheet[band, :, 1:], axis=2)
+        lighter = lab[band, :, 0] - sheet[band, :, 0]
+        shadow = (chroma < SHADOW_CHROMA) & (lighter > -SHADOW_DEPTH) & (lighter < SHADOW_DEPTH / 2)
+        mask[band][shadow] = 0
     mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
     count, labels, stats, _ = cv2.connectedComponentsWithStats(mask)
     if count > 1:
@@ -60,7 +84,17 @@ def matte(picture: Image.Image) -> Image.Image:
     filled = mask.copy()
     flood = np.zeros((mask.shape[0] + 2, mask.shape[1] + 2), np.uint8)
     cv2.floodFill(filled, flood, (0, 0), 1)
-    mask = mask | (1 - filled)  # holes inside the character (between an arm and the body stay open via flood)
+    holes = (1 - filled).astype(np.uint8)
+    count, labels = cv2.connectedComponents(holes)
+    figure = np.where(mask.any(axis=1))[0]
+    legs = figure[0] + (figure[-1] - figure[0]) * OPEN_BELOW if figure.size else 0
+    for hole in range(1, count):
+        # filled: pupils, highlights, and pale fur/face markings near the sheet colour (Tiko, Rook's eyes);
+        # left open: the sheet seen between the legs (sheet-coloured AND low on the figure)
+        inside = labels == hole
+        ys = np.where(inside)[0]
+        if np.median(distance[inside]) > cut or ys.mean() < legs:
+            mask[inside] = 1
     alpha = cv2.GaussianBlur(mask.astype(np.float32) * 255, (0, 0), 1.2).astype(np.uint8)
     rgba = picture.convert("RGBA")
     rgba.putalpha(Image.fromarray(alpha))
@@ -68,24 +102,33 @@ def matte(picture: Image.Image) -> Image.Image:
     return rgba.crop(box) if box else rgba
 
 
-def head_crop(cutout: Image.Image, size: int = 1024) -> Image.Image:
-    """The head and shoulders of the full-body cut-out, square, upscaled to `size` on the sheet colour."""
+def _head_box(cutout: Image.Image) -> tuple[int, int, int] | None:
+    """(left, top, side) of the square head-and-shoulders region in the full-body cut-out; None when blank."""
     alpha = np.asarray(cutout.getchannel("A")) > 128
     rows = np.where(alpha.any(axis=1))[0]
-    if rows.size < 4:  # nothing cut out (a blank sheet): the sheet itself, so a build never crashes
-        board = Image.new("RGB", cutout.size, SHEET)
-        board.paste(cutout, (0, 0), cutout)
-        return board.resize((size, size), Image.LANCZOS)
+    if rows.size < 4:
+        return None
     top, bottom = rows[0], rows[-1]
     height = bottom - top
     band = alpha[top:top + int(height * 0.3)]
-    columns = np.where(band.any(axis=0))[0]
-    centre = (columns[0] + columns[-1]) / 2 if columns.size else cutout.width / 2
+    weights = band.sum(axis=0).astype(float)
+    # the head's mass, not its extremes: Captain Basil's spyglass pulled an extremes-midpoint crop off his face
+    centre = float((weights * np.arange(weights.size)).sum() / weights.sum()) if weights.sum() else cutout.width / 2
     side = int(height * 0.48)
     left = int(max(0, min(cutout.width - side, centre - side / 2)))
-    crop = cutout.crop((left, max(0, top - int(height * 0.04)), left + side, top + side - int(height * 0.04)))
-    board = Image.new("RGB", crop.size, SHEET)
-    board.paste(crop, (0, 0), crop)
+    return left, int(top - height * 0.04), side
+
+
+def head_crop(cutout: Image.Image, size: int = 1024) -> Image.Image:
+    """The head and shoulders of the full-body cut-out, square, upscaled to `size` on the sheet colour."""
+    box = _head_box(cutout)
+    board = Image.new("RGB", cutout.size if box is None else (box[2], box[2]), SHEET)
+    if box is None:  # nothing cut out (a blank sheet): the sheet itself, so a build never crashes
+        board.paste(cutout, (0, 0), cutout)
+    else:
+        left, top, side = box
+        crop = cutout.crop((left, top, left + side, top + side))
+        board.paste(crop, (0, 0), crop)
     return board.resize((size, size), Image.LANCZOS)
 
 
@@ -124,12 +167,42 @@ def build_designs(members: list[CastMember]) -> list[CastMember]:
     return built
 
 
-def _layer(member: CastMember, source: str, height_px: int, flip: bool) -> Image.Image:
-    with Image.open(visuals.image_path(member.images[0 if source == "body" else 1])) as picture:
+def _edge_fade(size: int, share: float = 0.1) -> Image.Image:
+    """L mask, 255 inside, fading to 0 over `share` of the side at every edge of the square."""
+    ramp = np.clip(np.minimum(np.arange(size), np.arange(size)[::-1]) / max(1, size * share), 0, 1)
+    return Image.fromarray((np.minimum.outer(ramp, ramp) * 255).astype(np.uint8))
+
+
+def _layer(member: CastMember, source: str, height_px: int, flip: bool) -> tuple[Image.Image, tuple[int, ...]]:
+    """(RGBA piece, anchor box in it). Body: the whole cut-out. Head: the full-body cut-out scaled so its head square
+    is `height_px`, with the redetailed portrait laid over that square (faded at the square's edges) — the
+    character's own silhouette continues past the square, where a square crop showed hard straight sides."""
+    with Image.open(visuals.image_path(member.images[0])) as picture:
         piece = matte(picture)
-    scale = height_px / piece.height
-    piece = piece.resize((max(1, round(piece.width * scale)), height_px), Image.LANCZOS)
-    return ImageOps.mirror(piece) if flip else piece
+    box = _head_box(piece) if source == "head" else None
+    if box is None:
+        scale = height_px / piece.height
+        piece = piece.resize((max(1, round(piece.width * scale)), height_px), Image.LANCZOS)
+        anchor = (0, 0, piece.width, piece.height)
+    else:
+        left, top, side = box
+        scale = height_px / side
+        piece = piece.resize((max(1, round(piece.width * scale)), max(1, round(piece.height * scale))), Image.LANCZOS)
+        x, y = round(left * scale), round(top * scale)
+        with Image.open(visuals.image_path(member.images[1])) as picture:
+            portrait = picture.convert("RGBA").resize((height_px, height_px), Image.LANCZOS)
+        under = Image.new("RGBA", piece.size)
+        under.paste(portrait, (x, y))
+        shape = Image.new("L", piece.size)
+        shape.paste(_edge_fade(height_px), (x, y))
+        # only where the character is (the portrait's own grey background never shows), a few px inside its edge
+        shape = ImageChops.multiply(shape, piece.getchannel("A").filter(ImageFilter.MinFilter(5)))
+        piece = Image.composite(under, piece, shape)
+        anchor = (x, y, x + height_px, y + height_px)
+    if flip:
+        piece = ImageOps.mirror(piece)
+        anchor = (piece.width - anchor[2], anchor[1], piece.width - anchor[0], anchor[3])
+    return piece, anchor
 
 
 def _shadow(size: tuple[int, int], centre_x: int, baseline: int, width: int) -> Image.Image:
@@ -148,12 +221,23 @@ def compose(background: Image.Image, shot: Shot) -> Image.Image:
     width, height = frame.size
     share, baseline, source = LAYOUT.get(shot.kind, LAYOUT["wide"])
     members = [cast.get(ident) for ident in shot.cast]
-    slots = [0.5] if len(members) == 1 else [0.3 + 0.4 * i / (len(members) - 1) for i in range(len(members))]
-    for index, (member, x) in enumerate(zip(members, slots, strict=True)):
-        facing_left = shot.look == "screen_left" if len(members) == 1 else index == 1
-        piece = _layer(member, source, round(height * share), flip=facing_left)
-        left = round(x * width - piece.width / 2)
-        top = round(height * baseline) - piece.height
+    slots = [0.5] if len(members) == 1 else [0.28 + 0.44 * i / (len(members) - 1) for i in range(len(members))]
+    tallest = max(member.height for member in members)
+    if source == "head":
+        share = min(share, HEAD_MAX_WIDTH * width / height)
+    layers = [_layer(member, source, round(height * share * (member.height / tallest if len(members) > 1 else 1)),
+                     flip=shot.look == "screen_left" if len(members) == 1 else index == 1)
+              for index, member in enumerate(members)]
+    crowded = sum(anchor[2] - anchor[0] for _, anchor in layers) / (width * 0.94)
+    if len(layers) > 1 and crowded > 1:  # side by side without covering each other (Tiko's tail hid Zara's arm)
+        layers = [(piece.resize((max(1, round(piece.width / crowded)), max(1, round(piece.height / crowded))),
+                                Image.LANCZOS), tuple(round(v / crowded) for v in anchor)) for piece, anchor in layers]
+    for x, (piece, anchor) in zip(slots, layers, strict=True):
+        left = round(x * width - (anchor[0] + anchor[2]) / 2)  # the anchor (body, or head square) sits on the slot
+        top = round(height * baseline) - anchor[3]
+        if source == "head":  # a fixed baseline put 9:16 heads low and pushed landscape heads off the top
+            square_top = min(max(top + anchor[1], round(HEAD_ROOM[0] * height)), round(HEAD_ROOM[1] * height))
+            top = square_top - anchor[1]
         if source == "body":
             shade = _shadow(frame.size, round(x * width), round(height * baseline), piece.width)
             frame.paste(Image.new("RGB", frame.size, (20, 16, 12)), (0, 0), shade)
@@ -161,12 +245,34 @@ def compose(background: Image.Image, shot: Shot) -> Image.Image:
     return frame
 
 
+def people_share(picture: Image.Image) -> float:
+    """Share of the picture rembg's human model calls a person (stylised characters count too)."""
+    from . import cutout
+
+    small = picture.convert("RGB")
+    small.thumbnail((512, 512))
+    return float((cutout._mask(np.asarray(small)) > 128).mean())
+
+
+def _empty_location(index: int, result: dict) -> dict:
+    """Best-of judge for a background: nobody in it. "Empty scene, no people" is ignored often enough (a stranger
+    walked behind Zara and Tiko in the first showcase), and anyone left there ends up behind the cast."""
+    try:
+        with Image.open(visuals.image_path(result["id"])) as picture:
+            share = people_share(picture)
+    except Exception as error:  # no rembg / bad model file: accept the take rather than fail the story
+        log.warning("empty-location check skipped: %s", error)
+        return {"passed": True, "score": 1.0}
+    return {"passed": share < EMPTY_MAX, "score": round(1 - share, 4), "checks": {"people_share": round(share, 4)}}
+
+
 def shot_images(plan: list[Shot], prompts: list[str], *, aspect: str = "portrait", seed: int = 0) -> list[dict]:
     """Empty locations → composites → one gentle blending pass each. → [{"id"}] like visuals.generate."""
-    backgrounds = visuals.generate([VisualPrompt(
+    locations = [VisualPrompt(
         prompt=f"{cast.style_prompt(cast.get(shot.cast[0]))}, {shot.location or 'a cozy room'}, empty scene with "
                f"nobody in it, no characters, no people, no animals, environment only, wide establishing view",
-        aspect=aspect, seed=seed + index) for index, shot in enumerate(plan)])
+        aspect=aspect, seed=seed + index) for index, shot in enumerate(plan)]
+    backgrounds = visuals.generate(locations, judge=_empty_location, attempts=EMPTY_ATTEMPTS)
     failed = [item["error"] for item in backgrounds if "error" in item]
     if failed:
         raise RuntimeError(f"Location failed: {failed[0]}")

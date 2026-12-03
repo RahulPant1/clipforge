@@ -764,6 +764,7 @@ class CastMember(BaseModel):
     images: list[str] = Field(default_factory=list, max_length=6)
     starter: bool = False  # from app/cast_starter.json (edits are saved as your own copy)
     design: bool = False  # animated: one design sheet, composited into every shot (composite.py), never redrawn
+    height: float = Field(1.0, gt=0.1, le=1.5)  # design characters side by side: 1 = a grown-up, a red panda ~0.55
 
 
 class ThemeAsset(BaseModel):

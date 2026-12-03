@@ -782,3 +782,18 @@ main.rail-collapsed > aside { display: none; }
 .shot-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .shot-check { display: grid; grid-template-columns: 1.2em minmax(0, 14em) minmax(0, 1fr); gap: 6px; align-items: baseline; }
 .shot-check.fail > span:first-child { color: var(--danger, #c0392b); font-weight: 700; }
+
+/* Stories (StoryStudio.jsx) */
+.story-studio { display: grid; gap: 16px; max-width: 1100px; }
+.story-studio textarea { width: 100%; }
+.story-cast { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.story-member { display: grid; justify-items: center; gap: 4px; width: 86px; padding: 6px; border: 2px solid transparent;
+  border-radius: 10px; background: var(--card, #fff); cursor: pointer; }
+.story-member img, .story-blank { width: 72px; height: 96px; object-fit: cover; border-radius: 8px; background: #ddd; }
+.story-member.on { border-color: var(--accent, #ff4d6d); }
+.story-options { align-items: center; gap: 16px; margin: 8px 0 12px; }
+.story-result { display: grid; grid-template-columns: minmax(220px, 320px) 1fr; gap: 20px; align-items: start; }
+.story-video { width: 100%; border-radius: 10px; background: #000; }
+.story-contact { width: 100%; border-radius: 8px; margin: 8px 0; }
+.story-list { list-style: none; padding: 0; display: grid; gap: 4px; }
+@media (max-width: 760px) { .story-result { grid-template-columns: 1fr; } }

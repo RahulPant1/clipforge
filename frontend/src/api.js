@@ -71,6 +71,10 @@ export const api = {
   storyboardImageJob: (id) => req(`/script-shorts/drafts/${id}/image-job`),
   queueStoryboardImages: (id, indexes) => req(`/script-shorts/drafts/${id}/image-job`, json('POST', indexes)),
   scriptImage: (id) => `/api/script-shorts/images/${id}`,
+  cast: () => req('/cast'),
+  stories: () => req('/stories'),
+  startStory: (body) => req('/stories', json('POST', body)),
+  storyFile: (id, name) => `/api/stories/${id}/files/${name}`,
   saveScriptImage: (id, motion, aspect, prompt = '') => req(`/script-shorts/images/${id}/broll`, json('POST', { motion, aspect, prompt })),
   planScriptBroll: (previewId, assets) =>
     req('/script-shorts/broll-plan', json('POST', { preview_id: previewId, assets })),

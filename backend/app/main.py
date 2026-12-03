@@ -79,6 +79,7 @@ from .models import (
     SpeakRequest,
     Stage,
     StoryboardRequest,
+    StoryJobRequest,
     StoryRequest,
     StudioLineEdit,
     StudioPublishRequest,
@@ -142,6 +143,7 @@ from .pipeline.llm import OllamaClient
 from .pipeline.presets import POSITIONS, all_presets, get_preset
 from .pipeline.reframe import people, source_size, tracked_path, visible_speaker_turns
 from .pipeline.render import ASPECTS, FEED, extra_aspects, render_clip
+from .pipeline.story_job import StoryJobs, StoryOptions
 from .pipeline.storyboard_jobs import StoryboardJobs
 from .pipeline.studio_jobs import StudioDraftJobs
 from .watch import Watcher
@@ -290,6 +292,7 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
 
     storyboard_jobs = StoryboardJobs()
     studio_draft_jobs = StudioDraftJobs()
+    story_jobs = StoryJobs()
 
     def gpu_work(fn, *, wait=False):
         """Run fn() holding GPU_LOCK with Gemma unloaded (8 GB: Whisper / TTS need the room). 409 while busy."""
@@ -687,6 +690,42 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
         except RuntimeError as error:
             raise HTTPException(502, str(error)) from None
         return {"items": [member.model_dump() for member in built]}
+
+    @app.post("/api/stories", status_code=202)
+    def start_story(body: StoryJobRequest) -> dict:
+        """Brief + cast → a checked short in the background (story_job.py); poll GET /api/stories/{id}."""
+        known = {member.id for member in cast.members()}
+        if any(ident not in known for ident in body.cast) or len(set(body.cast)) != len(body.cast):
+            raise HTTPException(400, "Choose different characters from the cast")
+        options = StoryOptions(motion=body.motion, lipsync=body.lipsync, music=body.music,
+                               expressive=body.expressive)
+        try:
+            return story_jobs.submit(body.brief.strip(), body.cast, options, lambda fn: gpu_work(fn, wait=True))
+        except RuntimeError as error:
+            raise HTTPException(409, str(error)) from None
+
+    @app.get("/api/stories")
+    def list_stories() -> dict:
+        return {"items": story_jobs.list()}
+
+    @app.get("/api/stories/{ident}")
+    def get_story(ident: str) -> dict:
+        try:
+            return story_jobs.get(ident)
+        except KeyError:
+            raise HTTPException(404, "Story not found") from None
+
+    @app.get("/api/stories/{ident}/files/{name}")
+    def story_file(ident: str, name: str) -> FileResponse:
+        if not re.fullmatch(r"[\w.\-]+", name):
+            raise HTTPException(400, "bad file name")
+        try:
+            path = story_jobs.folder(ident) / name
+        except KeyError:
+            raise HTTPException(404, "Story not found") from None
+        if not path.is_file():
+            raise HTTPException(404, "File not found")
+        return FileResponse(path)
 
     @app.post("/api/script-shorts/story")
     def write_story(body: StoryRequest) -> dict:

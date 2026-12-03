@@ -3,6 +3,7 @@ import { api } from './api.js'
 import History from './components/History.jsx'
 import BrandKit from './components/BrandKit.jsx'
 import BrandVoice from './components/BrandVoice.jsx'
+import StoryStudio from './components/StoryStudio.jsx'
 import VoiceLab from './components/VoiceLab.jsx'
 import RevoicePanel from './components/RevoicePanel.jsx'
 import ScriptShort from './components/ScriptShort.jsx'
@@ -19,6 +20,7 @@ const SCRIPT_SHORT = 'script-short'
 
 const VIDEO_SHORTS = 'video-shorts'
 const REVOICE = 'revoice'
+const STORY = 'story'
 const LEARN_VIDEO = 'learn-video'
 const creationPages = [null, VIDEO_SHORTS, REVOICE, SCRIPT_SHORT, LEARN_VIDEO]
 
@@ -173,6 +175,7 @@ export default function App() {
           <button className="btn ghost rail-toggle" onClick={() => setRailCollapsed(true)}>Hide project rail</button>
           <button className={`voicebtn ${creationPages.includes(selectedId) || selected ? 'on' : ''}`}
             onClick={() => { navigate(null); setShowCreate(false) }}>Projects</button>
+          <button className={`voicebtn ${selectedId === STORY ? 'on' : ''}`} onClick={() => navigate(STORY)}>Stories</button>
           <button className={`voicebtn ${selectedId === SPEECH ? 'on' : ''}`} onClick={() => navigate(SPEECH)}>Voice Library</button>
           <button className={`voicebtn ${[VOICE, KIT].includes(selectedId) ? 'on' : ''}`} onClick={() => navigate(KIT)}>Brand</button>
           {selectedId !== null && <JobList jobs={jobs} selectedId={selectedId} onSelect={navigate} onDelete={onDelete} />}
@@ -186,7 +189,9 @@ export default function App() {
           </nav>}
           {selectedId !== null && creationPages.includes(selectedId) &&
             <button className="btn sm ghost create-back" onClick={() => navigate(null)}>← Back to Projects</button>}
-          {selectedId === VOICE ? (
+          {selectedId === STORY ? (
+            <StoryStudio />
+          ) : selectedId === VOICE ? (
             <BrandVoice />
           ) : selectedId === SPEECH ? (
             <VoiceLab onRevoice={() => navigate(REVOICE)} />

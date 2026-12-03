@@ -723,6 +723,15 @@ class Shot(BaseModel):
         return self
 
 
+class StoryJobRequest(BaseModel):
+    brief: str = Field(min_length=1, max_length=1200)
+    cast: list[str] = Field(min_length=1, max_length=4)
+    motion: Literal["ltx", "wan", "parallax", "push", "pan-zoom", "auto"] = "ltx"
+    lipsync: bool = False
+    music: bool = True
+    expressive: bool = False
+
+
 class StoryRequest(BaseModel):
     brief: str = Field(min_length=1, max_length=1200)
     cast: list[str] = Field(min_length=1, max_length=4)

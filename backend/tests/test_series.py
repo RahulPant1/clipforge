@@ -1,4 +1,6 @@
 """Story formats and series: writer guidance, talk-to-camera eyelines, episode memory, shared sets and theme."""
+import time
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -78,5 +80,11 @@ def test_api_formats_series_and_cast_rules(monkeypatch, tmp_path):
     assert too_many.status_code == 400 and "1 character" in too_many.json()["detail"]
     stranger = client.post("/api/stories", json={"brief": "x", "cast": ["asha"], "series": show["id"]})
     assert stranger.status_code == 400
-    assert client.post("/api/stories", json={"brief": "x", "cast": ["bolt"], "template": "pov",
-                                             "series": show["id"]}).status_code == 202
+    started = client.post("/api/stories", json={"brief": "x", "cast": ["bolt"], "template": "pov",
+                                                "series": show["id"]})
+    assert started.status_code == 202
+    for _ in range(200):  # let the background story finish while data_dir still points at tmp_path
+        if client.get(f"/api/stories/{started.json()['id']}").json()["status"] == "done":
+            break
+        time.sleep(0.01)
+    assert (tmp_path / "stories" / started.json()["id"]).is_dir()

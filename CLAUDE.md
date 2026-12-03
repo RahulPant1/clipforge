@@ -1078,9 +1078,20 @@ Goal: explainers that look like the user's reference (C:\Users\Rahul\Downloads\W
   - a handwritten takeaway line at the end with the keyword in red ("DBMS: the engine behind every app")
 Today explainer.py (CLI only) writes headings on, wipes in COLOUR EMOJI, follows them with a small drawn pen line and
 types code: 33.6 s DBMS explainer in 56 s (data/story-tests/explainer-dbms). Missing for the sample's look:
-- [ ] **1. Realistic hand.** A photo-like hand holding a black marker, generated locally (FLUX; no licence question),
-  cut out (rembg), with the marker tip marked as the anchor; 2-3 poses (writing text, drawing, resting); small
-  natural sway/rotation; enters and leaves the frame between items; never hides the item being narrated for long.
+- [ ] **1. Realistic hand** — our own image of a hand holding a marker, made locally (so no licence question), cut out,
+  with the marker tip kept on the line being drawn. Requires:
+  - generation: FLUX (installed) prompts for a photoreal right hand holding a black whiteboard marker, from above/side
+    as in the sample, on a plain light background; best-of-N on a judge (one hand, five fingers, marker visible, tip
+    clear of the fingers); 2-3 poses (drawing, writing, resting); ~1 min of GPU, once — stored like cast designs
+  - cut-out: rembg's general model (u2net_human_seg is for people) or a colour key on the plain background; clean
+    alpha around fingers and the marker; a soft shadow layer for under the hand
+  - anchor: the marker tip located once per pose (the darkest point at the marker's end, checked by eye) and stored
+    with the image, so the tip can be placed on any pixel
+  - motion: per frame, the tip = the current end of the stroke being drawn; the hand eased (not jumping) between
+    strokes, slight natural sway and rotation, enters from bottom-right, leaves the frame after each item; scaled to
+    the board size; drawn ON TOP of the ink, under nothing
+  - checks: the tip never more than a few px from the stroke end; the hand never covers a heading being read for long;
+    a licence/registry entry recording that the image is generated locally
 - [ ] **2. Stroke engine.** Any visual → ordered stroke paths (from SVG paths, or contours traced from the icon's
   own edges for raster icons), drawn progressively at a pen speed with marker styling (round caps, slight wobble);
   the hand's anchor rides the current stroke end every frame; long strokes before details, left→right, top→bottom.
@@ -1103,9 +1114,19 @@ types code: 33.6 s DBMS explainer in 56 s (data/story-tests/explainer-dbms). Mis
   missing_beats so every point of the script is shown.
 - [ ] **9. Voice + sound.** Kokoro / saved voice / Chatterbox narration levelled like exports; optional soft music;
   optional marker-scratch sound under drawing; no captions by default (the sample has none), optional.
-- [ ] **10. In the app.** Projects home card "Make a whiteboard explainer": topic or script → editable plan (sections,
-  icons, diagrams) → background render job (like StoryJobs) → preview, per-section edits, export (landscape/portrait),
-  YouTube package. Listed with the other projects.
+- [ ] **10. In the app** — "Make a whiteboard explainer" on the Projects home: type a topic or script, pick a voice,
+  get the video. Requires:
+  - UI: a Projects home card + a screen (like StoryStudio): topic OR script box, voice picker (Kokoro presets, saved
+    Voice Library voices, Chatterbox), landscape/portrait, optional music; progress while it renders; the finished
+    video with download; listed under Continue working and a Projects list, like stories
+  - topic mode: the writer model drafts a 45-75 s narration script from the topic (facts only — the guardrail line;
+    a claim check like the Studio's), shown for editing before rendering; script mode uses the text as written
+  - API + job: POST /api/explainers (202) → a background job like StoryJobs (data/explainers/<id>/: explainer.mp4,
+    plan.json, script, progress in job.json; restart → failed), GET list/one, files; GPU only for the narration
+    voice (gpu_work), the rest CPU
+  - edits: change a section's heading/visuals/code or a narration line and re-render just that section (plan.json
+    keeps every section's state, like story.json)
+  - export: the YouTube package (title options, description, chapters from the section headings, thumbnail frame)
 - [ ] **11. Checks.** Every item fully drawn before its line ends; no overlaps; text inside safe margins; the hand never
   covers a heading being read; licence entries for icons and the hand image; a side-by-side review against the
   sample. Target: CPU only (the hand image is a one-off GPU job), ~1-2 min for a 60-70 s explainer.

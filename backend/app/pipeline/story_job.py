@@ -83,9 +83,23 @@ def make(brief: str, cast_ids: list[str], out: Path, options: StoryOptions | Non
 
     report("images", 0.1, f"Generating {len(plan)} shots")
     began = time.monotonic()
-    images = shots.best_of(requests, plan, attempts=options.attempts,
-                           progress=lambda i, r: r and report("images", 0.1 + 0.25 * (i + 1) / len(plan),
-                                                              f"Shot {i + 1} of {len(plan)}"))
+    from . import composite
+
+    designed = [i for i, shot in enumerate(plan) if composite.is_design_shot(shot)]
+    drawn = [i for i in range(len(plan)) if i not in designed]
+    images = [None] * len(plan)
+    if drawn:  # people and older animated cast: generated per shot, best-of-N on face, outfit and eyeline
+        made = shots.best_of([requests[i] for i in drawn], [plan[i] for i in drawn], attempts=options.attempts,
+                             progress=lambda k, r: r and report("images", 0.1 + 0.25 * (k + 1) / len(plan),
+                                                                f"Shot {drawn[k] + 1} of {len(plan)}"))
+        for i, item in zip(drawn, made, strict=True):
+            images[i] = item
+    if designed:  # design characters: composited from their one design sheet, so they cannot drift
+        report("images", 0.3, f"Placing the animated characters in {len(designed)} shots")
+        made = composite.shot_images([plan[i] for i in designed], [requests[i].prompt for i in designed],
+                                     seed=seed)
+        for i, item in zip(designed, made, strict=True):
+            images[i] = item
     failed = [item["error"] for item in images if "error" in item]
     if failed:
         raise RuntimeError(f"Image generation failed: {failed[0]}")

@@ -288,7 +288,7 @@ def _upscale(graph: dict) -> None:
 
 def _workflow(prompt: str, seed: int, *, landscape: bool = False, reference: str | None = None,
               identity: str | None = None, model: str = "sdxl", upscale: bool = False,
-              outfit: str | None = None) -> dict:
+              outfit: str | None = None, denoise: float | None = None) -> dict:
     width, height = (HEIGHT, WIDTH) if landscape else (WIDTH, HEIGHT)
     graph = {
         "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": settings.comfyui_checkpoint}},
@@ -306,7 +306,7 @@ def _workflow(prompt: str, seed: int, *, landscape: bool = False, reference: str
     if reference:
         graph["4"] = {"class_type": "LoadImage", "inputs": {"image": reference}}
         graph["8"] = {"class_type": "VAEEncode", "inputs": {"pixels": ["4", 0], "vae": ["1", 2]}}
-        graph["5"]["inputs"].update(latent_image=["8", 0], denoise=0.65)
+        graph["5"]["inputs"].update(latent_image=["8", 0], denoise=denoise or 0.65)
     if identity:
         graph["10"] = {"class_type": "IPAdapterModelLoader", "inputs": {"ipadapter_file": IDENTITY_ADAPTER}}
         graph["11"] = {"class_type": "CLIPVisionLoader", "inputs": {"clip_name": IDENTITY_ENCODER}}
@@ -381,7 +381,7 @@ def _generate(session: requests.Session, base: str, item: VisualPrompt) -> dict:
         result = upload.json()
         outfit = "/".join(part for part in (result.get("subfolder"), result["name"]) if part)
     graph = _workflow(prompt, seed, landscape=landscape, reference=reference, identity=identity,
-                      model=model, upscale=upscale, outfit=outfit)
+                      model=model, upscale=upscale, outfit=outfit, denoise=item.denoise)
     if upscale:
         dimensions = (dimensions[0] * 2, dimensions[1] * 2)
     data = _run_graph(session, base, graph)

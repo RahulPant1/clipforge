@@ -676,6 +676,7 @@ class VisualPrompt(BaseModel):
     reference_image: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")
     identity_image: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")  # a cast portrait for the face adapter
     outfit_image: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")  # the character cut out on grey (outfit adapter)
+    denoise: float | None = Field(None, ge=0.1, le=1.0)  # img2img strength from reference_image (None = 0.65)
     model: Literal["sdxl", "flux"] | None = None  # None = settings.image_model
     upscale: bool | None = None  # None = settings.image_upscale
     faces: list[FaceRef] = Field(default_factory=list, max_length=4)  # per-face identity pass, left to right
@@ -762,6 +763,7 @@ class CastMember(BaseModel):
     seed: int = Field(0, ge=0, le=2**32 - 1)
     images: list[str] = Field(default_factory=list, max_length=6)
     starter: bool = False  # from app/cast_starter.json (edits are saved as your own copy)
+    design: bool = False  # animated: one design sheet, composited into every shot (composite.py), never redrawn
 
 
 class ThemeAsset(BaseModel):

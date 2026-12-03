@@ -107,9 +107,19 @@ def build(ids: list[str] | None = None, *, rebuild: bool = False, progress=None)
     """Generate reference images for these cast members (default: every one without images)."""
     chosen = [member for member in members() if (ids is None or member.id in ids)
               and (rebuild or ids is not None or not member.images)]
+    designs = [member for member in chosen if member.design]
+    chosen = [member for member in chosen if not member.design]
+    designed = []
+    if designs:  # animated design characters: one sheet + a portrait made from it (composite.py)
+        from . import composite
+
+        designed = composite.build_designs(designs)
+        for member in designed:
+            if progress:
+                progress(member)
     prompts = [prompt for member in chosen for prompt in reference_prompts(member)]
     if not prompts:
-        return []
+        return designed
     per = len(VIEWS)
     built = []
 
@@ -133,7 +143,7 @@ def build(ids: list[str] | None = None, *, rebuild: bool = False, progress=None)
     failed = [item["error"] for item in results if "error" in item]
     if failed:
         raise RuntimeError(f"Built {len(built)} of {len(chosen)} cast members; then: {failed[0]}")
-    return built
+    return designed + built
 
 
 def shot_prompt(ids: list[str], action: str) -> str:

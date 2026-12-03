@@ -24,10 +24,16 @@ const STORY = 'story'
 const LEARN_VIDEO = 'learn-video'
 const creationPages = [null, VIDEO_SHORTS, REVOICE, SCRIPT_SHORT, LEARN_VIDEO]
 
-function CreateHome({ onChoose, jobs, onDelete, onDraft, showCreate }) {
+const STORY_BUSY = ['queued', 'running', 'editing']
+
+function CreateHome({ onChoose, jobs, onDelete, onDraft, onStory, showCreate }) {
   const [drafts, setDrafts] = useState([])
+  const [stories, setStories] = useState([])
   useEffect(() => { api.scriptDrafts().then(({ items }) => setDrafts(items)).catch(() => {}) }, [])
+  useEffect(() => { api.stories().then(({ items }) => setStories(items)).catch(() => {}) }, [])
   const active = jobs.filter((job) => isBusy(job) || ['review', 'failed'].includes(job.status))
+  const makingStories = stories.filter((story) => STORY_BUSY.includes(story.status))
+  const storyName = (story) => story.result?.title || story.brief.slice(0, 50)
   return <div className="projects-home form">
     <div className="row-btns"><h2>Projects</h2>
       <details className="project-tools"><summary>Project tools</summary>
@@ -48,10 +54,14 @@ function CreateHome({ onChoose, jobs, onDelete, onDraft, showCreate }) {
         <strong>Content Creation Studio</strong>
         <span>Turn an idea or script into a finished YouTube short.</span>
       </button>
+      <button className="card create-path" onClick={() => onChoose(STORY)}>
+        <strong>Make an animated story</strong>
+        <span>Pick characters, describe a moment; they talk, move and stay on model in every shot.</span>
+      </button>
     </div>
     <button className="btn ghost create-learn" onClick={() => onChoose(LEARN_VIDEO)}>Learn from a video</button>
     </>}
-    {(drafts.length > 0 || active.length > 0) && <section className="card">
+    {(drafts.length > 0 || active.length > 0 || makingStories.length > 0) && <section className="card">
       <h3>Continue working</h3>
       <div className="row-btns">
         {drafts[0] && <button className="btn ghost" onClick={() => onDraft(drafts[0].id)}>
@@ -60,11 +70,21 @@ function CreateHome({ onChoose, jobs, onDelete, onDraft, showCreate }) {
         {active.slice(0, 5).map((job) => <button key={job.id} className="btn ghost" onClick={() => onChoose(job.id)}>
           {job.title || job.source} · {job.status === 'review' ? 'Needs review' : job.status}
         </button>)}
+        {makingStories.map((story) => <button key={story.id} className="btn ghost" onClick={() => onStory(story.id)}>
+          Story: {storyName(story)} · {story.status === 'editing' ? 'editing' : `${Math.round((story.progress || 0) * 100)}%`}
+        </button>)}
       </div>
     </section>}
     <details className="card project-list"><summary>Video projects · {jobs.length}</summary>
       {jobs.length ? <JobList jobs={jobs} selectedId={null} onSelect={onChoose} onDelete={onDelete} showHeading={false} />
         : <p className="muted">Your video projects appear here.</p>}
+    </details>
+    <details className="card project-list"><summary>Stories · {stories.length}</summary>
+      <div className="form">{stories.map((story) => <button key={story.id} className="btn ghost"
+        onClick={() => onStory(story.id)}>
+        {storyName(story)} · {story.status}{story.result ? ` · ${story.result.seconds} s` : ''}
+      </button>)}</div>
+      {!stories.length && <p className="muted">Animated stories appear here.</p>}
     </details>
     <details className="card project-list"><summary>Script drafts · {drafts.length}</summary>
       <div className="form">{drafts.map((draft) => <button key={draft.id} className="btn ghost" onClick={() => onDraft(draft.id)}>
@@ -81,6 +101,7 @@ export default function App() {
   const [railCollapsed, setRailCollapsed] = useState(false)
   const [showCreate, setShowCreate] = useState(true)
   const [openDraftId, setOpenDraftId] = useState(null)
+  const [openStoryId, setOpenStoryId] = useState(null)
   const [selectedId, setSelectedId] = useState(null) // null = "new job" screen, VOICE = brand voice
   const [error, setError] = useState('')
 
@@ -137,6 +158,7 @@ export default function App() {
   const navigate = (id) => {
     setSelectedId(id)
     setOpenDraftId(null)
+    setOpenStoryId(null)
     setMenuOpen(false)
   }
 
@@ -190,7 +212,7 @@ export default function App() {
           {selectedId !== null && creationPages.includes(selectedId) &&
             <button className="btn sm ghost create-back" onClick={() => navigate(null)}>← Back to Projects</button>}
           {selectedId === STORY ? (
-            <StoryStudio />
+            <StoryStudio openId={openStoryId} />
           ) : selectedId === VOICE ? (
             <BrandVoice />
           ) : selectedId === SPEECH ? (
@@ -212,7 +234,8 @@ export default function App() {
               onOpen={navigate}
             />
           ) : <CreateHome onChoose={navigate} jobs={jobs} onDelete={onDelete} showCreate={showCreate}
-            onDraft={(id) => { navigate(SCRIPT_SHORT); setOpenDraftId(id) }} />}
+            onDraft={(id) => { navigate(SCRIPT_SHORT); setOpenDraftId(id) }}
+            onStory={(id) => { navigate(STORY); setOpenStoryId(id) }} />}
         </section>
       </main>
     </div>

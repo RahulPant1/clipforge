@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from '../api.js'
 
 export default function ScriptVisuals({ setup, script, scenes, setScenes, busy, run, onSave,
@@ -7,7 +7,24 @@ export default function ScriptVisuals({ setup, script, scenes, setScenes, busy, 
   const [image, setImage] = useState(null)
   const [lineEdit, setLineEdit] = useState(null)
   const [count, setCount] = useState(3)
+  const [designCast, setDesignCast] = useState([])
+  useEffect(() => { api.cast().then(({ items }) => setDesignCast(items.filter((m) => m.design))).catch(() => {}) }, [])
   const ready = !!scenes.length && scenes.every((scene) => scene.image_id || scene.asset_id)
+  // A scene with design characters is composed from their own sheets on one shared set (backend composite.py), so a
+  // character looks identical in every scene. The prompt becomes the shot's place and action.
+  const setSceneCast = (ids, kind) => setScenes((items) => items.map((item, index) => {
+    if (index !== selected) return item
+    const framing = ids.length === 2 ? (['two_shot', 'wide'].includes(kind) ? kind : 'two_shot')
+      : (['close_up', 'wide'].includes(kind) ? kind : 'wide')
+    const shot = ids.length ? { kind: framing, cast: ids, location: item.prompt.slice(0, 200),
+      action: item.prompt.slice(0, 600), render: 'still' } : null
+    return { ...item, shot, image_id: null, asset_id: null }
+  }))
+  const toggleCast = (id) => {
+    const current = scenes[selected]?.shot?.cast ?? []
+    const next = current.includes(id) ? current.filter((x) => x !== id) : [...current, id].slice(-2)
+    setSceneCast(next, scenes[selected]?.shot?.kind)
+  }
 
   const generateImage = () => run('image', async () => {
     const { images: [generated] } = await api.generateScriptImages([{ prompt, aspect }])
@@ -94,10 +111,25 @@ export default function ScriptVisuals({ setup, script, scenes, setScenes, busy, 
             <textarea rows={4} value={scenes[selected].prompt} maxLength={600} disabled={!!busy || generating}
               onChange={(event) => {
                 const value = event.target.value
-                setScenes((items) => items.map((item, index) =>
-                  index === selected ? { ...item, prompt: value, image_id: null, asset_id: null } : item))
+                setScenes((items) => items.map((item, index) => index === selected ? {
+                  ...item, prompt: value, image_id: null, asset_id: null,
+                  shot: item.shot ? { ...item.shot, location: value.slice(0, 200), action: value.slice(0, 600) } : item.shot,
+                } : item))
               }} />
           </label>
+          {designCast.length > 0 && <fieldset className="scene-cast" disabled={!!busy || generating}>
+            <legend>Characters in this scene (stay identical in every scene)</legend>
+            {designCast.map((member) => <label key={member.id}>
+              <input type="checkbox" checked={(scenes[selected].shot?.cast ?? []).includes(member.id)}
+                onChange={() => toggleCast(member.id)} /> {member.name}</label>)}
+            {(scenes[selected].shot?.cast ?? []).length > 0 && <label>Framing
+              <select value={scenes[selected].shot.kind}
+                onChange={(event) => setSceneCast(scenes[selected].shot.cast, event.target.value)}>
+                {scenes[selected].shot.cast.length === 2
+                  ? <><option value="two_shot">Both, side by side</option><option value="wide">Wide</option></>
+                  : <><option value="wide">Wide (full body)</option><option value="close_up">Close-up</option></>}
+              </select></label>}
+          </fieldset>}
           {scenes[selected].text && <details>
             <summary>Revise opening narration line</summary>
             <label>Revised line

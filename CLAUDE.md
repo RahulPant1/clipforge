@@ -396,7 +396,11 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         build_designs). The old redrawn portrait (img2img 0.3, images[1]) made close-ups a different,
                         less cute character (user review of "Rhyme Time"); it stays for thumbnails and mouth marks
                         (same head-square geometry). Mattes cached per sheet (_matte_of). story_job routes all-design
-                        shots here
+                        shots here, and so does Content Studio: storyboard_jobs sends scenes whose shot cast is all
+                        design characters to shot_images (sets kept in the draft's image-job record across generations);
+                        ScriptVisuals.jsx "Characters in this scene" picker (≤ 2, framing wide/close-up/two-shot, the
+                        scene prompt = place + action). Checked through the app: Zara identical in a close-up and a
+                        two-shot on one shared bakery set
     model_registry.py   app/model_registry.json: every model/tool, version, measured VRAM, licence + licence_checked
                         (true only with a licence_source). `python -m app.model_registry --check` lists entries blocking
                         monetized use (non-commercial or unchecked: all of them until someone reads the licences)
@@ -1052,6 +1056,10 @@ still vs S2V frames): the cute look exists in the design sheet and the composed 
     speakers' close-ups (its action carried, so the final image stays in the prompt). Not re-run on the GPU yet.
   - [ ] Actions are said but not shown: "why's your face white?" while Tiko has no flour on him; no cake in the last
     shot. Stills follow framing/eyeline, not story props or states → expression/pose/prop variants per beat.
+- [x] **One app, one character pipeline (2026-12-03).** Stories appear in the Projects home (create card "Make an
+  animated story", in-progress stories under Continue working, a "Stories · N" list that opens one in the Stories
+  screen — App.jsx openStoryId → StoryStudio openId). Content Studio scenes with design characters use composite.py
+  like Stories. Open: Studio scenes have no S2V talking shots (narration, no on-screen speaker) and no identity check.
 - [ ] **Talking-shot speed.** ~5.5 min per S2V shot → ~1 h per 20 s story. Options: 6 steps, shorter coverage
   shots, an overnight queue, a JoyVASA draft mode (30 s per shot) to check a story before the slow render.
 - [ ] **Captions over faces** still fail on one shot in ~8 (11 %): S2V close-ups move the head more than stills.

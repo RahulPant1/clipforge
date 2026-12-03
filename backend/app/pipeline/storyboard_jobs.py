@@ -73,7 +73,8 @@ class StoryboardJobs:
         with self._lock:
             if path in self._active or len(self._active) >= 8:
                 raise RuntimeError("Storyboard generation is already queued or its queue is full.")
-            record = {"id": uuid4().hex, "status": "queued", "scenes": [
+            previous = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}  # keep its sets
+            record = {"id": uuid4().hex, "status": "queued", "sets": (previous or {}).get("sets", {}), "scenes": [
                 {"index": index, "line": scenes[index]["line"], "prompt": scenes[index]["prompt"], "status": "queued"}
                 for index in indexes
             ]}
@@ -100,12 +101,40 @@ class StoryboardJobs:
                 self._write(path, record)
 
         def generate():
+            from . import composite
+
             with self._lock:
                 record["status"] = "running"
                 self._write(path, record)
-            if specs and any(spec is not None for spec in specs):  # cast shots: best-of-N on face + eyeline
-                return shots.best_of(requested, specs, progress=progress)
-            return visuals.generate(requested, progress=progress)
+            specs_ = specs or [None] * len(requested)
+            # design characters: composed from their own sheet on one shared set per location — the same pipeline as
+            # Stories, so a character is identical in every scene (text-to-image redrew them per scene)
+            designed = [k for k, spec in enumerate(specs_) if spec is not None and composite.is_design_shot(spec)]
+            rest = [k for k in range(len(requested)) if k not in designed]
+            results: list = [None] * len(requested)
+            if designed:
+                for k in designed:
+                    progress(k, None)
+                sets = record.setdefault("sets", {})
+                made = composite.shot_images([specs_[k] for k in designed], [requested[k].prompt for k in designed],
+                                             aspect=requested[designed[0]].aspect,
+                                             seed=requested[designed[0]].seed or 0, sets=sets)
+                for k, item in zip(designed, made, strict=True):
+                    results[k] = item
+                    progress(k, item)
+            if rest:
+                sub, sub_specs = [requested[k] for k in rest], [specs_[k] for k in rest]
+
+                def forward(j, result):
+                    progress(rest[j], result)
+
+                if any(spec is not None for spec in sub_specs):  # cast shots: best-of-N on face + eyeline
+                    made = shots.best_of(sub, sub_specs, progress=forward)
+                else:
+                    made = visuals.generate(sub, progress=forward)
+                for k, item in zip(rest, made or [], strict=False):
+                    results[k] = item
+            return results
 
         message = "An earlier scene failed. Retry these scenes when ready."
         try:

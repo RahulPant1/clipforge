@@ -812,3 +812,6 @@ main.rail-collapsed > aside { display: none; }
 .btn.small { padding: 3px 8px; font-size: 12px; }
 .btn.danger { color: #b3261e; }
 @media (max-width: 760px) { .editor-line { grid-template-columns: 1fr; } .editor-shot { grid-template-columns: 1fr; } }
+
+.scene-cast { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; border: 1px solid var(--line, #ddd); border-radius: 8px; padding: 8px 10px; }
+.scene-cast legend { font-size: 13px; padding: 0 4px; }

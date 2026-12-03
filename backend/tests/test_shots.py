@@ -206,3 +206,48 @@ def test_design_characters_have_no_eyeline_check():
     _, looks, _ = shots.qa_inputs([Shot(kind="close_up", cast=["zara"], speaker="zara", look="screen_right"),
                                    Shot(kind="close_up", cast=["asha"], speaker="asha", look="screen_right")])
     assert looks == [None, "screen_right"]  # composed designs: set by mirroring, not measured
+
+
+def test_storyboard_scenes_with_design_characters_are_composed_on_a_shared_set(monkeypatch):
+    """Content Studio uses the same character pipeline as Stories: design scenes composed, the set kept for later
+    generations of the same draft; other scenes keep text-to-image."""
+    import time
+
+    from app.models import ScriptShortDraft
+    from app.pipeline import composite, script_short
+    from app.pipeline.storyboard_jobs import StoryboardJobs
+
+    draft = script_short.save_draft(ScriptShortDraft(storyboard=[
+        {"line": 0, "prompt": "Zara in her workshop",
+         "shot": {"kind": "close_up", "cast": ["zara"], "location": "workshop"}},
+        {"line": 1, "prompt": "A rainy street"},
+    ]))
+    monkeypatch.setattr(composite, "is_design_shot", lambda shot: shot.cast == ["zara"])
+    composed, drawn = [], []
+
+    def shot_images(plan, prompts, *, aspect, seed, sets):
+        composed.append([shot.cast for shot in plan])
+        sets.setdefault("workshop", "f" * 32)
+        return [{"id": image(), "mouths": {}, "boxes": {}} for _ in plan]
+
+    def generate(items, *, progress, judge=None, attempts=1):
+        drawn.extend(item.prompt for item in items)
+        out = []
+        for index in range(len(items)):
+            out.append({"id": image()})
+            progress(index, out[-1])
+        return out
+
+    monkeypatch.setattr(composite, "shot_images", shot_images)
+    monkeypatch.setattr(visuals, "generate", generate)
+    jobs = StoryboardJobs()
+    for _ in range(2):
+        jobs.submit(draft["id"], [0, 1], lambda fn: fn())
+        for _ in range(200):
+            if jobs.get(draft["id"])["status"] == "ready":
+                break
+            time.sleep(0.01)
+    record = jobs.get(draft["id"])
+    assert composed == [[["zara"]], [["zara"]]] and drawn == ["A rainy street", "A rainy street"]
+    assert all(scene["status"] == "ready" and scene["image_id"] for scene in record["scenes"])
+    assert record["sets"] == {"workshop": "f" * 32}  # kept across generations of this draft

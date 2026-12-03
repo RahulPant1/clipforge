@@ -39,7 +39,7 @@ function Result({ story }) {
   )
 }
 
-export default function StoryStudio() {
+export default function StoryStudio({ openId = null }) {
   const [cast, setCast] = useState([])
   const [chosen, setChosen] = useState([])
   const [brief, setBrief] = useState('')
@@ -54,7 +54,8 @@ export default function StoryStudio() {
   const [show, setShow] = useState('')
   const [newShow, setNewShow] = useState(null)
   const [stories, setStories] = useState([])
-  const [open, setOpen] = useState(null)
+  const [open, setOpen] = useState(openId)
+  useEffect(() => { if (openId) setOpen(openId) }, [openId])  // opened from the Projects home
   const [error, setError] = useState('')
 
   const refresh = () => api.stories().then((data) => setStories(data.items)).catch(() => {})

@@ -19,7 +19,8 @@ KEYWORDS = {
     "rain": ("rain", "storm", "drizzle", "downpour", "monsoon"),
     "city": ("street", "city", "road", "traffic", "station", "market", "sidewalk", "crossing", "downtown"),
     "outdoors": ("forest", "park", "garden", "beach", "field", "outdoor", "outside", "shore", "sea", "mountain",
-                 "yard", "lake", "river", "meadow", "woods", "terrace", "balcony", "pond"),
+                 "yard", "lake", "river", "meadow", "woods", "terrace", "balcony", "pond", "rooftop", "harbour",
+                 "harbor", "pier", "dock", "desert", "camp"),
 }
 
 

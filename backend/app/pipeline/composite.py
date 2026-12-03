@@ -39,6 +39,10 @@ LAYOUT = {  # kind → (character height as a share of the frame, feet baseline 
     "reaction": (0.9, 0.84, "head"),  # head kinds: the baseline is the bottom of the head square
 }
 HEAD_MAX_WIDTH = 0.95  # a close-up's head square is at most this × the frame width (9:16: 1.6× cut faces off)
+SET_STYLE = ("high-end 3D animated feature film background art, environment design, {place}, {inside}, detailed set "
+             "dressing, rich global illumination, warm cinematic lighting, wide shot at eye level, empty and quiet")
+CLOSE_ZOOM = 1.5  # close kinds see a 1/1.5 slice of the shared set...
+DEPTH_BLUR = 0.006  # ...blurred by this share of the width (a long lens): the character stays the sharp subject
 HEAD_ROOM = (0.02, 0.22)  # where the head square's top may sit, as a share of the frame height
 
 
@@ -266,21 +270,62 @@ def _empty_location(index: int, result: dict) -> dict:
     return {"passed": share < EMPTY_MAX, "score": round(1 - share, 4), "checks": {"people_share": round(share, 4)}}
 
 
+def place(location: str | None, names: list[str]) -> str:
+    """The location as a set description: "Zara’s workshop" drew a street in half the shots (a name reads as a
+    shop sign), so cast names and their possessives go."""
+    import re
+
+    text = location or ""
+    for name in names:
+        text = re.sub(rf"\b{re.escape(name)}(?:['’]s)?\b", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"\s{2,}", " ", text).strip(" ,.-")
+    return text or "a cozy room"
+
+
+def set_prompt(where: str) -> str:
+    """An environment-art prompt. Measured: Lightning runs at CFG 1, so "no people, no characters" in the prompt ADDED
+    people (4 of 6 takes), and the cast's "character design" style drew a figure into every set; environment words
+    alone gave 6 of 6 empty, on-brief sets (SDXL and FLUX)."""
+    from .ambient_bed import kind_for
+
+    inside = "interior" if kind_for(where) == "room" else "exterior"
+    return SET_STYLE.format(place=where, inside=inside)
+
+
+def set_view(background: Image.Image, shot: Shot) -> Image.Image:
+    """The shared set as this shot sees it: whole for wide kinds; for close kinds a tighter slice (CLOSE_ZOOM) shifted
+    toward the side the character looks into, softly blurred like a long lens (DEPTH_BLUR × width)."""
+    if LAYOUT.get(shot.kind, LAYOUT["wide"])[2] != "head":
+        return background.convert("RGB")
+    width, height = background.size
+    crop_w, crop_h = round(width / CLOSE_ZOOM), round(height / CLOSE_ZOOM)
+    side = {"screen_left": 0.0, "screen_right": 1.0}.get(shot.look or "", 0.5)
+    left = round((width - crop_w) * side)
+    view = background.convert("RGB").crop((left, (height - crop_h) // 2, left + crop_w, (height + crop_h) // 2))
+    return view.resize((width, height), Image.LANCZOS).filter(ImageFilter.GaussianBlur(width * DEPTH_BLUR))
+
+
 def shot_images(plan: list[Shot], prompts: list[str], *, aspect: str = "portrait", seed: int = 0) -> list[dict]:
-    """Empty locations → composites → one gentle blending pass each. → [{"id"}] like visuals.generate."""
-    locations = [VisualPrompt(
-        prompt=f"{cast.style_prompt(cast.get(shot.cast[0]))}, {shot.location or 'a cozy room'}, empty scene with "
-               f"nobody in it, no characters, no people, no animals, environment only, wide establishing view",
-        aspect=aspect, seed=seed + index) for index, shot in enumerate(plan)]
-    backgrounds = visuals.generate(locations, judge=_empty_location, attempts=EMPTY_ATTEMPTS)
+    """ONE empty set per location (every shot there shares it, like a real set: per-shot backgrounds jumped between
+    a street and a workshop inside one scene) → composites → one gentle blending pass each. → [{"id"}]."""
+    names = sorted({cast.get(ident).name for shot in plan for ident in shot.cast}, key=len, reverse=True)
+    places = [place(shot.location, names) for shot in plan]
+    unique = list(dict.fromkeys(item.lower() for item in places))
+    first = {key: next(i for i, item in enumerate(places) if item.lower() == key) for key in unique}
+    model = "flux" if visuals.flux_setup() is None else "sdxl"  # one set per location: FLUX's ~30 s is affordable
+    sets = [VisualPrompt(prompt=set_prompt(places[first[key]]), aspect=aspect, seed=seed + index, model=model)
+            for index, key in enumerate(unique)]
+    backgrounds = visuals.generate(sets, judge=_empty_location, attempts=EMPTY_ATTEMPTS)
     failed = [item["error"] for item in backgrounds if "error" in item]
     if failed:
         raise RuntimeError(f"Location failed: {failed[0]}")
+    by_place = {key: background["id"] for key, background in zip(unique, backgrounds, strict=True)}
     composites = []
-    for shot, background in zip(plan, backgrounds, strict=True):
-        with Image.open(visuals.image_path(background["id"])) as picture:
-            composites.append(_save_png(compose(picture, shot)))
-        visuals.discard(background["id"])
+    for shot, where in zip(plan, places, strict=True):
+        with Image.open(visuals.image_path(by_place[where.lower()])) as picture:
+            composites.append(_save_png(compose(set_view(picture, shot), shot)))
+    for ident in by_place.values():
+        visuals.discard(ident)
     blended = visuals.generate([VisualPrompt(prompt=prompts[i], aspect=aspect, reference_image=composites[i],
                                              denoise=HARMONIZE, seed=seed + 100 + i, model="sdxl")
                                 for i in range(len(plan))])

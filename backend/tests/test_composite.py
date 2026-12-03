@@ -81,7 +81,7 @@ def test_shot_images_composites_then_blends_gently(monkeypatch, tmp_path):
 
     monkeypatch.setattr(visuals, "generate", generate)
     result = composite.shot_images([Shot(kind="wide", cast=["a"], location="a forest")], ["A in a forest"], seed=5)
-    assert len(result) == 1 and "nobody in it" in calls[0][0].prompt
+    assert len(result) == 1 and "forest, exterior" in calls[0][0].prompt
     blend = calls[1][0]
     assert blend.reference_image and blend.denoise == composite.HARMONIZE and blend.model == "sdxl"
 
@@ -113,3 +113,26 @@ def test_backgrounds_with_people_are_rejected(monkeypatch, tmp_path):
     monkeypatch.setattr(cutout, "_mask", lambda rgb: busy)
     verdict = composite._empty_location(0, {"id": empty})
     assert not verdict["passed"] and verdict["score"] < 1
+
+
+def test_one_set_per_location_shared_by_its_shots(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    body = sheet()
+    member = CastMember(id="zara", name="Zara", kind="animated", description="x", design=True,
+                        images=[save(body), save(composite.head_crop(composite.matte(body)))])
+    monkeypatch.setattr(cast, "get", lambda ident: member)
+    calls = []
+
+    def generate(items, **kwargs):
+        calls.append(items)
+        return [{"id": save(Image.new("RGB", (720, 1280), (90, 120, 160)))} for _ in items]
+
+    monkeypatch.setattr(visuals, "generate", generate)
+    plan = [Shot(kind="wide", cast=["zara"], location="Zara’s workshop"),
+            Shot(kind="close_up", cast=["zara"], location="zara's Workshop", look="screen_left"),
+            Shot(kind="wide", cast=["zara"], location="the rooftop")]
+    result = composite.shot_images(plan, ["a", "b", "c"])
+    assert len(result) == 3 and len(calls[0]) == 2  # two places, not three backgrounds
+    assert "workshop, interior" in calls[0][0].prompt and "Zara" not in calls[0][0].prompt
+    assert "the rooftop, exterior" in calls[0][1].prompt and "no people" not in calls[0][1].prompt
+    assert composite.place("Zara’s workshop", ["Zara"]) == "workshop" and composite.place(None, []) == "a cozy room"

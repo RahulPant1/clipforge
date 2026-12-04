@@ -322,6 +322,12 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         stroke by stroke (skeleton paths + order_map reveal), handwriting in Patrick Hand, emoji icons
                         outlined then coloured, code with red keywords. explainer.make(renderer=whiteboard.render).
                         explainer_jobs.py: draft_script(topic) + background jobs; API /api/explainers…
+    diagrams.py         concept diagrams for whiteboard beats (instead of icons): flow (boxes + arrows, vertical on a
+                        portrait board), list, table (≤ 4 × 3, pastel header), compare (two titled columns). The planner
+                        writes {type, items|columns/rows|left/right} (PROMPT: only steps/parts/comparisons/values, ≤ every
+                        other line); validate() trims labels, drops undrawable ones and ANY number the script never says.
+                        Each box/arrow/row = one Element (compound(): outline then label), labels share one size
+                        (group_size, wrap to two lines), wobbly marker lines, fills fade in after the outline
     lipsync.py          [MuseTalk REMOVED 2026-12-03: superseded by talking.py (S2V); the Stories checkbox is gone, the code
                         stays and setup() reports it missing] opt-in lip-sync (story_e2e --lipsync): MuseTalk 1.5 (MIT)
                         via workers/lipsync_worker.py in the Chatterbox env (+ cv2, torchvision 0.21; MUSETALK_DIR). Crop =
@@ -1218,7 +1224,9 @@ Gemma (cast --describe), and the whole design-character pipeline (composite.py, 
   point, so thick glyphs and outlines draw AS the marker moves. Handwriting = Patrick Hand (OFL, data/fonts). Icons:
   outline traced from the emoji's silhouette + its own colour edges, colour fades in under it. Measured: a 24 s, 7-beat
   DBMS explainer (Kokoro + gemma plan) rendered end to end in ~1-1.5 min; ~0.05 s per 1080p frame.
-  Open: item 5 (concept diagrams: tables, boxes + arrows), per-section edits, a marker-scratch sound, the hand leaves
+  [x] Item 5 (2026-12-04, diagrams.py): flow / list / table / compare drawn by the hand; on a 7-line DBMS script
+  the planner (qwen3:8b) chose a table, the query flow and files-vs-DBMS, icons elsewhere (21 s plan); a 4-line
+  20 s explainer rendered in 43 s end to end. Open: per-section edits, a marker-scratch sound, the hand leaves
   only at the end of a beat (the reference leaves after each item), a side-by-side review against the sample.
 
 

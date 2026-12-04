@@ -19,7 +19,7 @@ from tempfile import TemporaryDirectory
 from PIL import Image, ImageDraw
 
 from ..config import settings
-from . import emoji
+from . import diagrams, emoji
 from .fonts import pil_font
 
 FPS = 24
@@ -34,7 +34,8 @@ SCHEMA = {"type": "object", "required": ["beats"], "properties": {"beats": {"typ
         "line": {"type": "integer", "minimum": 0}, "heading": {"type": "string", "maxLength": 60},
         "icons": {"type": "array", "maxItems": 3, "items": {"type": "string"}},
         "keyword": {"type": "string", "maxLength": 30},
-        "code": {"type": "string", "maxLength": 160}}}}}}
+        "code": {"type": "string", "maxLength": 160},
+        "diagram": diagrams.SCHEMA}}}}}
 
 
 def _fallback(line: str) -> dict:
@@ -48,7 +49,7 @@ def plan(lines: list[str], llm) -> list[dict]:
               "on-screen title (not the sentence itself), icons = 1-3 single emoji that picture the line's nouns "
               "(objects, not faces), keyword = the ONE most important word of the heading (drawn in red), code = "
               "only when the line is about code or a query: up to 3 short lines of real, correct code, else empty. "
-              "The LAST line's heading is a one-line takeaway of the whole explainer.\n"
+              "The LAST line's heading is a one-line takeaway of the whole explainer. " + diagrams.PROMPT + "\n"
               + json.dumps({"lines": [{"line": i, "text": text} for i, text in enumerate(lines)]}, ensure_ascii=False))
     try:
         raw = llm.chat_json(prompt, SCHEMA, temperature=0.4, think=settings.content_think)
@@ -67,7 +68,11 @@ def plan(lines: list[str], llm) -> list[dict]:
         keyword = str(beat.get("keyword") or "").strip().strip(".,!?:;")
         if keyword.lower() not in {word.strip(".,!?:;").lower() for word in heading.split()}:
             keyword = ""  # only a word the heading really has
-        beats.append({"heading": heading, "icons": icons, "code": code, "keyword": keyword})
+        found_beat = {"heading": heading, "icons": icons, "code": code, "keyword": keyword}
+        diagram = None if code else diagrams.validate(beat.get("diagram"), " ".join(lines))
+        if diagram:
+            found_beat["diagram"] = diagram
+        beats.append(found_beat)
     return beats
 
 

@@ -256,7 +256,7 @@ def _font(size: int, mono: bool = False) -> ImageFont.FreeTypeFont:
     path = settings.data_dir / "fonts" / "patrickhand" / "PatrickHand-Regular.ttf"
     if path.is_file():
         return ImageFont.truetype(str(path), size)
-    return pil_font(settings.caption_font, size) or ImageFont.load_default()
+    return pil_font(settings.caption_font, size) or ImageFont.load_default(size)  # scalable (Pillow ≥ 10.1)
 
 
 def text_ink(text: str, size: int, keyword: str = "", mono: bool = False, words=None) -> np.ndarray:
@@ -313,6 +313,12 @@ def layout(beat: dict, size: tuple[int, int], last: bool = False) -> list[Elemen
     hx = (width - heading.shape[1]) // 2
     elements.append(_element(heading, hx, round(height * 0.1), "x"))
     code = beat.get("code", "")
+    if beat.get("diagram") and not code:  # a concept diagram instead of icons
+        from . import diagrams
+
+        area = (round(width * 0.06), round(height * (0.3 if width > height else 0.27)), round(width * 0.88),
+                round(height * (0.6 if width > height else 0.55)))
+        return elements + diagrams.elements(beat["diagram"], area, scale, beat.get("keyword", ""))
     px = round((ICON_PX if not code else 230) * scale)
     gap = round(110 * scale)
     icons = [layers for layers in (icon_layers(c, px, max(2, round(MARKER * scale))) for c in beat["icons"]) if layers]

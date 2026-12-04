@@ -131,3 +131,54 @@ def test_explainer_api_runs_a_job(monkeypatch, tmp_path):
     assert client.get("/api/explainers").json()["items"][0]["result"]["seconds"] == 12.0
     assert client.get(f"/api/explainers/{ident}/video").content == b"video"
     assert client.get("/api/explainers/zzz/video").status_code == 404
+
+
+def test_diagrams_are_validated_and_never_show_unsaid_numbers():
+    from app.pipeline import diagrams
+
+    said = "Indexes find one row among 3 million in 2 steps."
+    assert diagrams.validate({"type": "flow", "items": ["Only one"]}, said) is None  # a flow needs 2+ steps
+    flow = diagrams.validate({"type": "flow", "items": ["**Ask**", "Check", "Find", "Return", "Extra"]}, said)
+    assert flow == {"type": "flow", "items": ["Ask", "Check", "Find", "Return"]}
+    table = diagrams.validate({"type": "table", "columns": ["Name", "City"], "rows": [["Asha"], ["", ""]]}, said)
+    assert table["rows"] == [["Asha", ""]]  # padded to the columns, empty rows dropped
+    assert diagrams.validate({"type": "list", "items": ["3 million rows", "2 steps"]}, said)
+    assert diagrams.validate({"type": "list", "items": ["99% faster", "2 steps"]}, said) is None  # 99 never said
+    assert diagrams.validate({"type": "compare", "columns": ["Files"], "left": ["x"]}, said) is None
+    assert diagrams.validate({"type": "none"}, said) is None
+
+
+def test_every_diagram_draws_inside_the_board_with_few_pieces():
+
+    cases = [{"type": "flow", "items": ["App sends a query", "DBMS checks access", "Engine finds rows", "Results"]},
+             {"type": "list", "items": ["Safe storage", "Fast search with indexes", "Many users"]},
+             {"type": "table", "columns": ["Name", "City", "Plan"], "rows": [["Asha", "Pune", "Gold"]]},
+             {"type": "compare", "columns": ["Files", "DBMS"], "left": ["Copies everywhere"], "right": ["One source"]}]
+    for size in ((1920, 1080), (1080, 1920)):
+        for diagram in cases:
+            beat = {"heading": "Heading", "keyword": "", "icons": ["🗄️"], "code": "", "diagram": diagram}
+            elements = whiteboard.layout(beat, size)
+            assert 2 <= len(elements) <= 8, diagram["type"]
+            for element in elements:
+                h, w = element.ink.shape[:2]
+                assert element.x >= 0 and element.y >= 0, diagram["type"]
+                assert element.x + w <= size[0] and element.y + h <= size[1], diagram["type"]
+                assert len(element.path) and (element.order[element.ink[..., 3] > 96] >= 0).all()
+            whiteboard.schedule(elements, 5.0)
+            assert elements[-1].end <= 5.0
+
+
+def test_flow_labels_share_one_size():
+    from app.pipeline import diagrams
+
+    short, long = "Ask", "DBMS checks every access rule"
+    size = diagrams.group_size([short, long], 180, 64)
+    assert size < 64 and diagrams.text_block(short, 180, size).shape[0] <= diagrams.text_block(long, 180, size).shape[0]
+
+
+def test_planner_keeps_a_valid_diagram_and_drops_it_next_to_code():
+    beats = explainer.plan(["Apps send a query, the DBMS finds rows.", "SELECT reads rows."], Planner([
+        {"line": 0, "heading": "Query Flow", "icons": [], "diagram": {"type": "flow", "items": ["Send", "Find"]}},
+        {"line": 1, "heading": "Read rows", "icons": [], "code": "SELECT * FROM users;",
+         "diagram": {"type": "list", "items": ["a", "b"]}}]))
+    assert beats[0]["diagram"]["items"] == ["Send", "Find"] and "diagram" not in beats[1]

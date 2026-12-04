@@ -41,6 +41,7 @@ LAYOUT = {  # kind → (character height as a share of the frame, feet baseline 
     "reaction": (0.9, 0.84, "head"),  # head kinds: the baseline is the bottom of the head square
 }
 HEAD_MAX_WIDTH = 0.95  # a close-up's head square is at most this × the frame width (9:16: 1.6× cut faces off)
+HEAD_FIT = 0.9  # a close-up of a face-unknown head: its width at most this × what a 9:16 cut shows (stills are 3:4)
 SET_STYLE = ("high-end 3D animated feature film background art, environment design, {place}, {inside}, detailed set "
              "dressing, rich global illumination, warm cinematic lighting, wide shot at eye level, empty and quiet")
 CLOSE_ZOOM = 1.5  # close kinds see a 1/1.5 slice of the shared set...
@@ -335,6 +336,9 @@ def compose(background: Image.Image, shot: Shot, mouths: dict | None = None, ble
     flips = [shot.look == "screen_left" if len(members) == 1 else index == 1 for index in range(len(members))]
     layers = [_layer(member, source, round(height * share * (member.height / tallest if len(members) > 1 else 1)),
                      flip=flip) for member, flip in zip(members, flips, strict=True)]
+    if source == "head":
+        layers = [_fit_head(*layer, visible_width(width, height)) if not member.mouth else layer
+                  for member, layer in zip(members, layers, strict=True)]
     crowded = sum(anchor[2] - anchor[0] for _, anchor, _ in layers) / (width * 0.94)
     if len(layers) > 1 and crowded > 1:  # side by side without covering each other (Tiko's tail hid Zara's arm)
         layers = [(piece.resize((max(1, round(piece.width / crowded)), max(1, round(piece.height / crowded))),
@@ -369,6 +373,31 @@ def compose(background: Image.Image, shot: Shot, mouths: dict | None = None, ble
             mouths[member.id] = [round((left + sx + mx * side) / width, 4), round((top + sy + my * side) / height, 4),
                                  round(mw * side / width, 4)]
     return frame
+
+
+def visible_width(width: int, height: int) -> float:
+    """How much of a still's width the cut shows: a portrait still (3:4) is cut to 9:16, a landscape one is whole."""
+    return min(width, height * 9 / 16) if height > width else width
+
+
+def _fit_head(piece: Image.Image, anchor: tuple, square: tuple | None, visible: float):
+    """A close-up of a character whose face position is unknown (no mouth mark): scale the layer down until the whole
+    head (the upper 70 % of the head square, above the shoulders) fits HEAD_FIT of the visible width, centred on the
+    slot. Bolt's round head is wider than its square and his screen face sits left of the head's mass (ear disc,
+    antenna), so his close-ups showed one eye ("The Cake That Wasn't", 2026-12-04). Characters with a mouth mark keep
+    the framing their close-ups were checked with: ears and hair past the frame edge are fine there."""
+    top = max(0, anchor[1])
+    alpha = np.asarray(piece.getchannel("A"))[top:max(top, anchor[1] + int((anchor[3] - anchor[1]) * 0.7))] > 128
+    columns = np.where(alpha.any(axis=0))[0]
+    if columns.size == 0:
+        return piece, anchor, square
+    head = columns[-1] - columns[0] + 1
+    k = min(1.0, HEAD_FIT * visible / head)
+    if k < 1:
+        piece = piece.resize((max(1, round(piece.width * k)), max(1, round(piece.height * k))), Image.LANCZOS)
+    centre, half = (columns[0] + columns[-1]) / 2 * k, (anchor[2] - anchor[0]) * k / 2
+    anchor = (round(centre - half), round(anchor[1] * k), round(centre + half), round(anchor[3] * k))
+    return piece, anchor, tuple(v * k for v in square) if square else None
 
 
 def people_share(picture: Image.Image) -> float:

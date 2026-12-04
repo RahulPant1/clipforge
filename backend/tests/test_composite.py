@@ -227,3 +227,28 @@ def test_portrait_is_cut_from_the_sheet_without_a_redraw(monkeypatch, tmp_path):
         pixels = np.asarray(portrait.convert("RGB")).astype(int)
     assert portrait.size == (1024, 1024)
     assert (np.abs(pixels - (200, 80, 40)).sum(axis=2) < 30).mean() > 0.1  # the sheet's own head colour
+
+
+def test_a_wide_head_without_a_mouth_mark_fits_the_9_16_cut(monkeypatch, tmp_path):
+    """Bolt: a short robot whose round head is wider than his head square; his close-ups showed one eye."""
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    body = Image.new("RGB", (768, 1024), composite.SHEET)
+    draw = ImageDraw.Draw(body)
+    draw.ellipse((120, 200, 640, 520), fill=(200, 80, 40))  # the wide round head...
+    draw.rectangle((320, 520, 450, 700), fill=(40, 120, 60))  # ...on a short body
+    member = CastMember(id="bolt", name="Bolt", kind="animated", description="x", design=True,
+                        images=[save(body), save(composite.head_crop(composite.matte(body)))])
+    monkeypatch.setattr(cast, "get", lambda ident: member)
+
+    def head_columns(who):
+        monkeypatch.setattr(cast, "get", lambda ident: who)
+        frame = np.asarray(composite.compose(Image.new("RGB", (768, 1024), (20, 40, 160)),
+                                             Shot(kind="close_up", cast=["bolt"]), blend=False)).astype(int)
+        columns = np.where((np.abs(frame - (200, 80, 40)).sum(axis=2) < 30).any(axis=0))[0]
+        return columns[0], columns[-1]
+
+    seen = composite.visible_width(768, 1024)
+    left, right = head_columns(member)
+    assert seen == 576 and (768 - seen) / 2 <= left and right <= (768 + seen) / 2  # the whole head in the 9:16 cut
+    left, right = head_columns(member.model_copy(update={"mouth": [0.5, 0.6, 0.2]}))
+    assert right - left > seen  # a marked face keeps the framing its close-ups were checked with

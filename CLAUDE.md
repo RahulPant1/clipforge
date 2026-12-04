@@ -482,6 +482,8 @@ frontend/               React 18 + Vite (JSX, no TS). /api proxied to :8000
   src/util.js                    stepStates()/defaultStep() decide which steps unlock and where a job opens;
                                  timeline maths (timelineWindow/snapTime/moveEdge/waveBars) for Timeline.jsx
 scripts/setup_wsl.sh    one-time setup;  scripts/dev.sh  runs API + UI
+README.md               short user overview; docs/ = guide (per Projects card), setup tiers, configuration,
+                        troubleshooting, development. New user-facing features go in docs/guide.md
 ```
 
 ## Commands
@@ -897,7 +899,7 @@ desktop packaging, video Q&A, Blender and ComfyUI can wait until the narration w
 - **Demucs:** support is implemented and the executable was absent during this check. Install it in a
   separate environment only if keeping source ambience matters. Try it on CPU on a short sample and
   listen for residual original dialogue before using it across a batch.
-  [Demucs setup](README.md#optional-source-ambience)
+  [Demucs setup](docs/setup.md#optional-source-ambience)
 
 ### Content Creation Studio backlog
 

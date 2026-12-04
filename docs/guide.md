@@ -1,0 +1,426 @@
+# ClipForge user guide
+
+This guide follows the app. The rail on the left has **Projects**, **Stories**, **Characters**, **Voice Library**
+and **Brand**. **Projects** (or **+ New project**) shows six cards, one per section below, plus
+**Learn from a video** and **Continue working** for anything in progress.
+
+- [1. Make shorts from a video](#1-make-shorts-from-a-video)
+- [2. Re-voice a recording](#2-re-voice-a-recording)
+- [3. Content Creation Studio](#3-content-creation-studio)
+- [4. Make an animated story](#4-make-an-animated-story)
+- [5. Create a character](#5-create-a-character)
+- [6. Make a whiteboard explainer](#6-make-a-whiteboard-explainer)
+- [Learn from a video](#learn-from-a-video)
+- [Voice Library](#voice-library) · [Brand](#brand) · [Housekeeping](#housekeeping)
+
+Features marked with an install need an optional extra from [setup.md](setup.md).
+
+## 1. Make shorts from a video
+
+```
+YouTube URL / file
+      │
+      ▼
+ yt-dlp ──► faster-whisper (GPU) ──► Gemma via Ollama ──► FFmpeg
+ download    transcript + word        picks best 20–59s     9:16 crop +
+             timestamps               moments (JSON schema)  bold captions
+```
+
+A job moves through three tabs: **Review source** (Source · Transcript · Pick clips) → **Edit shorts** →
+**Deliver** (Posts · Publish tracker). Choose *Review each step* (default) or *Fully automatic* when you start.
+
+| Tab | What you do |
+|---|---|
+| **Source** | Watch the video. If the download failed, fix the cause and **↻ Retry**, or use a local file |
+| **Transcript** | Read and search what is said (and, for screen or demo videos, what's on screen), fix misheard words, mark start/end to **add your own clip** |
+| **Pick clips** | Gemma gives 2× the clips you asked for, each with the clip judge's verdict and a one-click fix. Trim, fix title/hook/keywords, **approve** → **Create shorts & posts** |
+| **Edit shorts** | Watch the vertical shorts; per short change framing, captions, cards, voice, music, feed versions, cover → re-render just that one |
+| **Posts** | Per-platform posts. Edit inline, 🎲 **New angle**, mark **Approved** |
+| **Publish tracker** | Every short × platform: file links, one copy button per upload field, paste the live link to mark **posted**. Download the full pack |
+
+### Start a job
+- Paste a YouTube link **or** upload a video
+- **Find videos:** search YouTube for a topic without an API key — long-form only, optional Creative Commons
+  filter. Each result is scored 0–100 from its captions (how much of it is about your topic, with the best
+  moments' timestamps); videos you already did are flagged. Optional **smart search**: Gemma adds 3 more angles
+  to the query (one in Hinglish) and rates the top results from their captions
+- **Batch:** paste several links, a playlist or a channel → one job per video, queued in order (private/live
+  skipped). Tick results in Find videos to queue them too
+- **Watched folder** (`WATCH_DIR`, off by default): drop a video in and it becomes a job once the file stops
+  growing. Your files are only copied, never moved or deleted
+- **Record video:** choose **Make shorts from a video → Record video** to capture the screen or webcam with your microphone,
+  preview it, and use it as a source. New jobs can record up to ten minutes. **Re-voice a recording** also accepts
+  short screen and webcam recordings. Capture requires browser device permissions and localhost
+  or HTTPS. Screen recording captures microphone audio.
+- **Topic (optional):** "salary negotiation" → Gemma only picks moments about it, rates each 1–10 for how
+  on-topic it is (shown on the Pick cards) and drops the unrelated ones. Nothing found → retry with a
+  broader topic; the download and transcript are reused
+- **Per-job Whisper:** in **Make shorts from a video → Advanced settings**, choose **App default**, **Whisper Small**, or **Whisper Turbo** for source
+  transcription. Turbo is useful for difficult Hindi or Hinglish speech. Model choices have separate transcript
+  caches. ClipForge looks for an installed Turbo snapshot in `backend/data/models/whisper/large-v3-turbo`,
+  and faster-whisper downloads the weights on first use if it needs them. For the CLI, use
+  `--whisper-model large-v3-turbo` with a fresh output directory. Other Python projects can reuse these
+  weights by passing the absolute directory path to `faster_whisper.WhisperModel(path)`. This model
+  transcribes audio. Voice Library uses a separate model for speech generation.
+- **Hinglish:** Hindi speech is written in Latin letters (`kismat`, `samajhna`) for captions, `.srt` and posts;
+  switch back to Devanagari any time. Hindi and other Indic text is drawn with a font that has the letters
+- **History:** every video gets a readable folder (shorts, covers, captions, posts) plus a spreadsheet of all
+  videos and shorts (`data/library/ClipForge history.xlsx`); the New job form warns when you've done a video before
+
+### Review source: transcript and clip picking
+- Whisper transcription with word-level timing. Jobs reuse cached source videos and raw transcripts, and keep
+  caption edits and Hinglish conversions in their own folders. The History sidebar shows reclaimable source
+  cache space. With ClipForge stopped, you can remove `data/cache` to clear the shared cache.
+- **Sees what's on screen:** for videos that are more than a talking head (screen recordings, slides, demos,
+  b-roll), Gemma looks at one frame per scene and describes it, then picks clips from what is said *and* what is
+  shown — a demo or a result on screen counts too. The Transcript step shows those scenes (with thumbnails) between
+  the lines and searches them ("spreadsheet", "calendar"). Plain talking-head videos skip it automatically (no extra Gemma time)
+- **Fix captions:** click any word Whisper misheard to correct it, or replace a word or phrase everywhere
+  ("open ai" → "OpenAI"); captions, `.srt` and posts all use the fix. **Names & terms** on the New job form
+  (remembered for all jobs) help Whisper spell your name, brands and jargon right from the start
+- **Cut by text:** in the same word view, switch to ✂ Cut words and click words (⇧-click for a run) to cut them
+  from the short — the pause around them goes too, captions and posts skip them, the preview jumps over them.
+  Works with jump cuts off as well
+- Gemma ranks moments by hook strength / self-containedness, writes title + hook + virality score
+- Cuts snapped to sentence boundaries, overlaps removed, clips capped at 59 s (Content ID safe zone)
+- **No-speech videos** (music, gameplay, sport, nature): when hardly anything is said, clips come from the
+  loudest, busiest moments (loudness, motion, scene cuts), and Gemma *looks* at keyframes to score and title
+  them; credits and title screens are marked down. Those shorts render without captions or jump cuts
+- **Check before creating:** the Pick step opens with the judge's verdict on the whole job — how many of the shorts
+  you asked for can be complete within 59 s, how long the incomplete ideas would need, and what to do (create fewer,
+  allow longer clips, or skip a video that has no self-contained moment). It only recommends: **Approve only the
+  complete ones** and **Apply all fixes** are buttons, and creating shorts from flagged clips asks you to confirm
+- **Clip judge:** every candidate is checked like an editor would — does it start mid-thought or lean on something
+  said before it, does it stop before its payoff, does the cut change what the speaker meant — and gets a verdict
+  (ready / trim / needs context / reject) with the evidence and a one-click **Apply fix** that moves the edges to
+  the right sentences. Rejected picks give their place to the next best candidate; in automatic mode the fixes
+  are applied for you. **Check again** after you trim
+- **Pick step timeline:** trim each clip on its audio waveform — drag the edges (they snap to sentence
+  boundaries), drag the whole clip, click to seek; keyboard: `A` approve, `[`/`]` pick edge, `J`/`K` nudge
+  (Shift = 1 s), `I`/`O` set start/end at the playhead, `Space` play
+- **Hook variants:** ✨ More hooks on a Pick card — Gemma writes 5 title + hook pairs in different styles
+  (question, bold claim, curiosity gap, POV, mistake…) from what's actually said; click one to use it
+
+### Edit shorts
+- Finished shorts appear as they render. Posts and covers follow automatically.
+- Vertical 1080×1920 render + thumbnails + `.srt` export for YouTube upload
+- **Face tracking:** crop follows the speaker like a camera operator — steady when they're still,
+  smooth pans when they move, instant snap on camera cuts; leaves room in the direction they look.
+  Shots with no face (slides, screen, b-roll) are shown whole over a blurred copy instead of a blind centre crop
+- **Adjust the crop by hand:** ✋ drag where the crop sits at any moment of the short — it holds until your next
+  key, or glides there
+- **Choose who to follow:** on a Shorts card, pick a face found in the clip — the crop tracks only that person
+  (podcasts where Auto follows the wrong one)
+- **Two-speaker layouts:** podcast-style shots (two people side by side) become two stacked close-ups with
+  captions on the seam — or a single close-up that **cuts to whoever is talking** (mouth movement per face;
+  short "mm-hm"s don't steal the shot)
+- **Jump cuts:** pauses > 0.4 s and filler words ("um", "uh") removed automatically using word timestamps, with a 10 ms audio crossfade at every cut so there are no clicks; optional 5% punch-in zoom on every other segment so cuts feel intentional
+- **Animated captions:** active word pops in yellow, Gemma-picked keywords and numbers in green
+- **Caption looks:** Classic, Punch (Impact, gold/cyan), Clean (sentence case, the spoken word lights up),
+  Boxed (text on a dark box) and Neon (glow) — per short, with bottom/middle placement; add your own in
+  `backend/data/caption_presets.json`
+- **Hook title card:** Gemma's hook shown big at the top for the first 3 s (editable in **Pick clips**)
+- **Colour emoji:** an emoji above a caption line when a word has one (money 💰, gym 🏋️ — or type one into the
+  transcript), and the hook's emoji above the title card (open-source Noto Color Emoji, downloaded once)
+- **Stat cards:** when a striking number is said ("40% of startups fail", "₹2.5 crore"), it counts up on a card
+  with a short label at that moment. Numbers are read from the transcript — digits, words ("fifty percent"),
+  Hinglish ("das hazaar"), lakh/crore — never made up by the model; Gemma only picks which ones are worth a card
+  and labels them with words from the same sentence. Suggestions appear on the Shorts card: **Show** the ones
+  you want, edit the label or timing, or add your own
+- **Sound design:** optional whoosh on jump cuts and pop on keywords, plus background music from your own folder
+  (`data/sounds/music`) that ducks automatically whenever someone speaks
+- **Feed versions:** 4:5 (Instagram feed, LinkedIn) and 1:1 (X) renders next to each 9:16 short — their own
+  wider face-tracked crop, captions and logo re-placed, same cuts
+- **Reel cover:** every short gets a 1080x1920 cover — the speaker cut out with a white outline on a blurred,
+  brand-tinted copy of the frame (or the plain frame), with the cover text kept inside Instagram's grid crop.
+  Change the text, style or frame; included in the export pack
+- **Quote cards:** a line actually said in the clip, set big next to the speaker — 1:1 for X, 4:5 for LinkedIn
+  and Instagram. Picked automatically (never written by the model), or type your own
+- **Local B-roll:** in **Edit shorts**, add up to 12 local MP4 cutaways per short and set their output start and end
+  times. Cutaways use separate ranges. The footage loops if needed, fills the picture, and leaves the short's
+  captions and audio mix in place.
+  To get suggestions, put descriptively named MP4s in `backend/data/broll` or set `BROLL_DIR` in `backend/.env`.
+  **Find matches in local B-roll** compares file and folder names with the short's title, keywords, narration,
+  and available scene descriptions. Review a match and choose **Use cutaway** to attach it.
+
+### Your voice on a short (needs the Voice install)
+- **🎙 Replace voice:** on a short, rewrite any sentence of its dialogue and have a Voice Library voice say it —
+  each new sentence is placed where the original was said (sped up a little if needed, flagged "too long —
+  shorten" if it can't fit), captions follow the new words, and you can regenerate a single line. The whole clip
+  audio is replaced (add music under it if you like); lips won't match on a speaker's face. Marked 🤖 AI voice
+- **Audio and export:** after approving clips, choose **Keep original audio** or **Use a saved voice**.
+  With a saved voice, select the shorts and voice version, then prepare scripts
+  from the transcript or request a narration rewrite, then review the wording and preview the first line over
+  the picture. Queue narration and follow each short's progress in the workspace. ClipForge continues with the
+  tab closed while its backend is running. Use **Retry failed narrations** for failed or interrupted shorts,
+  then choose **Create shorts & posts** to export.
+- **Narration script check:** likely mid-sentence openings and incomplete lines are flagged during review.
+  Use **Suggest a fix** beside a flagged line to review a rewrite based on the surrounding transcript. Changes
+  apply only when you accept them. A batch shares one voice-model load and one word-timing model load for
+  the lines that need generation.
+- **Narration duration** is available in batch narration and under **Edit shorts → Replace voice**.
+  **Preserve video duration** fits the script with pitch-preserving tempo adjustment.
+  **Preserve voice naturalness** keeps the speech at its generated speed and extends the picture as needed.
+  **Smart duration fitting** trims gaps between lines, caps speedup at 15%, and allows up to four extra
+  seconds. Optionally set a maximum export duration in seconds. Trim a source clip that already exceeds
+  the limit. ClipForge shortens or omits the end card if needed to respect the limit.
+  Review the estimated speech duration, tempo and video duration before generating.
+  Estimates use the saved voice version's pace after three distinct completed lines, and use source timing
+  until then. Open a short's script review in a batch to override its duration mode or Smart limit.
+  ClipForge keeps each override when retrying failed narration.
+  **Fit before queueing** shows every prepared short's estimate and flags likely overruns. Review and
+  accept a suggested shorter line directly from the summary. Use **Review issues** to jump to overruns,
+  flagged lines, stale takes, or unlabeled speakers in clips with multiple assignments.
+  Choose **Suggest shorter wording** in batch narration to review a more concise script before generating speech.
+  **Match source cues** and **Scene-aware pacing** remain available for cue-based timing.
+- **Pronunciation and speaker voices:** save all-voice or voice-specific spoken spellings under **Voice Library →
+  Pronunciation dictionary**, then test them under **Try it**. Caption spelling stays intact. In a short's
+  script, label the speakers and assign a saved voice to each, with an optional per-line override.
+  Use **Select lines to label** to apply one speaker label to several script rows at once.
+  **Generate pace sample** under **Voice Library → Try it** measures three lines with the selected version
+  and lets you listen to them before starting a narration batch.
+- **Generated take checks:** after generation, ClipForge compares the intended spoken text with what Whisper
+  heard. Flagged lines show likely number changes, omissions, or wording differences. Listen to confirm and
+  optionally ask Gemma for a suggested fix. The check uses spoken aliases where configured.
+- **Narration line review:** expand **Compare source and generated audio** beside a flagged or generated
+  line to replay **A · Original** and **B · Generated take** from the same line start. The panel shows the
+  assigned voice, raw take length, and fitted playback speed when available. Source excerpts are capped at 30 seconds.
+  **Suggest speaker labels** proposes left/right labels from clear mouth movement in two-person shots.
+  Select the suggestions you want to apply. Ambiguous and off-camera speech can be labeled manually.
+- **Preview export:** choose a start and up to 10 seconds on the output timeline to review current captions,
+  narration and audio mix at lower resolution. Find the preview next to ready narration or on the Shorts step.
+- **Manual scene anchors:** under **Edit shorts → Replace voice → Scene-aware pacing**, pair a point in the source
+  video with a point in the generated voice track. Manual anchors take priority over nearby automatic cuts.
+- **Preview a narration line:** use **Preview this line in export** beside a generated line in an active dub
+  to open the final mix and captions around that line.
+
+### Deliver: posts and publishing
+- **Posts for every platform:** for every short, Gemma writes platform-native posts —
+  YouTube (title, description, tags, pinned comment), Instagram (caption + **carousel images**),
+  X (single post or thread, 280-char safe), LinkedIn (hook-driven post)
+- **Variety engine:** 5–6 creative angles per platform (hot take, thread, POV, myth vs fact, framework, …)
+  rotated so consecutive posts never feel templated; recent openers are banned; **🎲 New angle** button
+- **Export pack:** one zip with shorts, captions, post copy, carousels and a `titles.csv`
+
+### Reliability
+- Web UI with live progress (pushed over Server-Sent Events — no polling), preview, download — plus a CLI.
+  Watch a job from a terminal: `curl -N localhost:8000/api/jobs/<id>/events`
+- One-GPU-friendly: models load sequentially and are freed between stages
+- **Retry failed jobs:** picks up where it stopped — a finished download or transcript is reused
+- Safe while you edit: busy jobs can't be deleted, and edits made while Gemma writes a new angle are kept
+
+## 2. Re-voice a recording
+Needs the Voice install.
+
+- **🔁 Re-voice a recording:** under **Re-voice a recording** (Projects home), record or import your narration (audio or video, up to 3 min)
+  and have it spoken again in any library voice — every sentence starts where you said it, so the timing and pauses
+  stay (your intonation doesn't: the voice reads the words its own way). A video keeps its picture
+- **Sentence pickup:** in **Re-voice a recording**, choose a voice, edit the sentence, then
+  select **Replace only this sentence**. The download uses the original recording and replaces only that
+  sentence's audio window. To combine fixes, use **Select sentences for pickups** and export up to 20
+  selected sentences together. Each export starts from the original. If a replacement needs too much
+  speedup, shorten the wording and try again.
+
+## 3. Content Creation Studio
+Script → short with your voice and local footage or generated images.
+
+### What it makes
+- A captioned 720×1280 short (or a 1280×720 landscape explainer) with a separate SRT, from a script and a voice.
+  Narration is up to 60 seconds for shorts and up to four minutes for landscape explainers.
+- The workspace keeps the portrait preview beside three tabs: **Script**, **Storyboard** and **Finish**.
+
+### Start
+- For a first cut, enter a brief or paste a script, add optional source notes, choose a voice, and select
+  **Generate first cut**. ClipForge reuses theme matches when a theme is selected, queues missing images,
+  and prepares the narration and scene cuts. **Generate missing music** is optional. Image generation
+  continues while the tab is closed; audio and final assembly resume when you reopen the draft.
+  To change a scene, use **Revise opening narration line** or select replacement footage. Preparing the
+  revised narration reuses unchanged takes when the voice and spoken text match.
+- To start with a topic, open **Draft a script from a topic**, give Gemma a brief, then edit the script and
+  choose a voice.
+- **With your own footage:** paste a script, choose a saved voice version, and arrange up to six MP4s from your
+  local B-roll library. Footage plays in order for equal parts of the narration. A clip up to two seconds
+  shorter than its scene holds its last frame, so a generated take does not restart mid-scene; longer gaps
+  loop, and still-image motion always loops because it is rendered as a seamless cycle.
+- **Save draft** keeps your script, voice, footage order, scene timing, and any current preview in local
+  ClipForge data. In **Listen by script line**, **Retake** regenerates just that line with the same wording.
+  Later captions and line-based cuts follow the new timing. Save again to keep the new take with your draft.
+- Generating storyboard images saves the draft and starts a background job. You can close the browser tab and
+  reopen the draft from **Projects → Continue working**. Each scene shows its status, and **Retry failed scenes**
+  keeps completed images. ClipForge must stay running for the job to finish. On a GPU-memory error it also tries a
+  lower-memory mode. The current workspace is recovered when reopening Content Creation Studio in the same browser,
+  including your script, selected voice, storyboard images and narration preview. Use **Save draft** to keep a
+  named copy in ClipForge.
+
+### Narration and dialogue
+- **Preview narration** lets you listen before rendering and reuses the same audio
+  and timing in the export. Under **Scene timing**, choose **Start scenes at script lines** to place each visual
+  change at a specific line of the preview. With footage selected, use **Suggest B-roll plan** to review a
+  Gemma-proposed sequence. Gemma describes only your shortlist and reuses descriptions of unchanged footage.
+- **Dialogue: voices and pauses** (below the voice) gives any script line its own voice, such as a
+  second character in a Kokoro preset, and a pause before it. The first line's pause is a lead-in. Each
+  voice is loaded once for all of its lines, and changing one line's voice or pause re-records only what
+  changed. Captions and line-based scene starts follow the spoken words, and a lead-in stays in the first scene.
+- **Narration voice** lists your saved voices and, when installed, five local English Kokoro presets
+  (see [setup](setup.md#kokoro-narration-voices-cpu)).
+
+### Storyboard
+- Under **Storyboard → Generate a standalone image**, use a prompt to preview, regenerate and save
+  individual images as B-roll, or choose **Plan images from script** to draft a sequence of up to six scenes.
+  Select a storyboard thumbnail to edit its prompt and review its image. Choose **Use storyboard and continue**
+  to prepare the narration and open **Finish**, then choose **Export short**. The optional pan and zoom applies
+  to the saved footage. Saved drafts also keep the storyboard and its generated previews.
+- In **Storyboard → Theme library**, tag generated images, local videos, and selected music with a theme and
+  description. **Find matches for this story** uses Gemma to propose reusable assets and explain its choices.
+  Apply the suggestions to empty scenes, then generate any remaining images or use the suggested music prompt
+  in **Finish**. For visual continuity, select an approved scene image and choose **Use as visual reference**.
+  Gemma describes the actual image, and future scene prompts include that editable description. Each image
+  can use a still frame, slow push, side pan, or the default pan and zoom.
+- In a storyboard scene, open **Compare footage takes** to preview the current visual beside another
+  local B-roll asset. **Use this take** replaces that scene's footage and keeps its narration and manual
+  start time. The selection is saved when the scene belongs to a saved draft.
+- For a continuity comparison, approve one generated still as the visual reference. Generate the same
+  storyboard prompts first with **Use reference pixels** off, then with it on. Set a **Comparison seed**
+  to use the same starting seed for each scene across both runs. The second run uses built-in
+  SDXL image-to-image conditioning with the same approved still for each queued scene. Compare subject identity,
+  setting, framing variety, and how many scenes you would keep. The option is off for new drafts.
+- Images need the local ComfyUI install ([setup](setup.md#images-and-animation-comfyui)).
+
+### Finish
+- The **Finish** review desk keeps the timeline below the preview and the review queue and scene controls alongside it.
+  Select a scene to hear, revise, regenerate, or approve individual lines. Use **Preview this scene** to play
+  just that scene with its visuals, narration, captions, graphics, and music mix. Caption styling, graphics, background music,
+  and the YouTube upload package are in collapsible panels below the desk.
+  **Take history** lets you listen to earlier takes and restore versions with matching wording and voice.
+- The timeline lets you seek by scene or narration line. Select **Play full cut** to preview footage,
+  narration, captions, graphics, and the music mix together before export. The scene strip, narration markers,
+  and playhead seek the video while full-cut playback is open. Export reuses the current preview when
+  its render inputs still match. Use **Review queue** to jump
+  to flagged lines or scenes with unapproved takes. Approving a take clears its queue entry.
+- In **Finish → YouTube upload package**, review claims, choose a title, edit the description and source
+  credits, and select a thumbnail frame. The ZIP contains the video, SRT, JPEG and upload copy.
+- Open **Caption styling** in **Finish** to use the same font and colour presets as
+  the Shorts editor, choose animated or simple captions, and set their position. Turning off burned-in
+  captions still produces a separate SRT. Animated captions can use the Brand Kit accent.
+- In **Finish → Background music**, select and audition a track from the shared music folder or choose
+  **Suggest from script** to get an editable Gemma prompt. **Generate instrumental** uses the shared local
+  ACE-Step launcher, defaults to 20 seconds before you have a narration preview, and saves its WAV in the
+  same music library for other projects. Export loops, fades and ducks the track under the voice.
+  Music generation needs the ACE-Step launcher ([setup](setup.md#extras)).
+- In **Finish → Animated graphics**, prepare narration timing and add an arrow, label, or highlight.
+  Choose the line that cues it, its position, and how long it stays on screen. The graphic follows the
+  timing of the current narration take and is burned into the exported video.
+
+### Landscape explainers
+- In **Script**, select **Landscape explainer** for 1280×720 output with up to four minutes of narration.
+  Each storyboard scene is a chapter. Use **Chapter timing** (or **Scene timing** for vertical shorts) in
+  Finish to select a boundary, scrub to the desired time, and choose **Set scene start at playhead**.
+  **Undo** restores the previous timing. Chapter previews render one scene. Landscape exports reuse unchanged
+  prepared chapter footage from disk. Final captions, graphics, and audio are composed for the complete cut.
+
+## 4. Make an animated story
+Needs the Images and animation install. Also under **Stories** in the rail.
+
+- **How it works:** give a brief and
+  pick up to 4 cast members (each format sets its own range). The story model (`qwen3:8b`, Gemma if it isn't installed) writes one-sentence dialogue
+  lines and a shot list. Each draft is checked against the brief: the events must happen in order, the ending
+  must land in the last two lines, and no line may repeat. A draft that fails is rewritten, up to three times.
+  ClipForge then:
+  - records the narration first, so shots follow the real line timings;
+  - plans coverage: close-ups on speaker changes, listener reactions, and two-shots, with a silent opening
+    wide shot and closing close-ups;
+  - composes the stills;
+  - adds motion (LTX 2B by default, Wan 2.2 5B optional);
+  - makes the speaking shots talk from the voice;
+  - adds room tone, action sounds and an optional score;
+  - cuts the short and runs **Check shots**.
+
+  Stories run in the background, one at a time.
+- **Edit one part of a story:** re-record a line, regenerate a shot's image or motion, re-frame, cut, delete or
+  add a shot, change a character's face, or switch an action sound. Only what the change touches is re-made.
+  If an edit fails, the story stays as it was.
+- **Story formats and series:** dialogue, comedy, fable, POV, explainer, bedtime and ad templates. A series keeps
+  its cast, sets and theme music across episodes, and the writer sees earlier episodes so plots don't repeat.
+- **Cast:** 12 original starter characters, 6 human and 6 animated. Each has a fixed description, voice and
+  seed. Add your own or edit them. Human characters keep their face and outfit across shots through
+  IP-Adapter (`bash scripts/setup_cast_identity.sh`).
+- **Design characters (consistent animation):** each animated character is drawn once as a full-body sheet,
+  cut out, and placed on one shared set per location. Shots are composed from those same pixels, never
+  redrawn, so wide shots and close-ups show the same character.
+  - Close-ups crop a 2× upscale of the sheet.
+  - The lighting is matched gently to the set.
+  - An identity check (DINOv2) re-renders a shot that drifted and flags one that might have.
+- **Talking shots:** Wan 2.2 S2V animates lips, head and blinks from each speaker's voice. Clips are checked
+  for text the model invented; a clip with such text gets one re-render and the cleaner take is kept. With too
+  little RAM, or `TALK_ENGINE=mouth`, a painted mouth driven by the narration's loudness is used instead (CPU).
+
+## 5. Create a character
+Needs the Images and animation install. Also under **Characters** in the rail.
+
+- **🧑‍🎨 Character Studio** (**Characters** in the rail):
+  - **From a description:** a new design character in about 1–2 minutes.
+  - **From photos:** 1–5 photos of a real person who agreed (a consent tick is required). The photos are
+    checked, a vision model writes an editable description, and you pick one of three takes, from more
+    cartoon to closer to the photo.
+  - **Talking test clip:** a line spoken in the character's voice, to try a character before using it.
+  - Deleting a person removes their photos, takes and character.
+- **😀 Expressions** (Character Studio panel): happy, laugh, surprised, wink, look left/right, sad and angry, at a
+  strength from 0.5 to 1.5. LivePortrait (MIT) *warps* the portrait's own pixels, so eye colour, goggles and
+  freckles never change. Install it with `bash scripts/setup_liveportrait.sh`.
+  - About 11 s per character, using 1.2 GB of GPU memory.
+  - Happy, laugh and surprised are clear on every character. Sad and angry stay subtle.
+  - In stories, each line gets a mood. The speaker makes that face and the listeners react. You can change any
+    face in the shot editor.
+  - Silent reaction shots with an expression move the camera only (depth parallax), so the face stays exactly as
+    warped.
+
+## 6. Make a whiteboard explainer
+Works with the basic install (Kokoro, Chatterbox or a saved voice for narration).
+
+- **✏️ Whiteboard explainers** (**Make a whiteboard explainer** on the Projects home): give a topic, get a
+  drafted script to edit, or use your own. Pick a voice and choose 16:9 or 9:16. A hand holding a marker draws
+  every section stroke by stroke:
+  - handwritten headings in Patrick Hand;
+  - emoji icons drawn as an outline, then coloured in;
+  - code typed with red keywords;
+  - diagrams: flow, list, table, compare.
+
+  The hand leaves the board between items, as a person drawing would. A quiet marker-scratch sound plays under
+  the drawing. **Copy YouTube chapters** gives chapters made from the section headings.
+  - The video is drawn on the CPU; only the voice uses the GPU. A 20–30 s explainer takes about a minute.
+  - **Edit sections** changes one section's heading, icons, diagram or code, or re-records one line.
+    Only the affected sections are redrawn, in about 10–15 s.
+
+## Learn from a video
+- **📚 Learn from a video:** choose **Learn from a video** on the Projects home (or **Make study notes** on any job) for a
+  summary, chapters (ready to paste into a YouTube description), key concepts, timestamped notes, a quiz,
+  hands-on exercises and what to learn next — every point jumps to where it's said; download it all as Markdown
+
+## Voice Library
+- **🗣 Voice Library:** several voice profiles — yours, or anyone who agreed (a consent tick when you create one).
+  Record or import takes, fix their words, build. Each build is a new **version** with its own test sample, so you
+  can add recordings later and **compare** v1 against v2 on the same sentence. It's reference-based cloning, not
+  training: the voice is averaged over your takes (ones that don't sound like the rest are left out) and the
+  clearest take sets the pace and tone; the model itself never changes. Runs only when you ask (Qwen3-TTS, Apache
+  2.0, in its own environment — `bash scripts/setup_tts.sh`). English and 9 other languages; no Hindi yet
+
+Setup and recording tips: [setup.md](setup.md#voice-cloning-voice-library).
+
+## Brand
+- **Brand → Visual identity:** your logo in a corner, an end card with a call to action after the last word, and your
+  brand colour on covers, quote cards, carousels and (optionally) the active caption word
+- **Brand → Writing style:** paste a few of your own best posts per platform (or pick from posts you edited or
+  published) and Gemma writes in *your* voice — tone, casing, emoji and hashtag habits — while the facts still
+  come only from the clip
+
+## Housekeeping
+- **Model registry:** `python -m app.model_registry --check` lists every model and tool with its licence.
+  It names the ones not yet checked for monetized use.
+- **Free disk space:** `python -m app.pipeline.source_archive --apply` drops the source video of finished
+  YouTube jobs. Their clips, renders and posts stay. A job downloads its source again when it needs it.
+- **Command line:**
+  ```bash
+  cd backend && conda activate clipforge
+  python -m app.cli "https://www.youtube.com/watch?v=VIDEO" --clips 5
+  python -m app.cli "https://www.youtube.com/watch?v=VIDEO" --clips 3 --topic "salary negotiation"
+  ```

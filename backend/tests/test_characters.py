@@ -183,3 +183,34 @@ def test_studio_tasks_fail_cleanly_and_starters_stay(monkeypatch, tmp_path):
     assert client.delete("/api/characters/tiko").status_code == 400
     assert client.post("/api/characters/nobody/test-clip").status_code == 404
     assert client.get("/api/characters/tiko/test-clip").status_code == 404
+
+
+def test_talking_test_clip_carries_the_spoken_line(monkeypatch, tmp_path):
+    """S2V clips are video only: the studio's test clip gets the line muxed in, so it can be judged by ear too."""
+    import subprocess
+
+    from app.pipeline import broll, character_studio, composite, talking
+
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    member = CastMember(id="zed", name="Zed", kind="animated", description="x", design=True, voice="kokoro:af_heart",
+                        images=["a" * 32, "b" * 32])
+    monkeypatch.setattr(character_studio, "_design", lambda ident: member)
+    monkeypatch.setattr(talking, "setup", lambda: None)
+    monkeypatch.setattr(composite, "shot_images", lambda shots, sets, seed: [{"id": "c" * 32}])
+    monkeypatch.setattr(character_studio, "speak_line", lambda voice, text, out: subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=duration=2", str(out)], check=True))
+    root = broll.library_root()
+    root.mkdir(parents=True, exist_ok=True)
+
+    def speak_many(items, seed):
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=red:s=64x64:d=2", "-pix_fmt", "yuv420p",
+                        str(root / "clip.mp4")], check=True)
+        return [{"name": "clip.mp4", "asset": "x" * 24}]
+
+    monkeypatch.setattr(talking, "speak_many", speak_many)
+    character_studio.test_clip("zed")
+    streams = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0",
+                              str(character_studio.test_file("zed"))], capture_output=True, text=True).stdout.split()
+    assert streams == ["video", "audio"]
+    character_studio.forget("zed")
+    assert not character_studio.test_file("zed").exists()

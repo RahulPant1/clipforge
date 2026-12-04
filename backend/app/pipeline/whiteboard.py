@@ -466,7 +466,8 @@ def render(beats: list[dict], spans: list[tuple[float, float]], output: Path, *,
            progress=None, cache: Path | None = None) -> dict:
     """Every beat over its narration span, a short fade between beats. With `cache` (a folder), each section is its
     own segment (seg_<key>.mp4) reused when nothing it depends on changed, joined by stream copy; unused segments are
-    deleted. → {"drawn": [beat indices drawn this time], "reused": [...]}."""
+    deleted. → {"drawn": [beat indices drawn this time], "reused": [...], "drawing": [[start, end] of each pen
+    stroke run, video seconds] (for marker_track)}."""
     board = Board(size)
     parts = sections(beats, spans, size)
     plans = []
@@ -474,6 +475,8 @@ def render(beats: list[dict], spans: list[tuple[float, float]], output: Path, *,
         elements = layout(beat, size, last=index == len(beats) - 1)
         schedule(elements, parts[index]["frames"] / FPS)
         plans.append(elements)
+    drawing = [[round(part["first"] / FPS + e.start, 3), round(part["first"] / FPS + e.end, 3)]
+               for part, elements in zip(parts, plans, strict=True) for e in elements]  # pen on the board
     fade = explainer.FADE
     todo = [k for k, part in enumerate(parts) if cache is None or not (cache / f"seg_{part['key']}.mp4").is_file()]
     work = sum(parts[k]["frames"] for k in todo) or 1
@@ -499,7 +502,7 @@ def render(beats: list[dict], spans: list[tuple[float, float]], output: Path, *,
                 draw(beat, encoder)
         finally:
             _finish(encoder)
-        return {"drawn": list(range(len(beats))), "reused": []}
+        return {"drawn": list(range(len(beats))), "reused": [], "drawing": drawing}
     cache.mkdir(parents=True, exist_ok=True)
     for beat in todo:
         if not parts[beat]["frames"]:
@@ -521,7 +524,40 @@ def render(beats: list[dict], spans: list[tuple[float, float]], output: Path, *,
     for stale in cache.glob("seg_*.mp4"):
         if stale.name not in keep:
             stale.unlink(missing_ok=True)
-    return {"drawn": todo, "reused": [k for k in range(len(beats)) if k not in todo]}
+    return {"drawn": todo, "reused": [k for k in range(len(beats)) if k not in todo], "drawing": drawing}
+
+
+MARKER_PEAK_DB = -30.0  # the scratch sits far under the narration (levelled to -14 LUFS)
+
+
+def marker_track(drawing: list[list[float]], seconds: float, path: Path, seed: int = 0) -> Path:
+    """A marker-on-whiteboard scratch while the pen draws (mono 48 kHz WAV, made with numpy: no sample file):
+    band-passed noise (1.8-7 kHz), pulsing at a stroke rhythm of 4-8 Hz, 25 ms fades, peak MARKER_PEAK_DB."""
+    import wave
+
+    from scipy.signal import butter, lfilter
+
+    rate = 48000
+    out = np.zeros(max(1, round(seconds * rate)), np.float32)
+    rng = np.random.default_rng(seed)
+    b, a = butter(2, [1800, 7000], btype="band", fs=rate)
+    for start, end in drawing:
+        first, last = max(0, round(start * rate)), min(len(out), round(end * rate))
+        if last - first < rate // 20:
+            continue
+        t = np.arange(last - first) / rate
+        noise = lfilter(b, a, rng.standard_normal(last - first)).astype(np.float32)
+        pulse = 0.45 + 0.55 * np.abs(np.sin(np.pi * rng.uniform(4, 8) * t + rng.uniform(0, np.pi))) ** 0.7
+        fade = np.minimum(1.0, np.minimum(t, t[-1] - t) / 0.025)
+        stroke = noise * pulse * fade
+        out[first:last] += stroke / (np.abs(stroke).max() or 1.0)
+    out *= 10 ** (MARKER_PEAK_DB / 20)
+    with wave.open(str(path), "wb") as target:
+        target.setnchannels(1)
+        target.setsampwidth(2)
+        target.setframerate(rate)
+        target.writeframes((np.clip(out, -1, 1) * 32767).astype("<i2").tobytes())
+    return path
 
 
 def make(text: str, voice: str, output: Path, llm, *, landscape: bool = True, progress=None,

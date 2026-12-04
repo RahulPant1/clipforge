@@ -820,7 +820,9 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
     @app.get("/api/characters/{ident}/test-clip")
     def character_test_clip_file(ident: str) -> FileResponse:
         name = character_studio.sheet(ident).get("test_clip")
-        path = broll.library_root() / name if name else None
+        path = character_studio.test_file(ident)  # with the voice; older clips: the silent S2V file
+        if not path.is_file():
+            path = broll.library_root() / name if name else None
         if not path or not path.is_file():
             raise HTTPException(404, "No test clip yet")
         return FileResponse(path, media_type="video/mp4", headers={"Cache-Control": "no-cache"})

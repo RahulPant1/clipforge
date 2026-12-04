@@ -26,7 +26,7 @@ from threading import Lock
 from ..config import settings
 from ..files import atomic_output
 from ..models import Shot
-from . import cast, composite, visuals
+from . import broll, cast, composite, visuals
 
 log = logging.getLogger(__name__)
 
@@ -63,6 +63,7 @@ def forget(ident: str) -> None:
     record = sheet(ident)
     if record.get("test_still"):
         visuals.discard(record["test_still"])
+    test_file(ident).unlink(missing_ok=True)
     _sheet_path(ident).unlink(missing_ok=True)
 
 
@@ -111,12 +112,29 @@ def test_clip(ident: str, line: str = "") -> dict:
         seconds = min(5.0, max(1.5, _seconds(wav)))
         result = talking.speak_many([(still, f"{member.name} talking to the camera, friendly", wav, seconds)],
                                     seed=member.seed or 0)[0]
-    if "error" in result:
-        raise RuntimeError(f"Talking clip failed: {result['error']}")
+        if "error" in result:
+            raise RuntimeError(f"Talking clip failed: {result['error']}")
+        with_voice(broll.library_root() / result["name"], wav, ident)
     if record.get("test_still"):
         visuals.discard(record["test_still"])
     record.update(test_clip=result["name"], test_asset=result["asset"], test_line=text, test_still=still)
     return _save_sheet(record)
+
+
+def test_file(ident: str) -> Path:
+    return _sheet_path(ident).with_name(f"{ident}.test-clip.mp4")
+
+
+def with_voice(clip: Path, wav: Path, ident: str) -> Path:
+    """The S2V clip (video only) with the spoken line muxed in → data/characters/<id>.test-clip.mp4 — the clip
+    is judged by eye AND ear (a silent clip was what the first app run produced)."""
+    target = test_file(ident)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with atomic_output(target) as staged:
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(clip), "-i", str(wav), "-map", "0:v:0",
+                        "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags",
+                        "+faststart", "-f", "mp4", str(staged)], check=True, capture_output=True, timeout=120)
+    return target
 
 
 # --------------------------------------------------------------------------- background tasks

@@ -235,6 +235,17 @@ def finish(beats: list[dict], spans, voice_wav: Path, output: Path, *, landscape
             drawn = renderer(beats, spans, work / "board.mp4", size=size,
                              progress=lambda share: report("drawing", 0.35 + 0.6 * share), **extra) or {}
         voice_file = script_short._level_voice(work)
+        if settings.explainer_marker_sound and drawn.get("drawing"):
+            from .whiteboard import marker_track
+
+            marker_track(drawn["drawing"], spans[-1][1], work / "marker.wav")
+            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(work / voice_file), "-i",
+                            str(work / "marker.wav"), "-filter_complex",
+                            "[0:a]aresample=48000[v];[1:a]aresample=48000[m];"
+                            "[v][m]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.75:level=false",
+                            "-c:a", "pcm_s16le", str(work / "voice-marker.wav")], check=True, capture_output=True,
+                           timeout=300)
+            voice_file = "voice-marker.wav"
         output.parent.mkdir(parents=True, exist_ok=True)
         with atomic_output(output) as staged:
             subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(work / "board.mp4"), "-i",

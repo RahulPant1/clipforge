@@ -194,7 +194,8 @@ def test_render_reuses_unchanged_sections(monkeypatch, tmp_path):
     spans = [(0.0, 1.0), (1.0, 2.0), (2.0, 3.0)]
     cache = tmp_path / "segments"
     first = whiteboard.render(beats, spans, tmp_path / "a.mp4", size=(320, 180), cache=cache)
-    assert first == {"drawn": [0, 1, 2], "reused": []}
+    assert first["drawn"] == [0, 1, 2] and first["reused"] == []
+    assert first["drawing"] and all(0 <= a < b <= 3.0 for a, b in first["drawing"])  # pen times, for the scratch
     beats[1] = {**beats[1], "heading": "Second"}
     again = whiteboard.render(beats, spans, tmp_path / "b.mp4", size=(320, 180), cache=cache)
     assert again["drawn"] == [1, 2] and again["reused"] == [0]  # 2 fades in from the changed section
@@ -301,3 +302,16 @@ def test_explainer_edit_api(monkeypatch, tmp_path):
         time.sleep(0.01)
     assert record["result"]["seconds"] == 4.0 and record["edits"] == 1
     assert client.post("/api/explainers/zzzzzzzzzz/edit", json={"section": 0}).status_code == 404
+
+
+def test_marker_scratch_only_while_the_pen_draws(tmp_path):
+    import wave
+
+    import numpy as np
+
+    path = whiteboard.marker_track([[0.5, 1.5], [2.0, 2.02]], 3.0, tmp_path / "marker.wav")
+    with wave.open(str(path)) as source:
+        audio = np.frombuffer(source.readframes(source.getnframes()), "<i2") / 32767
+        assert source.getframerate() == 48000 and len(audio) == 3 * 48000
+    assert np.abs(audio[:24000]).max() == 0 and np.abs(audio[int(1.6 * 48000):]).max() == 0  # a 20 ms stroke: skipped
+    assert 0.005 < np.abs(audio[24000:72000]).max() <= 10 ** (whiteboard.MARKER_PEAK_DB / 20) + 1e-3

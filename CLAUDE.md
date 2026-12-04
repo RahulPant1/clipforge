@@ -1149,7 +1149,10 @@ Gemma (cast --describe), and the whole design-character pipeline (composite.py, 
   - Description prompt: labelled phrases in a fixed order with neutral examples. With examples taken from the cast
     the model copied them word for word; without, it wrote "fair skin" for an olive-skinned stand-in → the
     description is always shown for editing before the takes.
-  - Talking test clip per design character (character_studio.test_clip: close-up on a plain set + one line in its voice
+  - Talking test clip (first app run 2026-12-04: Zara on model, mouth moving with the line, no invented text; 1073 s
+    with 12 GB WSL RAM — S2V swapped, ~5 min measured with more free RAM; S2V clips are video only, so the line is
+    muxed in → data/characters/<id>.test-clip.mp4) per design character (character_studio.test_clip: close-up on a
+    plain set + one line in its voice
     → Wan S2V; POST /api/characters/{id}/test-clip, ~5 min). Studio steps run as background Tasks (one at a time,
     data/characters/tasks, a restart marks them failed; one step per character at a time → 409).
   - Dropped after measuring (see character_studio.py): expression sheets and a turnaround via Lightning img2img — near-
@@ -1246,7 +1249,9 @@ Gemma (cast --describe), and the whole design-character pipeline (composite.py, 
   the planner (qwen3:8b) chose a table, the query flow and files-vs-DBMS, icons elsewhere (21 s plan); a 4-line
   20 s explainer rendered in 43 s end to end. [x] Per-section edits (2026-12-04): on that 20 s explainer a drawing
   edit took 9.5 s (2 of 4 sections drawn), a line edit 13.3 s (one line re-recorded, 2 sections drawn) vs 42 s to
-  make it. Open: a marker-scratch sound, the hand leaves
+  make it. [x] Marker scratch (2026-12-04, whiteboard.marker_track): band-passed numpy noise pulsing at a stroke
+  rhythm while the pen draws (render() reports the pen times), peak -30 dBFS under the -14 LUFS narration
+  (EXPLAINER_MARKER_SOUND); explainer measured -15.1 LUFS / -2.2 dBFS peak — not yet listened to by the user. Open: the hand leaves
   only at the end of a beat (the reference leaves after each item), a side-by-side review against the sample.
 
 

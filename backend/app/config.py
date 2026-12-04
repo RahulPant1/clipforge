@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     # Human cast shots: IP-Adapter plus-face on the cast portrait (benchmarks/ipadapter_trial.py). Starting at 25 % of
     # the steps keeps the shot's framing; from step 0 every shot turned into the portrait. Needs the IPAdapter nodes.
     story_sounds: bool = True  # action sound effects in stories (foley.py)
+    explainer_marker_sound: bool = True  # a quiet marker scratch while the whiteboard hand draws
     cast_identity: bool = True
     cast_identity_weight: float = 0.7
     cast_identity_start: float = 0.25

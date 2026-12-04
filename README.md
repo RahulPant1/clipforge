@@ -297,6 +297,76 @@ YouTube URL / file
 - **Retry failed jobs:** picks up where it stopped — a finished download or transcript is reused
 - Safe while you edit: busy jobs can't be deleted, and edits made while Gemma writes a new angle are kept
 
+### Animated stories, characters and whiteboard explainers
+All of these run locally. Images, motion and talking shots use the separate ComfyUI install described above.
+Narration uses Kokoro, Chatterbox or a Voice Library voice.
+
+- **🎬 Stories** (**Stories** in the rail, or **Make an animated story** on the Projects home): give a brief and
+  pick up to 4 cast members (each format sets its own range). The story model (`qwen3:8b`, Gemma if it isn't installed) writes one-sentence dialogue
+  lines and a shot list. Each draft is checked against the brief: the events must happen in order, the ending
+  must land in the last two lines, and no line may repeat. A draft that fails is rewritten, up to three times.
+  ClipForge then:
+  - records the narration first, so shots follow the real line timings;
+  - plans coverage: close-ups on speaker changes, listener reactions, and two-shots, with a silent opening
+    wide shot and closing close-ups;
+  - composes the stills;
+  - adds motion (LTX 2B by default, Wan 2.2 5B optional);
+  - makes the speaking shots talk from the voice;
+  - adds room tone, action sounds and an optional score;
+  - cuts the short and runs **Check shots**.
+
+  Stories run in the background, one at a time.
+- **Edit one part of a story:** re-record a line, regenerate a shot's image or motion, re-frame, cut, delete or
+  add a shot, change a character's face, or switch an action sound. Only what the change touches is re-made.
+  If an edit fails, the story stays as it was.
+- **Story formats and series:** dialogue, comedy, fable, POV, explainer, bedtime and ad templates. A series keeps
+  its cast, sets and theme music across episodes, and the writer sees earlier episodes so plots don't repeat.
+- **Cast:** 12 original starter characters, 6 human and 6 animated. Each has a fixed description, voice and
+  seed. Add your own or edit them. Human characters keep their face and outfit across shots through
+  IP-Adapter (`bash scripts/setup_cast_identity.sh`).
+- **Design characters (consistent animation):** each animated character is drawn once as a full-body sheet,
+  cut out, and placed on one shared set per location. Shots are composed from those same pixels, never
+  redrawn, so wide shots and close-ups show the same character.
+  - Close-ups crop a 2× upscale of the sheet.
+  - The lighting is matched gently to the set.
+  - An identity check (DINOv2) re-renders a shot that drifted and flags one that might have.
+- **Talking shots:** Wan 2.2 S2V animates lips, head and blinks from each speaker's voice. Clips are checked
+  for text the model invented; a clip with such text gets one re-render and the cleaner take is kept. With too
+  little RAM, or `TALK_ENGINE=mouth`, a painted mouth driven by the narration's loudness is used instead (CPU).
+- **🧑‍🎨 Character Studio** (**Characters** in the rail):
+  - **From a description:** a new design character in about 1–2 minutes.
+  - **From photos:** 1–5 photos of a real person who agreed (a consent tick is required). The photos are
+    checked, a vision model writes an editable description, and you pick one of three takes, from more
+    cartoon to closer to the photo.
+  - **Talking test clip:** a line spoken in the character's voice, to try a character before using it.
+  - Deleting a person removes their photos, takes and character.
+- **😀 Expressions** (Character Studio panel): happy, laugh, surprised, wink, look left/right, sad and angry, at a
+  strength from 0.5 to 1.5. LivePortrait (MIT) *warps* the portrait's own pixels, so eye colour, goggles and
+  freckles never change. Install it with `bash scripts/setup_liveportrait.sh`.
+  - About 11 s per character, using 1.2 GB of GPU memory.
+  - Happy, laugh and surprised are clear on every character. Sad and angry stay subtle.
+  - In stories, each line gets a mood. The speaker makes that face and the listeners react. You can change any
+    face in the shot editor.
+  - Silent reaction shots with an expression move the camera only (depth parallax), so the face stays exactly as
+    warped.
+- **✏️ Whiteboard explainers** (**Make a whiteboard explainer** on the Projects home): give a topic, get a
+  drafted script to edit, or use your own. Pick a voice and choose 16:9 or 9:16. A hand holding a marker draws
+  every section stroke by stroke:
+  - handwritten headings in Patrick Hand;
+  - emoji icons drawn as an outline, then coloured in;
+  - code typed with red keywords;
+  - diagrams: flow, list, table, compare.
+
+  The hand leaves the board between items, as a person drawing would. A quiet marker-scratch sound plays under
+  the drawing. **Copy YouTube chapters** gives chapters made from the section headings.
+  - The video is drawn on the CPU; only the voice uses the GPU. A 20–30 s explainer takes about a minute.
+  - **Edit sections** changes one section's heading, icons, diagram or code, or re-records one line.
+    Only the affected sections are redrawn, in about 10–15 s.
+- **Model registry:** `python -m app.model_registry --check` lists every model and tool with its licence.
+  It names the ones not yet checked for monetized use.
+- **Free disk space:** `python -m app.pipeline.source_archive --apply` drops the source video of finished
+  YouTube jobs. Their clips, renders and posts stay. A job downloads its source again when it needs it.
+
 ## Requirements
 - WSL2 Ubuntu (or Linux) with an NVIDIA GPU (CPU works, slowly)
 - Miniconda, Node 18+ (via NVM), FFmpeg with libass — the distro package is fine. Tested with FFmpeg 4.4
@@ -312,6 +382,9 @@ git clone <your-repo> clipforge && cd clipforge
 bash scripts/setup_wsl.sh      # ffmpeg, deno, conda env, pip/npm deps, pulls Gemma
 bash scripts/dev.sh            # API :8000 + UI :5173
 bash scripts/setup_tts.sh      # optional: 🗣 Your voice (own env, ~3 GB + ~4 GB model on first use)
+bash scripts/setup_chatterbox.sh     # optional: expressive Chatterbox narration (own env)
+bash scripts/setup_liveportrait.sh   # optional: 😀 character expressions (LivePortrait, ~0.5 GB weights)
+bash scripts/setup_cast_identity.sh  # optional: IP-Adapter nodes so human cast keep their face in stories
 ```
 Open http://localhost:5173 (works from the Windows browser too).
 
@@ -418,6 +491,19 @@ Copy `backend/.env.example` → `backend/.env`. Key options:
 | `QUOTE_CARDS` | `true` | Make 1:1 and 4:5 quote card images next to each short |
 | `WATCH_DIR` | – | Folder to watch for new videos (off when unset); `WATCH_CLIPS`, `WATCH_MODE`, `WATCH_TOPIC` set the job |
 | `LIBRARY_DIR` | `data/library` | Where the history folders and spreadsheet go |
+| `STORY_MODEL` | `qwen3:8b` | Story and dialogue writer (falls back to Gemma when not installed) |
+| `IMAGE_MODEL` | `sdxl` | Stills: `sdxl` (Lightning, ~2 s) or `flux` (schnell, ~30 s, follows prompts better) |
+| `IMAGE_UPSCALE` | `false` | Real-ESRGAN 2× stills (+8 s each) |
+| `MOTION_ENGINE` | `ltx` | AI motion: `ltx` (LTX 2B, ~20 s per shot) or `wan` (Wan 2.2 5B, ~4 min, needs more RAM) |
+| `TALK_ENGINE` | `s2v` | Speaking shots: `s2v` (Wan 2.2 S2V from the voice) or `mouth` (painted mouth, CPU) |
+| `S2V_STEPS` | `8` | S2V quality vs time (20 = best, ~10 min per second of video) |
+| `S2V_MIN_RAM_GB` | `11` | S2V needs at least this much WSL memory (`.wslconfig`); below it stories use the painted mouth |
+| `CAST_IDENTITY` | `true` | Face adapter for human cast in story shots |
+| `STORY_SOUNDS` | `true` | Action sounds (whisk, splash, door…) from each shot's action |
+| `STORY_EXPRESSIONS` | `true` | Faces from each line's mood, warped onto the stills |
+| `STORY_REACTION_CAMERA` | `true` | Silent reaction shots with an expression get camera-only motion |
+| `EXPLAINER_MARKER_SOUND` | `true` | Quiet marker scratch while the whiteboard hand draws |
+| `COMFYUI_DIR` / `LIVEPORTRAIT_DIR` / `KOKORO_DIR` / `CHATTERBOX_DIR` | `~/.local/share/…` | Where the optional local installs live |
 | `YTDLP_COOKIES` | – | cookies.txt path if YouTube asks for bot check |
 
 ### Voice Library (voice cloning)

@@ -7,6 +7,7 @@ const BUSY = ['queued', 'running']
 const TASK_NAMES = {
   describe: 'Describing the photos', variants: 'Making three takes', choose: 'Building the character',
   from_description: 'Designing the character', test_clip: 'Making the talking test clip',
+  expressions: 'Making expressions',
 }
 const PHOTO_SET = [
   ['Front face, eyes to the camera, glasses as usually worn', 'Required (1)', 'Face and features'],
@@ -120,7 +121,45 @@ function Person({ person, voices, start, busy, onDeleted, setError }) {
   </section>
 }
 
-function Character({ member, start, busy, onDeleted, setError }) {
+const STRENGTHS = [[0.7, 'Gentle'], [1, 'Normal'], [1.3, 'Strong']]
+
+// Expressions of the portrait: LivePortrait moves the portrait's own pixels, so the design never changes.
+function Expressions({ member, presets, problem, start, busy }) {
+  const [strength, setStrength] = useState(1)
+  const made = member.studio?.expressions || {}
+  const any = Object.keys(made).length > 0
+  const old = any && member.studio.expressions_portrait && member.studio.expressions_portrait !== member.images[1]
+  if (problem) return <p className="muted">Expressions: {problem}</p>
+  return <div className="expressions">
+    <div className="row-btns">
+      <h4>Expressions</h4>
+      <select value={strength} disabled={busy} aria-label="Strength"
+        onChange={(event) => setStrength(Number(event.target.value))}>
+        {STRENGTHS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+      <button className="btn" disabled={busy} onClick={() => start(api.characterExpressions(member.id, [], strength))}>
+        {any ? 'Make all again' : 'Make expressions'} (~10 s)</button>
+    </div>
+    <p className="muted">The portrait's own face is moved, never redrawn, so the character stays exactly the same.
+      {' '}Sad and cross only change a little.</p>
+    {old && <p className="warn">Made from an older portrait: make them again.</p>}
+    <div className="expression-grid">{presets.map((preset) => {
+      const done = made[preset.name]
+      return <figure key={preset.name} className="expression">
+        {done ? <a href={api.characterExpressionUrl(member.id, preset.name, done.made)}
+          download={`${member.id}-${preset.name}.png`} title="Download">
+          <img src={api.characterExpressionUrl(member.id, preset.name, done.made)} alt={preset.label} /></a>
+          : <span className="story-blank" />}
+        <figcaption>{preset.label}{preset.subtle && <span className="muted"> · subtle</span>}
+          {done && done.strength !== 1 && <span className="muted"> · {done.strength}×</span>}
+          {' '}<button className="btn sm ghost" disabled={busy}
+            onClick={() => start(api.characterExpressions(member.id, [preset.name], strength))}>
+            {done ? 'Redo' : 'Make'}</button></figcaption>
+      </figure>
+    })}</div>
+  </div>
+}
+
+function Character({ member, presets, problem, start, busy, onDeleted, setError }) {
   const [line, setLine] = useState('')
   const studio = member.studio || {}
   const designed = member.design && member.images.length >= 2
@@ -143,6 +182,7 @@ function Character({ member, start, busy, onDeleted, setError }) {
           Talking test clip (~5 min)</button>
       </div>
       {studio.test_clip && <video controls src={api.characterTestClipUrl(member.id, studio.test_asset)} className="test-clip" />}
+      <Expressions member={member} presets={presets} problem={problem} start={start} busy={busy} />
     </>}
   </section>
 }
@@ -201,7 +241,8 @@ export default function CharacterStudio() {
         <span>{member.name}{member.design ? '' : ' · text only'}</span>
       </button>)}</div>
     </section>
-    {open && <Character key={open.id} member={open} start={start} busy={busyFor(open.id)}
+    {open && <Character key={open.id} member={open} presets={data.expressions || []}
+      problem={data.expressions_problem} start={start} busy={busyFor(open.id)}
       onDeleted={() => { setOpenId(null); load() }} setError={setError} />}
   </div>
 }

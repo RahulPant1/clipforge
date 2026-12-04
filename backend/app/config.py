@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     data_dir: Path = Path("data")
     broll_dir: Path | None = None  # local MP4 library (defaults to data/broll)
     comfyui_dir: Path = Path.home() / ".local/share/clipforge-comfy-benchmark"
+    # LivePortrait (MIT) for character expressions: code checkout lp/ + weights/ (scripts/setup_liveportrait.sh)
+    liveportrait_dir: Path = Path.home() / ".local/share/liveportrait"
     kokoro_dir: Path = Path.home() / ".local/share/clipforge-kokoro"
     chatterbox_dir: Path = Path.home() / ".local/share/clipforge-chatterbox"
     musetalk_dir: Path = Path.home() / ".local/share/clipforge-musetalk"  # experimental lip-sync (lipsync.py)

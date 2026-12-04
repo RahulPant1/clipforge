@@ -830,6 +830,10 @@ main.rail-collapsed > aside { display: none; }
 .sheet-row figure { margin: 0; text-align: center; font-size: 12px; }
 .sheet-row img { width: 120px; height: 160px; object-fit: contain; background: #ccc; border-radius: 8px; }
 .test-clip { max-width: 270px; border-radius: 8px; }
+.expression-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.expression { margin: 0; font-size: 12px; }
+.expression img, .expression .story-blank { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; background: #ccc; }
+.expressions .warn { color: #b45309; }
 .photo-set { border-collapse: collapse; font-size: 13px; }
 .photo-set th, .photo-set td { border: 1px solid #ddd; padding: 4px 8px; text-align: left; }
 

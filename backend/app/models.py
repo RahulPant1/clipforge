@@ -758,6 +758,12 @@ class CharacterTestClip(BaseModel):
     line: str = Field("", max_length=160)  # what the character says in the talking test clip
 
 
+class CharacterExpressions(BaseModel):
+    # which expressions to (re)make; [] = all of them
+    names: list[Annotated[str, Field(pattern=r"^[a-z_]{2,20}$")]] = Field(default_factory=list, max_length=12)
+    strength: float = Field(1.0, ge=0.5, le=1.5)
+
+
 class ExplainerScriptRequest(BaseModel):
     topic: str = Field(min_length=3, max_length=300)
 

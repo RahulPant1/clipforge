@@ -4,11 +4,9 @@ A character's studio sheet = data/characters/<cast id>.json: test_clip (a genera
 and the close-up still it started from. Every GPU step runs as a Task — one at a time, records in
 data/characters/tasks/<id>.json, a restart marks unfinished tasks failed (like StoryJobs) — so the UI can poll.
 
-Expression sheets and a turnaround were tried and dropped (measured on Zara): SDXL Lightning img2img of the portrait
-at 0.45 and 0.6 gave four near-identical faces (only the smile moved; earrings appeared at 0.6), and the sheet at
-0.6 / 0.75 never turned (lost the goggles at 0.75). A masked face repaint was tried too (2026-12-04, SDXL and FLUX
-schnell): only "happy" works; surprised/sad either barely show or the model redraws the face (see CLAUDE.md). They
-need an instruction-editing model.
+Expressions: expressions.py (LivePortrait warps the portrait's own pixels). Tried before and dropped: SDXL Lightning
+img2img of the portrait (near-identical faces), a masked face repaint with SDXL / FLUX schnell (only "happy"; the model
+redraws the face). A turnaround was dropped too: the sheet at img2img 0.6 / 0.75 never turned (lost the goggles).
 test_clip()    a close-up of the character on a plain studio set (composite.shot_images) + one line in their voice →
                talking.speak_many (Wan S2V) → a 3-5 s talking clip to judge the character before using it in a story
 """
@@ -32,7 +30,7 @@ log = logging.getLogger(__name__)
 
 TEST_LINE = "Hi! I'm {name}. It's so nice to finally meet you!"
 TEST_SET = "a simple bright photo studio with a soft pastel backdrop"
-STUDIO_TASKS = ("describe", "variants", "choose", "from_description", "test_clip")
+STUDIO_TASKS = ("describe", "variants", "choose", "from_description", "test_clip", "expressions")
 
 
 def _root() -> Path:
@@ -59,8 +57,11 @@ def _save_sheet(record: dict) -> dict:
 
 
 def forget(ident: str) -> None:
-    """A removed character's studio stills and sheet go too."""
+    """A removed character's studio stills, expressions and sheet go too."""
+    from . import expressions
+
     record = sheet(ident)
+    expressions.forget(ident)
     if record.get("test_still"):
         visuals.discard(record["test_still"])
     test_file(ident).unlink(missing_ok=True)

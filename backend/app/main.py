@@ -31,6 +31,7 @@ from .models import (
     CastMember,
     CharacterChoice,
     CharacterDescription,
+    CharacterExpressions,
     CharacterTestClip,
     Clip,
     ClipAdd,
@@ -117,6 +118,7 @@ from .pipeline import (
     downloader_runtime,
     dub,
     emoji,
+    expressions,
     hinglish,
     inserts,
     judge,
@@ -779,7 +781,8 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
         items = [{**member.model_dump(), "studio": character_studio.sheet(member.id)} for member in cast.members()]
         return {"items": items, "people": characters.people(), "tasks": character_tasks.list()[:30],
                 "styles": cast.styles(), "max_photos": characters.MAX_PHOTOS,
-                "voices": kokoro.voices() + chatterbox.voices()}
+                "voices": kokoro.voices() + chatterbox.voices(),
+                "expressions": expressions.presets(), "expressions_problem": expressions.available()}
 
     @app.get("/api/characters/tasks/{tid}")
     def character_task_status(tid: str) -> dict:
@@ -826,6 +829,28 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
         if not path or not path.is_file():
             raise HTTPException(404, "No test clip yet")
         return FileResponse(path, media_type="video/mp4", headers={"Cache-Control": "no-cache"})
+
+    @app.post("/api/characters/{ident}/expressions", status_code=202)
+    def character_expressions(ident: str, body: CharacterExpressions) -> dict:
+        """Expressions of the design portrait (LivePortrait warps its own pixels, ~10 s): [] names = all of them."""
+        design_or_404(ident)
+        problem = expressions.available()
+        if problem:
+            raise HTTPException(400, problem)
+        unknown = [name for name in body.names if name not in expressions.PRESETS]
+        if unknown:
+            raise HTTPException(400, f"Unknown expression: {', '.join(unknown)}")
+        return character_task("expressions", ident, lambda: expressions.make(ident, body.names, body.strength))
+
+    @app.get("/api/characters/{ident}/expressions/{name}")
+    def character_expression_file(ident: str, name: str) -> FileResponse:
+        try:
+            path = expressions.path(ident, name)
+        except KeyError:
+            raise HTTPException(404, "unknown expression") from None
+        if not path.is_file():
+            raise HTTPException(404, "Not made yet")
+        return FileResponse(path, media_type="image/png", headers={"Cache-Control": "no-cache"})
 
     @app.post("/api/people", status_code=201)
     def create_person(files: list[UploadFile] = File(...), name: str = Form(..., max_length=40),

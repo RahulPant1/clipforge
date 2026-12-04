@@ -432,6 +432,17 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         adapters, choose → clean_sheet (rembg) → composite.finish_designs; from_description; delete
                         removes photos, takes and the character. character_studio.py: talking test clip (S2V) +
                         Tasks (background queue, data/characters/tasks). API /api/characters…, /api/people…
+    expressions.py      character expressions (Character Studio panel): LivePortrait (MIT code + weights, LIVEPORTRAIT_DIR,
+                        scripts/setup_liveportrait.sh) WARPS the design portrait's own pixels from edited face keypoints
+                        (its own smile/wink/eyebrow/gaze/lip controls; PRESETS × strength 0.5-1.5) — never redrawn, so
+                        eye colour, goggles, glasses stay the design's. face_box = YuNet, else the mouth mark (Tiko) →
+                        workers/expression_worker.py in ComfyUI's venv (LD_LIBRARY_PATH dropped: ClipForge's CUDA 12
+                        wheels broke its cuDNN) → paste() = LivePortrait's mask × gate() (only where the expression
+                        changed the face vs a neutral round trip: untouched lashes/hair keep the sharp original) →
+                        data/characters/expressions/<id>/<name>.png, sheet "expressions" + expressions_portrait (UI
+                        flags sets made from an older portrait). ~11 s per character (8 expressions), 1.2 GB VRAM.
+                        happy/laugh/surprised clear on every character (Tiko too); wink a half-squint on big cartoon
+                        eyes; sad/cross SUBTLE. No InsightFace (non-commercial). Not yet used by Stories shots
     model_registry.py   app/model_registry.json: every model/tool, version, measured VRAM, licence + licence_checked
                         (true only with a licence_source). `python -m app.model_registry --check` lists entries blocking
                         monetized use (non-commercial or unchecked: all of them until someone reads the licences)
@@ -1164,6 +1175,10 @@ Gemma (cast --describe), and the whole design-character pipeline (composite.py, 
   expression, 0.95 = the expression but a tiny new character painted INSIDE the mask. Neither is an inpaint model, so
   the context is not respected. Next only with an instruction-editing model (FLUX Kontext dev = non-commercial;
   Qwen-Image-Edit Apache-2.0 but 20B: likely too big for 8 GB VRAM + 12 GB RAM) — not installed, not downloaded.
+  [x] LivePortrait instead (2026-12-04, data/story-tests/liveportrait-trial: results.md, zoom sheets): warps, never
+  redraws → DINOv2 ≥ 0.987 on 35 edits (5 characters x 7) vs SDXL 0.90 / FLUX 0.54; happy/laugh/surprised clear on
+  all, sad/angry slight. Built as the Expressions panel (expressions.py). Open: expressions in Stories shots (a
+  per-shot expression → the still's face), sad/angry need a drawing model.
   Open: a held object in the photo is only warned about (not masked); [x] the aging/roughening portrait
   (2026-12-04: portraits are now crops of the 2x sheet, all 12 design characters re-cropped, mouth marks checked); the similarity scores of item 6; a real trial with
   the user's own photos (with consent) and a two-person scene through Stories.

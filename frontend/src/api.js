@@ -83,6 +83,8 @@ export const api = {
   deleteCharacter: (id) => req(`/characters/${id}`, { method: 'DELETE' }),
   characterTestClip: (id, line) => req(`/characters/${id}/test-clip`, json('POST', { line })),
   characterTestClipUrl: (id, v) => `/api/characters/${id}/test-clip?v=${v}`,
+  characterExpressions: (id, names, strength) => req(`/characters/${id}/expressions`, json('POST', { names, strength })),
+  characterExpressionUrl: (id, name, v) => `/api/characters/${id}/expressions/${name}?v=${v}`,
   createPerson: (name, consent, files) => {
     const form = new FormData()
     form.append('name', name)

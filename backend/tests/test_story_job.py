@@ -286,3 +286,29 @@ def test_a_failing_liveportrait_keeps_the_design_faces(monkeypatch):
     monkeypatch.setattr(expressions, "warp", broken)
     story_job._faces(planned, plan, [0], lambda *a: None)
     assert planned["images"] == ["a"] and "CUDA" in planned["expression_note"]
+
+
+def test_reaction_shots_with_a_face_get_a_camera_move_not_ai_motion(monkeypatch):
+    from app.models import Shot
+    from app.pipeline import animate, visuals
+
+    plan = [Shot(kind="reaction", cast=["tiko"], render="ltx", expressions={"tiko": "laugh"}),
+            Shot(kind="reaction", cast=["tiko"], render="ltx"),
+            Shot(kind="close_up", cast=["zara"], speaker="zara", render="ltx", expressions={"zara": "happy"})]
+    planned = {"images": ["a", "b", "c"], "prompts": ["pa", "pb", "pc"], "motion": [None] * 3, "seed": 1,
+               "revisions": [0, 0, 0], "scene_starts": [0, 1, 2], "shots": [s.model_dump() for s in plan]}
+    meta = {"lines": [{"start": float(i), "end": i + 0.8} for i in range(3)], "duration": 3.0}
+    moved, saved_moves = [], []
+    monkeypatch.setattr(animate, "animate_many", lambda items, **kw: moved.extend(items) or [
+        {"asset": f"ai-{k}"} for k in range(len(items))])
+    monkeypatch.setattr(visuals, "save", lambda ident, move: saved_moves.append((ident, move)) or {
+        "id": f"cam-{ident}"})
+    story_job._motion(planned, plan, [0, 1, 2], meta, story_job.StoryOptions(motion="ltx"), lambda *a: None)
+    assert saved_moves == [("a", "parallax")] and [item[0] for item in moved] == ["b", "c"]
+    assert planned["motion"][0]["engine"] == "camera" and planned["motion"][1]["asset"] == "ai-0"
+    assert plan[0].render == planned["shots"][0]["render"] == "pan_zoom" and plan[1].render == "ltx"
+    plan[0] = plan[0].model_copy(update={"expressions": {}})  # the face taken off again: AI motion comes back
+    story_job._motion(planned, plan, [0], meta, story_job.StoryOptions(motion="ltx"), lambda *a: None)
+    assert plan[0].render == "ltx" and "engine" not in planned["motion"][0]
+    monkeypatch.setattr(story_job.settings, "story_reaction_camera", False)
+    assert not story_job.camera_only(Shot(kind="reaction", cast=["tiko"], expressions={"tiko": "laugh"}))

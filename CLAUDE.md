@@ -455,7 +455,11 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         motion_words() to the LTX / S2V prompt: without it LTX's refine closed Tiko's laugh ("silent,
                         listening") within frames; with it he smiles through the shot, but a wide-open laugh softens to
                         a grin and the head-shake blurs the first second. Measured on the Cake Chaos copy
-                        (data/story-tests/foley-test, shot 8). STORY_EXPRESSIONS
+                        (data/story-tests/foley-test, shot 8). So story_job.camera_only(): a silent REACTION shot with
+                        an expression gets depth parallax (visuals.save, CPU, push if no depth) instead of LTX, render
+                        "pan_zoom" so Check shots uses the reaction band; the face stays exactly the warped one (same
+                        edit: 34 s, no GPU, vs 103 s). Speaking shots keep S2V/LTX. STORY_EXPRESSIONS,
+                        STORY_REACTION_CAMERA
     model_registry.py   app/model_registry.json: every model/tool, version, measured VRAM, licence + licence_checked
                         (true only with a licence_source). `python -m app.model_registry --check` lists entries blocking
                         monetized use (non-commercial or unchecked: all of them until someone reads the licences)
@@ -1191,8 +1195,8 @@ Gemma (cast --describe), and the whole design-character pipeline (composite.py, 
   [x] LivePortrait instead (2026-12-04, data/story-tests/liveportrait-trial: results.md, zoom sheets): warps, never
   redraws → DINOv2 ≥ 0.987 on 35 edits (5 characters x 7) vs SDXL 0.90 / FLUX 0.54; happy/laugh/surprised clear on
   all, sad/angry slight. Built as the Expressions panel (expressions.py) and in Stories (line moods → shot faces,
-  "Face:" menu per character in the shot editor). Open: LTX softens open-mouth faces (laugh → grin) — a reaction
-  shot with camera-only motion (push/parallax) would keep the exact face; sad/angry need a drawing model.
+  "Face:" menu per character in the shot editor). Reaction shots with a face use camera-only motion (parallax: the
+  exact face kept). Open: speaking shots — LTX/S2V soften open-mouth faces; sad/angry need a drawing model.
   Open: a held object in the photo is only warned about (not masked); [x] the aging/roughening portrait
   (2026-12-04: portraits are now crops of the 2x sheet, all 12 design characters re-cropped, mouth marks checked); the similarity scores of item 6; a real trial with
   the user's own photos (with consent) and a two-person scene through Stories.

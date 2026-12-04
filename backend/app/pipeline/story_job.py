@@ -301,6 +301,16 @@ def _motion(planned: dict, plan, indices: list[int], meta: dict, options: StoryO
     voiced = [i for i in indices if planned.get("talking") == "s2v" and plan[i].speaker]
     if voiced:  # speaking shots: the voice drives the whole frame (lips, head, gestures)
         indices = [i for i in indices if i not in voiced] + _speak(planned, plan, voiced, meta, edges, report)
+    if options.motion in animate.ENGINES:
+        steady = [i for i in indices if camera_only(plan[i])]
+        for i in indices:  # Check shots judges a camera move as a reaction, AI motion by its own bands
+            _set_render(planned, plan, i, "pan_zoom" if i in steady else "ltx")
+        if steady:
+            report("motion", 0.44, f"Camera moves on {len(steady)} reaction shot{'s' if len(steady) != 1 else ''}")
+            for i in steady:
+                planned["motion"][i] = {"asset": visuals.save(planned["images"][i], "parallax")["id"], "name": None,
+                                        "engine": "camera"}
+            indices = [i for i in indices if i not in steady]
     if not indices:
         return
     if options.motion in animate.ENGINES:
@@ -325,6 +335,20 @@ def _motion(planned: dict, plan, indices: list[int], meta: dict, options: StoryO
             move = options.motion if options.motion != "auto" else (
                 "pan-zoom" if plan[i].kind in ("wide", "establishing") else "push")
             planned["motion"][i] = {"asset": visuals.save(planned["images"][i], move)["id"], "name": None}
+
+
+def camera_only(shot) -> bool:
+    """A silent reaction shot carrying an expression gets a camera move (depth parallax) instead of AI motion: LTX's
+    refine redraws faces, so Tiko's warped laugh softened to a grin and the laugh's head shake blurred the first
+    second (Cake Chaos copy, shot 8). The still's face is kept exactly; nobody speaks, so no mouth has to move."""
+    return settings.story_reaction_camera and shot.kind == "reaction" and not shot.speaker and bool(shot.expressions)
+
+
+def _set_render(planned: dict, plan, i: int, render: str) -> None:
+    if plan[i].render != render:
+        plan[i] = plan[i].model_copy(update={"render": render})
+        if i < len(planned.get("shots") or []):
+            planned["shots"][i]["render"] = render
 
 
 def _with_faces(prompt: str, shot) -> str:

@@ -91,3 +91,25 @@ def test_a_closing_wide_over_dialogue_becomes_the_speakers_close_ups():
     assert out[3].look == "screen_right"  # Tiko faces the way his own singles do
     quiet = [plan[0], plan[1], Shot(kind="close_up", cast=["b"], speaker="b")]
     assert coverage.closing(quiet, [0, 1, 3], ["a"] * 5) == (quiet, [0, 1, 3])  # already ends on a talking face
+
+
+def test_every_line_plays_over_its_speaker_or_a_silent_reaction():
+    """The Cake Race: short scenes were never split, so Bolt's reaction covered Miso's line AND his own reply, and an
+    over-the-shoulder of Bolt played while Miso spoke."""
+    plan = [Shot(kind="two_shot", cast=["bolt", "miso"]),
+            Shot(kind="close_up", cast=["bolt"], speaker="bolt", look="screen_right", location="kitchen"),
+            Shot(kind="over_shoulder", cast=["bolt"], location="kitchen"),
+            Shot(kind="reaction", cast=["miso"], look="screen_left", location="kitchen"),
+            Shot(kind="reaction", cast=["bolt"], location="kitchen")]
+    speakers = ["bolt", "miso", "bolt", "miso", "bolt"]
+    out, starts = coverage.sync_speakers(plan, [0, 0, 1, 2, 3], speakers, {"bolt": "Bolt", "miso": "Miso"})
+    assert starts == [0, 0, 1, 2, 3, 4]
+    assert out[0] == plan[0] and out[1] == plan[1]  # the silent opening wide and a shot already on its speaker
+    assert (out[2].kind, out[2].cast, out[2].speaker, out[2].look) == ("close_up", ["miso"], "miso", "screen_left")
+    assert out[2].location == "kitchen" and out[2].action == "talking to Bolt"
+    assert out[3] == plan[3]  # Miso's silent reaction to Bolt's line stays
+    assert out[4] == plan[4]  # Bolt reacts to Miso's line...
+    assert (out[5].kind, out[5].cast, out[5].speaker) == ("close_up", ["bolt"], "bolt")  # ...then says his own
+    two, _ = coverage.sync_speakers([Shot(kind="two_shot", cast=["a", "b"])], [0], ["a", "b"])
+    assert [(s.kind, s.speaker) for s in two] == [("two_shot", "a"), ("two_shot", "b")]  # the mouth follows the line
+    assert coverage.sync_speakers(plan[:2], [0, 0], ["bolt"]) == (plan[:2], [0, 0])

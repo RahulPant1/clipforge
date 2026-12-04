@@ -114,6 +114,9 @@ def make(brief: str, cast_ids: list[str], out: Path, options: StoryOptions | Non
                                                          {ident: cast.get(ident).name for ident in cast_ids})
     plan, planned["scene_starts"] = coverage.closing(plan, planned["scene_starts"], planned["speakers"],
                                                      {ident: cast.get(ident).name for ident in cast_ids})
+    if len(planned["speakers"]) == len(spans):
+        plan, planned["scene_starts"] = coverage.sync_speakers(plan, planned["scene_starts"], planned["speakers"],
+                                                               {ident: cast.get(ident).name for ident in cast_ids})
     if settings.story_expressions and planned.get("moods"):  # after coverage: it re-plans the shots
         plan = story.assign_expressions(plan, planned["scene_starts"], planned["speakers"], planned["moods"])
     if options.motion in ("ltx", "wan"):  # the cut is checked as AI motion (shots.qa_kind)
@@ -302,11 +305,11 @@ def _motion(planned: dict, plan, indices: list[int], meta: dict, options: StoryO
     if voiced:  # speaking shots: the voice drives the whole frame (lips, head, gestures)
         indices = [i for i in indices if i not in voiced] + _speak(planned, plan, voiced, meta, edges, report)
     if options.motion in animate.ENGINES:
-        steady = [i for i in indices if camera_only(plan[i])]
+        steady = [i for i in indices if camera_only(plan[i], planned.get("talking"))]
         for i in indices:  # Check shots judges a camera move as a reaction, AI motion by its own bands
             _set_render(planned, plan, i, "pan_zoom" if i in steady else "ltx")
         if steady:
-            report("motion", 0.44, f"Camera moves on {len(steady)} reaction shot{'s' if len(steady) != 1 else ''}")
+            report("motion", 0.44, f"Camera moves on {len(steady)} still-faced shot{'s' if len(steady) != 1 else ''}")
             for i in steady:
                 planned["motion"][i] = {"asset": visuals.save(planned["images"][i], "parallax")["id"], "name": None,
                                         "engine": "camera"}
@@ -337,11 +340,28 @@ def _motion(planned: dict, plan, indices: list[int], meta: dict, options: StoryO
             planned["motion"][i] = {"asset": visuals.save(planned["images"][i], move)["id"], "name": None}
 
 
-def camera_only(shot) -> bool:
-    """A silent reaction shot carrying an expression gets a camera move (depth parallax) instead of AI motion: LTX's
-    refine redraws faces, so Tiko's warped laugh softened to a grin and the laugh's head shake blurred the first
-    second (Cake Chaos copy, shot 8). The still's face is kept exactly; nobody speaks, so no mouth has to move."""
-    return settings.story_reaction_camera and shot.kind == "reaction" and not shot.speaker and bool(shot.expressions)
+def camera_only(shot, talking: str | None = None) -> bool:
+    """A camera move (depth parallax) instead of AI motion, so no mouth moves that should not:
+      - a silent reaction shot: LTX moves listeners' mouths on someone else's words ("The Cake Race": Miso and Bolt
+        both "talked" through the other's lines), and its refine redraws faces (Tiko's warped laugh softened to a
+        grin, Cake Chaos copy, shot 8) — the still's face is kept exactly;
+      - with painted mouths (talking "mouth"), a speaker who has no mouth to paint (a design character without a
+        mouth mark: Bolt's screen face): LTX drew him a toothy mouth that moved off the words."""
+    if not settings.story_reaction_camera:
+        return False
+    if shot.kind == "reaction" and not shot.speaker:
+        return True
+    return talking == "mouth" and bool(shot.speaker) and _mouthless(shot.speaker)
+
+
+def _mouthless(ident: str) -> bool:
+    from . import cast
+
+    try:
+        member = cast.get(ident)
+    except KeyError:
+        return False
+    return bool(member.design) and not member.mouth
 
 
 def _set_render(planned: dict, plan, i: int, render: str) -> None:

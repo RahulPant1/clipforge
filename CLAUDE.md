@@ -361,6 +361,10 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         ("Tiny Wings" froze 6 s). cover() splits scenes over footage_seconds(motion) at line starts:
                         speaker changes → close-up of the new speaker; same speaker continues → listener reaction,
                         then a two-shot; one character → close/wide alternating. Same location/action; ≤ MAX_SHOTS
+                        sync_speakers() (after opening/closing): every line plays over its own speaker talking or a silent
+                        reaction of someone else — "The Cake Race" (2026-12-04) had Bolt's reaction cover Miso's line AND
+                        his own reply. story_job.camera_only(): EVERY silent reaction + (painted-mouth mode) a speaker with no
+                        mouth mark (Bolt) get parallax: LTX moved listeners' mouths and drew Bolt a toothy mouth
     mouth.py            talking mouths for ANIMATED speakers (CPU): YuNet mouth corners per frame (frontal only: turn
                         ≤ MAX_TURN, mouth below the nose — a profile put "corners" on Zara's cheek), interpolated, ≥
                         TRACK_MIN of frames or the shot is left alone; envelope() = narration loudness inside the

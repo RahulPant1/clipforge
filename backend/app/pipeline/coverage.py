@@ -87,6 +87,48 @@ def cover(plan: list[Shot], starts: list[int], spans: list[tuple[float, float]],
     return out_plan, out_starts
 
 
+def sync_speakers(plan: list[Shot], starts: list[int], speakers: list[str], names: dict[str, str] | None = None
+                  ) -> tuple[list[Shot], list[int]]:
+    """Every line plays over its own speaker talking, or over a silent listener's reaction.
+
+    "The Cake Race" (Bolt + Miso, 2026-12-04): scenes shorter than the footage are never split by cover(), so a
+    reaction of Bolt covered Miso's line AND Bolt's own reply (no talking mouth was timed to it, and LTX drew him a
+    grin that moved on her words), and an over-the-shoulder of Bolt played while Miso spoke. A shot is split at
+    each change of speaker; each run of one speaker's lines then plays over:
+      - the shot itself, when that character is its speaker;
+      - the shot with them as its speaker, when they are in it (a two-shot: the talking mouth follows the line);
+      - the shot unchanged, when it is a silent reaction of someone else (the listener, kept still: camera_only);
+      - else a close-up of the speaker, on the same set."""
+    names = names or {}
+    bounds = starts + [len(speakers)]
+    out_plan, out_starts = [], []
+    for index, origin in enumerate(plan):
+        first, last = bounds[index], bounds[index + 1]
+        runs = [line for line in range(first, last) if line == first or speakers[line] != speakers[line - 1]]
+        if not runs:  # a silent shot (the opening wide over its lead-in)
+            out_plan.append(origin)
+            out_starts.append(first)
+            continue
+        for line in runs:
+            talker = speakers[line]
+            if origin.speaker == talker:
+                shot = origin
+            elif talker in origin.cast:
+                shot = origin.model_copy(update={"speaker": talker, "kind": "close_up" if origin.kind == "reaction"
+                                                 else origin.kind})
+            elif origin.kind == "reaction" and not origin.speaker:
+                shot = origin
+            else:
+                others = [ident for ident in dict.fromkeys(speakers) if ident != talker]
+                look = next((s.look for s in plan if s.cast == [talker] and s.look), None)
+                shot = Shot(kind="close_up", cast=[talker], speaker=talker, look=look, location=origin.location,
+                            action=f"talking to {names.get(others[0], 'the other')}" if others else origin.action,
+                            render=origin.render)
+            out_plan.append(shot)
+            out_starts.append(line)
+    return out_plan, out_starts
+
+
 def opens_wide(plan: list[Shot]) -> bool:
     return bool(plan) and plan[0].kind in WIDE and plan[0].speaker is None
 

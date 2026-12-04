@@ -3,9 +3,86 @@ import { api } from '../api.js'
 
 // Hand-drawn whiteboard explainer: topic → editable narration draft → a real-looking hand draws each beat
 // (handwritten heading, icons outlined then coloured, code), narrated in the chosen voice.
-const BUSY = ['queued', 'running']
+const BUSY = ['queued', 'running', 'editing']
 const STAGES = { queued: 'Waiting for the GPU', narrating: 'Recording the narration', planning: 'Planning the drawings',
-  drawing: 'Drawing the board', done: 'Done' }
+  drawing: 'Drawing the board', editing: 'Editing', done: 'Done' }
+
+const DIAGRAMS = [['', 'Icons (no diagram)'], ['flow', 'Steps with arrows'], ['list', 'List'],
+  ['table', 'Table'], ['compare', 'Compare two things']]
+const DIAGRAM_HINT = {
+  flow: 'One step per line (2-4)', list: 'One point per line (2-4)',
+  table: 'First line: column names split by |, then one row per line (cells split by |)',
+  compare: 'First line: the two names split by |, then one line per point: left | right',
+}
+
+// A diagram as editable text and back (one item per line; | between columns).
+export function diagramText(diagram) {
+  if (!diagram) return ''
+  if (diagram.type === 'table') return [diagram.columns, ...diagram.rows].map((row) => row.join(' | ')).join('\n')
+  if (diagram.type === 'compare') {
+    const rows = Array.from({ length: Math.max(diagram.left.length, diagram.right.length) },
+      (_, i) => `${diagram.left[i] || ''} | ${diagram.right[i] || ''}`)
+    return [diagram.columns.join(' | '), ...rows].join('\n')
+  }
+  return diagram.items.join('\n')
+}
+
+export function parseDiagram(type, text) {
+  if (!type) return null
+  const lines = text.split('\n').map((line) => line.trim()).filter(Boolean)
+  const cells = (line) => line.split('|').map((cell) => cell.trim())
+  if (type === 'table') return { type, columns: cells(lines[0] || ''), rows: lines.slice(1).map(cells) }
+  if (type === 'compare') {
+    const rows = lines.slice(1).map(cells)
+    return { type, columns: cells(lines[0] || ''), left: rows.map((r) => r[0]).filter(Boolean),
+      right: rows.map((r) => r[1] || '').filter(Boolean) }
+  }
+  return { type, items: lines }
+}
+
+function SectionEditor({ id, index, beat, line, span, busy, onDone }) {
+  const [text, setText] = useState(line)
+  const [heading, setHeading] = useState(beat.heading)
+  const [keyword, setKeyword] = useState(beat.keyword || '')
+  const [icons, setIcons] = useState((beat.icons || []).join(' '))
+  const [type, setType] = useState(beat.diagram?.type || '')
+  const [diagram, setDiagram] = useState(diagramText(beat.diagram))
+  const [error, setError] = useState('')
+  useEffect(() => {
+    setText(line); setHeading(beat.heading); setKeyword(beat.keyword || ''); setIcons((beat.icons || []).join(' '))
+    setType(beat.diagram?.type || ''); setDiagram(diagramText(beat.diagram))
+  }, [beat, line])
+  const change = { section: index }
+  if (text.trim() !== line) change.line = text.trim()
+  if (heading.trim() !== beat.heading) change.heading = heading.trim()
+  if (keyword.trim() !== (beat.keyword || '')) change.keyword = keyword.trim()
+  if (icons.trim() !== (beat.icons || []).join(' ')) change.icons = icons.split(/\s+/).filter(Boolean).slice(0, 3)
+  const newDiagram = parseDiagram(type, diagram)
+  if (JSON.stringify(newDiagram) !== JSON.stringify(beat.diagram || null)) change.diagram = newDiagram
+  const changed = Object.keys(change).length > 1
+  const save = async () => {
+    setError('')
+    try { await api.editExplainer(id, change); onDone() } catch (e) { setError(e.message) }
+  }
+  return <details className="card form">
+    <summary>{index + 1}. {beat.heading} <span className="muted">· {span[0].toFixed(1)}-{span[1].toFixed(1)} s
+      {beat.diagram ? ` · ${beat.diagram.type}` : ''}</span></summary>
+    {error && <div className="banner error">{error}</div>}
+    <label>Narration (one sentence; only this line is re-recorded)
+      <input value={text} maxLength={240} disabled={busy} onChange={(e) => setText(e.target.value)} /></label>
+    <div className="row-btns">
+      <label>Heading<input value={heading} maxLength={60} disabled={busy} onChange={(e) => setHeading(e.target.value)} /></label>
+      <label>Red word<input value={keyword} maxLength={30} disabled={busy} onChange={(e) => setKeyword(e.target.value)} /></label>
+    </div>
+    <label>Drawing<select value={type} disabled={busy} onChange={(e) => setType(e.target.value)}>
+      {DIAGRAMS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+    {type ? <label>{DIAGRAM_HINT[type]}<textarea rows={4} value={diagram} disabled={busy}
+      onChange={(e) => setDiagram(e.target.value)} /></label>
+      : <label>Icons (up to 3 emoji)<input value={icons} disabled={busy} onChange={(e) => setIcons(e.target.value)} /></label>}
+    <button className="btn small" disabled={busy || !changed || !heading.trim()} onClick={save}>
+      Re-make this section</button>
+  </details>
+}
 
 export default function ExplainerStudio() {
   const [topic, setTopic] = useState('')
@@ -77,12 +154,21 @@ export default function ExplainerStudio() {
       <div className="row-btns"><strong>{item.title || 'Explainer'}</strong>
         <span className="muted">{item.status === 'failed' ? `Failed: ${item.error}`
           : item.status === 'done' ? `${item.result?.seconds} s` : `${STAGES[item.stage] || item.stage} · ${Math.round((item.progress || 0) * 100)}%`}</span></div>
-      {item.status === 'done' && <>
+      {item.edit_error && item.status === 'done' && <p className="banner error">That edit did not work:
+        {' '}{item.edit_error}</p>}
+      {['done', 'editing'].includes(item.status) && item.result && <>
         <video controls className={item.landscape ? 'explainer-video' : 'explainer-video portrait'}
-          src={api.explainerVideo(item.id)} />
+          src={`${api.explainerVideo(item.id)}?v=${item.edits || 0}`} />
         <div className="row-btns"><a className="btn ghost" href={api.explainerVideo(item.id)} download>Download MP4</a>
           {item.result?.chapters && <button className="btn ghost"
             onClick={() => navigator.clipboard.writeText(item.result.chapters)}>Copy YouTube chapters</button>}</div>
+        {item.result.beats && <details>
+          <summary>Edit sections</summary>
+          <p className="muted">Each change re-draws only that section (and the fade into the next one).</p>
+          {item.result.beats.map((beat, index) => <SectionEditor key={`${index}-${item.edits || 0}`} id={item.id}
+            index={index} beat={beat} line={item.result.lines[index]} span={item.result.spans[index]}
+            busy={item.status !== 'done'} onDone={load} />)}
+        </details>}
       </>}
     </section>)}
   </div>

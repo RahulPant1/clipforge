@@ -1,4 +1,5 @@
 """Hand-drawn whiteboard: hand cut-out + tip, stroke order, reveal, timing, planner keyword, explainer jobs."""
+import json
 import time
 
 import numpy as np
@@ -182,3 +183,121 @@ def test_planner_keeps_a_valid_diagram_and_drops_it_next_to_code():
         {"line": 1, "heading": "Read rows", "icons": [], "code": "SELECT * FROM users;",
          "diagram": {"type": "list", "items": ["a", "b"]}}]))
     assert beats[0]["diagram"]["items"] == ["Send", "Find"] and "diagram" not in beats[1]
+
+
+def test_render_reuses_unchanged_sections(monkeypatch, tmp_path):
+    import subprocess
+
+    monkeypatch.setattr(settings, "data_dir", tmp_path)  # no hand → the drawn marker; keeps frames cheap
+    whiteboard._hand_cache.clear()
+    beats = [{"heading": h, "keyword": "", "icons": [], "code": ""} for h in ("One", "Two", "Three")]
+    spans = [(0.0, 1.0), (1.0, 2.0), (2.0, 3.0)]
+    cache = tmp_path / "segments"
+    first = whiteboard.render(beats, spans, tmp_path / "a.mp4", size=(320, 180), cache=cache)
+    assert first == {"drawn": [0, 1, 2], "reused": []}
+    beats[1] = {**beats[1], "heading": "Second"}
+    again = whiteboard.render(beats, spans, tmp_path / "b.mp4", size=(320, 180), cache=cache)
+    assert again["drawn"] == [1, 2] and again["reused"] == [0]  # 2 fades in from the changed section
+    assert len(list(cache.glob("seg_*.mp4"))) == 3  # stale segments pruned
+    frames = subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries",
+                             "stream=nb_read_frames", "-of", "csv=p=0", str(tmp_path / "b.mp4")],
+                            capture_output=True, text=True, check=True).stdout.strip()
+    assert int(frames) == 3 * whiteboard.FPS
+
+
+def _explainer_folder(tmp_path):
+    import subprocess
+
+    folder = tmp_path / "abcdef1234"
+    folder.mkdir()
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=300:duration=3", "-ar", "24000",
+                    str(folder / "voice.wav")], check=True)
+    plan = {"text": "One.\nTwo.\nThree.", "voice": "kokoro:af_heart", "landscape": True, "preview_id": "p1",
+            "lines": ["One.", "Two.", "Three."], "spans": [[0, 1], [1, 2], [2, 3]], "duration": 3.0,
+            "beats": [{"heading": h, "keyword": "", "icons": [], "code": ""} for h in ("One", "Two", "Three")]}
+    (folder / "plan.json").write_text(json.dumps(plan))
+    return folder
+
+
+def _fake_renderer(calls):
+    import subprocess
+
+    def renderer(beats, spans, output, size, progress, cache=None):
+        calls.append([beat["heading"] for beat in beats])
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"color=white:s=64x36:d={spans[-1][1]}",
+                        "-pix_fmt", "yuv420p", str(output)], check=True)
+        return {"drawn": [1]}
+    return renderer
+
+
+def test_edit_a_section_drawing_keeps_the_narration(tmp_path):
+    folder = _explainer_folder(tmp_path)
+    calls = []
+
+    def no_narration(*args, **kwargs):
+        raise AssertionError("a drawing edit must not re-record")
+
+    result = explainer_jobs.apply_edit(folder, {"section": 1, "heading": "Two Tables", "keyword": "Tables",
+                                                "diagram": {"type": "list", "items": ["Rows", "Columns"]}},
+                                       narrate=no_narration, renderer=_fake_renderer(calls))
+    assert calls == [["One", "Two Tables", "Three"]] and result["drawn"] == [1]
+    saved = json.loads((folder / "plan.json").read_text())["beats"][1]
+    assert saved["keyword"] == "Tables" and saved["diagram"]["items"] == ["Rows", "Columns"]
+    assert (folder / "explainer.mp4").is_file()
+    import pytest
+    with pytest.raises(ValueError, match="cannot be drawn"):
+        explainer_jobs.apply_edit(folder, {"section": 1, "diagram": {"type": "list", "items": ["40% off", "x"]}},
+                                  narrate=no_narration, renderer=_fake_renderer(calls))
+    explainer_jobs.apply_edit(folder, {"section": 1, "diagram": None}, narrate=no_narration,
+                              renderer=_fake_renderer(calls))
+    assert "diagram" not in json.loads((folder / "plan.json").read_text())["beats"][1]
+
+
+def test_edit_a_line_rerecords_with_the_previous_takes(tmp_path):
+    import pytest
+
+    folder = _explainer_folder(tmp_path)
+    seen = []
+
+    def narrate(text, voice, previous=None):
+        seen.append((text, previous))
+        lines = [line for line in text.split("\n") if line]
+        if "Two sentences" in text:
+            lines.append("Extra.")
+        return {"preview_id": "p2", "lines": lines, "spans": [[0, 1], [1, 2.5], [2.5, 3.5]], "duration": 3.5,
+                "wav": str(folder / "voice.wav")}
+
+    result = explainer_jobs.apply_edit(folder, {"section": 1, "line": "Two, said slower"}, narrate=narrate,
+                                       renderer=_fake_renderer([]))
+    assert seen == [("One.\nTwo, said slower.\nThree.", "p1")] and result["seconds"] == 3.5
+    plan = json.loads((folder / "plan.json").read_text())
+    assert plan["preview_id"] == "p2" and plan["lines"][1] == "Two, said slower."
+    assert not (folder / "voice.new.wav").exists()
+    with pytest.raises(ValueError, match="one sentence"):
+        explainer_jobs.apply_edit(folder, {"section": 0, "line": "Two sentences. Here."}, narrate=narrate,
+                                  renderer=_fake_renderer([]))
+    assert json.loads((folder / "plan.json").read_text())["preview_id"] == "p2"  # unchanged after a failed edit
+
+
+def test_explainer_edit_api(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    folder = tmp_path / "explainers" / "abcdef1234"
+    folder.mkdir(parents=True)
+    (folder / "job.json").write_text(json.dumps({"id": "abcdef1234", "status": "done", "created": 1,
+                                                 "result": {"seconds": 3.0}}))
+    client = TestClient(create_app(start_worker=False))
+    assert client.post("/api/explainers/abcdef1234/edit", json={"section": 0, "heading": "x"}).status_code == 400
+    (folder / "plan.json").write_text("{}")
+    monkeypatch.setattr(explainer_jobs, "apply_edit", lambda folder, change, progress: {"seconds": 4.0})
+    assert client.post("/api/explainers/abcdef1234/edit", json={"section": 0, "heading": "x"}).status_code == 202
+    for _ in range(200):
+        record = client.get("/api/explainers/abcdef1234").json()
+        if record["status"] == "done":
+            break
+        time.sleep(0.01)
+    assert record["result"]["seconds"] == 4.0 and record["edits"] == 1
+    assert client.post("/api/explainers/zzzzzzzzzz/edit", json={"section": 0}).status_code == 404

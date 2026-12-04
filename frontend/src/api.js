@@ -77,6 +77,7 @@ export const api = {
   draftExplainerScript: (topic) => req('/explainers/script', json('POST', { topic })),
   startExplainer: (body) => req('/explainers', json('POST', body)),
   explainerVideo: (id) => `/api/explainers/${id}/video`,
+  editExplainer: (id, change) => req(`/explainers/${id}/edit`, json('POST', change)),
   characterTask: (id) => req(`/characters/tasks/${id}`),
   createCharacter: (body) => req('/characters', json('POST', body)),
   deleteCharacter: (id) => req(`/characters/${id}`, { method: 'DELETE' }),

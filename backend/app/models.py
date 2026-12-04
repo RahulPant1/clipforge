@@ -768,6 +768,17 @@ class ExplainerRequest(BaseModel):
     title: str = Field("", max_length=80)
 
 
+class ExplainerEditRequest(BaseModel):
+    """One section of a finished explainer (explainer_jobs.apply_edit). Unset fields stay; diagram null = remove it."""
+    section: int = Field(ge=0, le=40)
+    line: str | None = Field(None, max_length=240)
+    heading: str | None = Field(None, max_length=60)
+    keyword: str | None = Field(None, max_length=30)
+    icons: list[str] | None = Field(None, max_length=3)
+    code: str | None = Field(None, max_length=160)
+    diagram: dict | None = None
+
+
 class SeriesRequest(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     logline: str = Field("", max_length=400)

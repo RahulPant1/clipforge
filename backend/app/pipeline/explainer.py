@@ -56,24 +56,26 @@ def plan(lines: list[str], llm) -> list[dict]:
         found = {beat["line"]: beat for beat in raw.get("beats", []) if isinstance(beat, dict) and "line" in beat}
     except Exception:  # a planning failure must not stop the video: headings from the lines themselves
         found = {}
-    beats = []
-    for index, text in enumerate(lines):
-        beat = found.get(index)
-        if not beat or not str(beat.get("heading", "")).strip():
-            beats.append(_fallback(text))
-            continue
-        icons = [cluster for item in beat.get("icons", []) for cluster in emoji.clusters(str(item))][:3]
-        code = "\n".join(str(beat.get("code") or "").strip().splitlines()[:3])
-        heading = str(beat["heading"]).strip()[:60]
-        keyword = str(beat.get("keyword") or "").strip().strip(".,!?:;")
-        if keyword.lower() not in {word.strip(".,!?:;").lower() for word in heading.split()}:
-            keyword = ""  # only a word the heading really has
-        found_beat = {"heading": heading, "icons": icons, "code": code, "keyword": keyword}
-        diagram = None if code else diagrams.validate(beat.get("diagram"), " ".join(lines))
-        if diagram:
-            found_beat["diagram"] = diagram
-        beats.append(found_beat)
-    return beats
+    script = " ".join(lines)
+    return [clean_beat(found.get(index), script) or _fallback(text) for index, text in enumerate(lines)]
+
+
+def clean_beat(beat, script: str) -> dict | None:
+    """A validated beat {heading, icons, code, keyword[, diagram]} from the model's (or an editor's) dict; None when
+    it has no heading. Keyword only if the heading has it; a diagram never next to code, numbers only if said."""
+    if not isinstance(beat, dict) or not str(beat.get("heading", "")).strip():
+        return None
+    icons = [cluster for item in beat.get("icons") or [] for cluster in emoji.clusters(str(item))][:3]
+    code = "\n".join(str(beat.get("code") or "").strip().splitlines()[:3])[:160]
+    heading = re.sub(r"\s+", " ", str(beat["heading"])).strip()[:60]
+    keyword = str(beat.get("keyword") or "").strip().strip(".,!?:;")
+    if keyword.lower() not in {word.strip(".,!?:;").lower() for word in heading.split()}:
+        keyword = ""  # only a word the heading really has
+    cleaned = {"heading": heading, "icons": icons, "code": code, "keyword": keyword}
+    diagram = None if code else diagrams.validate(beat.get("diagram"), script)
+    if diagram:
+        cleaned["diagram"] = diagram
+    return cleaned
 
 
 def _pen(draw: ImageDraw.ImageDraw, tip: tuple[float, float], scale: float) -> None:
@@ -194,46 +196,73 @@ def render(beats: list[dict], spans: list[tuple[float, float]], output: Path, *,
             raise RuntimeError(encoder.stderr.read().decode(errors="replace")[-300:])
 
 
-def make(text: str, voice: str, output: Path, llm, *, landscape: bool = True, renderer=None, progress=None) -> dict:
-    """Narrate `text`, plan the beats, draw them (`renderer`, default the plain board) and mux the levelled narration.
-    progress(stage, fraction) when given. → summary dict."""
-    report = progress or (lambda stage, fraction: None)
+def narrate(text: str, voice: str, previous: str | None = None) -> dict:
+    """Record the narration (with `previous`, only changed lines are re-recorded) →
+    {preview_id, lines, spans, duration, wav}; beat k is shown over spans[k] (the first from 0)."""
     from ..models import ScriptNarrationRequest
     from . import script_short
 
-    request = ScriptNarrationRequest(text=text, voice=voice)
-    report("narrating", 0.05)
+    request = ScriptNarrationRequest(text=text, voice=voice, **({"previous_id": previous} if previous else {}))
     preview = script_short.preview(request)
     meta = script_short._preview_metadata(preview["id"])
-    lines = [line["text"] for line in meta["lines"]]
     starts = [line["start"] for line in meta["lines"]]
     starts[0] = 0.0
     spans = list(zip(starts, [*starts[1:], meta["duration"]], strict=True))
-    report("planning", 0.25)
-    beats = plan(lines, llm)
-    try:
-        llm.unload()
-    except Exception:
-        pass
+    return {"preview_id": preview["id"], "lines": [line["text"] for line in meta["lines"]],
+            "spans": [[round(a, 3), round(b, 3)] for a, b in spans], "duration": round(meta["duration"], 3),
+            "wav": str(script_short.preview_file(preview["id"]))}
+
+
+def finish(beats: list[dict], spans, voice_wav: Path, output: Path, *, landscape: bool = True, renderer=None,
+           progress=None, cache: Path | None = None) -> dict:
+    """Draw the beats (`renderer`, default the plain board; `cache` = per-section segments when the renderer takes
+    it) and mux the levelled narration into `output` (written atomically: a failure keeps the old file)."""
+    from ..files import atomic_output
+    from . import script_short
+
+    report = progress or (lambda stage, fraction: None)
     size = (1920, 1080) if landscape else (1080, 1920)
+    spans = [tuple(span) for span in spans]
+    drawn = {}
     with TemporaryDirectory() as folder:
         work = Path(folder)
-        shutil.copyfile(script_short.preview_file(preview["id"]), work / "voice.wav")
+        shutil.copyfile(voice_wav, work / "voice.wav")
         report("drawing", 0.35)
         if renderer is None:
             render(beats, spans, work / "board.mp4", size=size)
         else:
-            renderer(beats, spans, work / "board.mp4", size=size,
-                     progress=lambda share: report("drawing", 0.35 + 0.6 * share))
+            extra = {"cache": cache} if cache is not None else {}
+            drawn = renderer(beats, spans, work / "board.mp4", size=size,
+                             progress=lambda share: report("drawing", 0.35 + 0.6 * share), **extra) or {}
         voice_file = script_short._level_voice(work)
         output.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(work / "board.mp4"), "-i",
-                        str(work / voice_file), "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac",
-                        "-b:a", "160k", "-shortest", "-movflags", "+faststart", str(output)], check=True,
-                       capture_output=True, timeout=300)
+        with atomic_output(output) as staged:
+            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(work / "board.mp4"), "-i",
+                            str(work / voice_file), "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac",
+                            "-b:a", "160k", "-shortest", "-movflags", "+faststart", "-f", "mp4", str(staged)],
+                           check=True, capture_output=True, timeout=300)
+    return drawn
+
+
+def make(text: str, voice: str, output: Path, llm, *, landscape: bool = True, renderer=None, progress=None,
+         cache: Path | None = None) -> dict:
+    """Narrate `text`, plan the beats, draw them and mux the levelled narration. progress(stage, fraction) when
+    given. → summary dict (beats, lines, spans, preview_id, wav = the narration file to keep for later edits)."""
+    report = progress or (lambda stage, fraction: None)
+    report("narrating", 0.05)
+    voice_take = narrate(text, voice)
+    report("planning", 0.25)
+    beats = plan(voice_take["lines"], llm)
+    try:
+        llm.unload()
+    except Exception:
+        pass
+    finish(beats, voice_take["spans"], Path(voice_take["wav"]), output, landscape=landscape, renderer=renderer,
+           progress=report, cache=cache)
     report("done", 1.0)
-    return {"output": str(output), "seconds": round(meta["duration"], 2), "beats": beats, "lines": lines,
-            "spans": [[round(a, 2), round(b, 2)] for a, b in spans]}
+    return {"output": str(output), "seconds": round(voice_take["duration"], 2), "beats": beats,
+            "lines": voice_take["lines"], "spans": voice_take["spans"],
+            "preview_id": voice_take["preview_id"], "wav": voice_take["wav"]}
 
 
 def main(argv=None) -> int:

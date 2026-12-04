@@ -42,6 +42,7 @@ from .models import (
     DubGenerate,
     DubLine,
     DubScript,
+    ExplainerEditRequest,
     ExplainerRequest,
     ExplainerScriptRequest,
     ExportPreviewRange,
@@ -728,6 +729,20 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
             return explainer_jobs.get(ident)
         except KeyError:
             raise HTTPException(404, "explainer not found") from None
+
+    @app.post("/api/explainers/{ident}/edit", status_code=202)
+    def edit_explainer(ident: str, body: ExplainerEditRequest) -> dict:
+        """Re-make one section (its line and/or its drawing) in the background; poll GET."""
+        try:
+            change = body.model_dump(exclude_unset=True)
+            run = (lambda fn: gpu_work(fn, wait=True)) if change.get("line") else (lambda fn: fn())  # drawing = CPU
+            return explainer_jobs.edit(ident, change, run)
+        except KeyError:
+            raise HTTPException(404, "explainer not found") from None
+        except RuntimeError as error:
+            raise HTTPException(409, str(error)) from None
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from None
 
     @app.get("/api/explainers/{ident}/video")
     def explainer_video(ident: str) -> FileResponse:

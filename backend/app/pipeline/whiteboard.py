@@ -16,6 +16,7 @@ Timeline  per beat (one narration line): the hand enters from the bottom right, 
           ends; the board fades to the next beat. Planning (explainer.plan) and narration (explainer.make) are shared
           with the plain explainer.
 """
+import hashlib
 import json
 import logging
 import math
@@ -427,43 +428,108 @@ def _paste(canvas: Image.Image, layer: Image.Image, x: float, y: float) -> None:
     canvas.alpha_composite(crop, (max(0, left), max(0, top)))
 
 
+RENDER_VERSION = 2  # bump when the drawing changes: cached section segments are drawn again
+
+
+def _encoder(output: Path, size: tuple[int, int]) -> subprocess.Popen:
+    return subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s",
+                             f"{size[0]}x{size[1]}", "-r", str(FPS), "-i", "-", "-an", "-c:v", "libx264", "-preset",
+                             "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", str(output)],
+                            stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+
+
+def _finish(encoder: subprocess.Popen) -> None:
+    encoder.stdin.close()
+    if encoder.wait(timeout=600):
+        raise RuntimeError(encoder.stderr.read().decode(errors="replace")[-300:])
+
+
+def sections(beats: list[dict], spans: list[tuple[float, float]], size: tuple[int, int]) -> list[dict]:
+    """Per beat: its frame range in the whole video and a key of everything its frames depend on (the beat, the one
+    before it — the fade starts from its finished board —, frame count, size, hand, version). A section is timed
+    from its own first frame (≤ 1 frame off the narration), so a section that only MOVES in time is reused."""
+    total = math.ceil(spans[-1][1] * FPS)
+    firsts = [0] + [math.ceil(start * FPS) for start, _ in spans[1:]]
+    hand_file = _dir() / "hand.json"
+    hand_key = hand_file.stat().st_mtime if hand_file.is_file() else None
+    out = []
+    for index, beat in enumerate(beats):
+        first, last = firsts[index], firsts[index + 1] if index + 1 < len(beats) else total
+        key = json.dumps([RENDER_VERSION, list(size), beat, beats[index - 1] if index else None,
+                          index == len(beats) - 1, last - first, hand_key], sort_keys=True, ensure_ascii=False)
+        out.append({"first": first, "frames": max(0, last - first),
+                    "key": hashlib.sha1(key.encode()).hexdigest()[:16]})
+    return out
+
+
 def render(beats: list[dict], spans: list[tuple[float, float]], output: Path, *, size=(1920, 1080),
-           progress=None) -> None:
-    """Every beat over its narration span, a short fade between beats, piped to libx264."""
+           progress=None, cache: Path | None = None) -> dict:
+    """Every beat over its narration span, a short fade between beats. With `cache` (a folder), each section is its
+    own segment (seg_<key>.mp4) reused when nothing it depends on changed, joined by stream copy; unused segments are
+    deleted. → {"drawn": [beat indices drawn this time], "reused": [...]}."""
     board = Board(size)
+    parts = sections(beats, spans, size)
     plans = []
-    for index, (beat, (start, end)) in enumerate(zip(beats, spans, strict=True)):
+    for index, beat in enumerate(beats):
         elements = layout(beat, size, last=index == len(beats) - 1)
-        schedule(elements, end - start)
+        schedule(elements, parts[index]["frames"] / FPS)
         plans.append(elements)
-    total = spans[-1][1]
-    frames = math.ceil(total * FPS)
-    command = ["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s",
-               f"{size[0]}x{size[1]}", "-r", str(FPS), "-i", "-", "-an", "-c:v", "libx264", "-preset", "veryfast",
-               "-crf", "18", "-pix_fmt", "yuv420p", str(output)]
     fade = explainer.FADE
-    with subprocess.Popen(command, stdin=subprocess.PIPE, stderr=subprocess.PIPE) as encoder:
+    todo = [k for k, part in enumerate(parts) if cache is None or not (cache / f"seg_{part['key']}.mp4").is_file()]
+    work = sum(parts[k]["frames"] for k in todo) or 1
+    done = 0
+
+    def draw(beat: int, encoder) -> None:
+        nonlocal done
+        part = parts[beat]
+        for frame_index in range(part["frames"]):
+            into = frame_index / FPS
+            frame = board.frame(plans[beat], into, part["frames"] / FPS)
+            if beat and into < fade:  # the previous board, finished, fades into this one
+                frame = Image.blend(board.frame(plans[beat - 1], 1e9, 1e9), frame, into / fade)
+            encoder.stdin.write(frame.tobytes())
+            done += 1
+            if progress and done % (FPS * 2) == 0:
+                progress(done / work)
+
+    if cache is None:
+        encoder = _encoder(output, size)
         try:
-            for index in range(frames):
-                now = index / FPS
-                beat = next((i for i, (start, end) in enumerate(spans) if start <= now < end), len(spans) - 1)
-                into = now - spans[beat][0]
-                frame = board.frame(plans[beat], into, spans[beat][1] - spans[beat][0])
-                if beat and into < fade:  # the previous board, finished, fades into this one
-                    before = board.frame(plans[beat - 1], 1e9, 1e9)
-                    frame = Image.blend(before, frame, into / fade)
-                encoder.stdin.write(frame.tobytes())
-                if progress and index % (FPS * 2) == 0:
-                    progress(index / frames)
+            for beat in range(len(beats)):
+                draw(beat, encoder)
         finally:
-            encoder.stdin.close()
-        if encoder.wait(timeout=600):
-            raise RuntimeError(encoder.stderr.read().decode(errors="replace")[-300:])
+            _finish(encoder)
+        return {"drawn": list(range(len(beats))), "reused": []}
+    cache.mkdir(parents=True, exist_ok=True)
+    for beat in todo:
+        if not parts[beat]["frames"]:
+            continue
+        target = cache / f"seg_{parts[beat]['key']}.mp4"
+        staged = target.with_suffix(".part.mp4")
+        encoder = _encoder(staged, size)
+        try:
+            draw(beat, encoder)
+        finally:
+            _finish(encoder)
+        staged.replace(target)
+    used = [cache / f"seg_{part['key']}.mp4" for part in parts if part["frames"]]
+    listing = cache / "segments.txt"
+    listing.write_text("".join(f"file '{path.name}'\n" for path in used), encoding="utf-8")
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(listing),
+                    "-c", "copy", str(output)], check=True, capture_output=True, timeout=300)
+    keep = {path.name for path in used}
+    for stale in cache.glob("seg_*.mp4"):
+        if stale.name not in keep:
+            stale.unlink(missing_ok=True)
+    return {"drawn": todo, "reused": [k for k in range(len(beats)) if k not in todo]}
 
 
-def make(text: str, voice: str, output: Path, llm, *, landscape: bool = True, progress=None) -> dict:
-    """Narration → plan → hand-drawn board → MP4 (explainer.make with this renderer)."""
-    return explainer.make(text, voice, output, llm, landscape=landscape, renderer=render, progress=progress)
+def make(text: str, voice: str, output: Path, llm, *, landscape: bool = True, progress=None,
+         cache: Path | None = None) -> dict:
+    """Narration → plan → hand-drawn board → MP4 (explainer.make with this renderer; `cache` keeps section segments
+    for later edits)."""
+    return explainer.make(text, voice, output, llm, landscape=landscape, renderer=render, progress=progress,
+                          cache=cache)
 
 
 def main(argv=None) -> int:

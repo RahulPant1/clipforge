@@ -322,6 +322,12 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         stroke by stroke (skeleton paths + order_map reveal), handwriting in Patrick Hand, emoji icons
                         outlined then coloured, code with red keywords. explainer.make(renderer=whiteboard.render).
                         explainer_jobs.py: draft_script(topic) + background jobs; API /api/explainers…
+                        Section edits: each explainer keeps plan.json (beats, lines, spans, voice, preview id),
+                        voice.wav and segments/ (one video per section, key = beat + previous beat + frame count;
+                        joined by stream copy, sections timed from their own first frame so moved ones are reused).
+                        apply_edit {section, line?, heading/keyword/icons/code/diagram?}: a line is re-recorded with
+                        previous_id (one sentence, else 400); plan.json/voice.wav change only after the new mp4 is in.
+                        POST /api/explainers/{id}/edit (GPU lock only for a line); ExplainerStudio "Edit sections"
     diagrams.py         concept diagrams for whiteboard beats (instead of icons): flow (boxes + arrows, vertical on a
                         portrait board), list, table (≤ 4 × 3, pastel header), compare (two titled columns). The planner
                         writes {type, items|columns/rows|left/right} (PROMPT: only steps/parts/comparisons/values, ≤ every
@@ -1226,7 +1232,9 @@ Gemma (cast --describe), and the whole design-character pipeline (composite.py, 
   DBMS explainer (Kokoro + gemma plan) rendered end to end in ~1-1.5 min; ~0.05 s per 1080p frame.
   [x] Item 5 (2026-12-04, diagrams.py): flow / list / table / compare drawn by the hand; on a 7-line DBMS script
   the planner (qwen3:8b) chose a table, the query flow and files-vs-DBMS, icons elsewhere (21 s plan); a 4-line
-  20 s explainer rendered in 43 s end to end. Open: per-section edits, a marker-scratch sound, the hand leaves
+  20 s explainer rendered in 43 s end to end. [x] Per-section edits (2026-12-04): on that 20 s explainer a drawing
+  edit took 9.5 s (2 of 4 sections drawn), a line edit 13.3 s (one line re-recorded, 2 sections drawn) vs 42 s to
+  make it. Open: a marker-scratch sound, the hand leaves
   only at the end of a beat (the reference leaves after each item), a side-by-side review against the sample.
 
 

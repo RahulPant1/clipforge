@@ -54,10 +54,11 @@ def _write(path: Path, record: dict) -> None:
 
 
 class ExplainerJobs:
-    def __init__(self, make_fn=None):
+    def __init__(self, make_fn=None, edit_fn=None):
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="explainer")
         self._lock = Lock()
         self._make = make_fn
+        self._edit = edit_fn
         self._recover()
 
     @staticmethod
@@ -88,6 +89,9 @@ class ExplainerJobs:
         for record in self.list():
             if record.get("status") in ("queued", "running"):
                 record.update(status="failed", error="ClipForge restarted while this explainer was being made.")
+                _write(self.folder(record["id"]) / "job.json", record)
+            elif record.get("status") == "editing":  # the previous video is untouched
+                record.update(status="done", edit_error="ClipForge restarted during this edit; nothing changed.")
                 _write(self.folder(record["id"]) / "job.json", record)
 
     def submit(self, text: str, voice: str, landscape: bool, title: str, run) -> dict:
@@ -122,14 +126,120 @@ class ExplainerJobs:
         _write(path, record)
 
 
+    def edit(self, ident: str, change: dict, run) -> dict:
+        """Change one section of a finished explainer in the background (status "editing"); a failure keeps the
+        video as it was and sets edit_error."""
+        with self._lock:
+            record = self.get(ident)
+            if record.get("status") != "done":
+                raise RuntimeError("Only a finished explainer can be edited; wait until it is done.")
+            if not (self.folder(ident) / "plan.json").is_file():
+                raise ValueError("This explainer was made before editing existed. Make it again to edit it.")
+            record.update(status="editing", stage="editing", progress=0.0, edit_error=None)
+            _write(self.folder(ident) / "job.json", record)
+        self._pool.submit(self._process_edit, ident, change, run)
+        return record
+
+    def _process_edit(self, ident: str, change: dict, run) -> None:
+        record = self.get(ident)
+        path = self.folder(ident) / "job.json"
+
+        def progress(stage, fraction):
+            record.update(stage=stage, progress=round(fraction, 3))
+            _write(path, record)
+
+        try:
+            result = run(lambda: (self._edit or apply_edit)(self.folder(ident), change, progress))
+            record.update(result={**(record.get("result") or {}), **result}, edits=record.get("edits", 0) + 1)
+        except Exception as error:
+            log.exception("Explainer edit %s failed", ident)
+            record["edit_error"] = str(getattr(error, "detail", None) or error)[:400]
+        record.update(status="done", stage="done", progress=1.0)
+        _write(path, record)
+
+
+def _result(plan: dict, output: Path) -> dict:
+    return {"seconds": round(plan["duration"], 2), "beats": plan["beats"], "lines": plan["lines"],
+            "spans": [[round(a, 2), round(b, 2)] for a, b in plan["spans"]], "file": output.name,
+            "chapters": chapters(plan["beats"], plan["spans"])}
+
+
 def _default_make(text: str, voice: str, output: Path, landscape: bool, progress) -> dict:
+    """Make the explainer and keep what later edits need: plan.json (beats, lines, spans, voice, preview id),
+    voice.wav (the narration) and segments/ (one drawn video per section)."""
+    import shutil
+
     from . import whiteboard
     from .llm import OllamaClient
 
     llm = OllamaClient(model=settings.story_model or None)
-    result = whiteboard.make(text, voice, output, llm, landscape=landscape, progress=progress)
-    return {"seconds": result["seconds"], "beats": result["beats"], "lines": result["lines"],
-            "spans": result["spans"], "file": output.name, "chapters": chapters(result["beats"], result["spans"])}
+    folder = output.parent
+    result = whiteboard.make(text, voice, output, llm, landscape=landscape, progress=progress,
+                             cache=folder / "segments")
+    shutil.copyfile(result["wav"], folder / "voice.wav")
+    plan = {"text": text, "voice": voice, "landscape": landscape, "preview_id": result["preview_id"],
+            "beats": result["beats"], "lines": result["lines"], "spans": result["spans"],
+            "duration": result["seconds"]}
+    _write(folder / "plan.json", plan)
+    return _result(plan, output)
+
+
+VISUAL = ("heading", "keyword", "icons", "code", "diagram")
+
+
+def apply_edit(folder: Path, change: dict, progress=None, *, narrate=None, renderer=None) -> dict:
+    """One section: {section, line?, heading?, keyword?, icons?, code?, diagram? (None = remove)}. A new line is
+    re-recorded (other takes reused) and must stay one sentence; visuals are validated like the planner's. Only
+    sections whose drawing changed are drawn again (whiteboard segments); plan.json / voice.wav change last."""
+    import shutil
+
+    from . import explainer, whiteboard
+
+    report = progress or (lambda stage, fraction: None)
+    plan = json.loads((folder / "plan.json").read_text(encoding="utf-8"))
+    beats, lines = [dict(beat) for beat in plan["beats"]], list(plan["lines"])
+    index = change.get("section")
+    if not isinstance(index, int) or not 0 <= index < len(beats):
+        raise ValueError("Choose a section of this explainer")
+    voice = folder / "voice.wav"
+    new_voice = None
+    line = re.sub(r"\s+", " ", str(change.get("line") or "")).strip()
+    if line and line != lines[index]:
+        report("narrating", 0.05)
+        lines[index] = line if line.endswith((".", "!", "?")) else line + "."
+        take = (narrate or explainer.narrate)("\n".join(lines), plan["voice"], previous=plan.get("preview_id"))
+        if len(take["lines"]) != len(beats):
+            raise ValueError("Keep the line to one sentence, so the sections stay as they are")
+        new_voice = folder / "voice.new.wav"
+        shutil.copyfile(take["wav"], new_voice)
+        plan.update(preview_id=take["preview_id"], lines=take["lines"], spans=take["spans"],
+                    duration=take["duration"], text="\n".join(take["lines"]))
+    visual = {key: change[key] for key in VISUAL if key in change}
+    if visual:
+        merged = {**beats[index], **visual}
+        if merged.get("diagram") is None:
+            merged.pop("diagram", None)
+        cleaned = explainer.clean_beat(merged, " ".join(plan["lines"]))
+        if cleaned is None:
+            raise ValueError("A section needs a heading")
+        if visual.get("diagram") and "diagram" not in cleaned:
+            raise ValueError("That diagram cannot be drawn: check its items (and no numbers the narration "
+                             "never says)")
+        beats[index] = cleaned
+    if not visual and new_voice is None:
+        raise ValueError("Nothing to change in this section")
+    plan["beats"] = beats
+    output = folder / "explainer.mp4"
+    try:
+        drawn = explainer.finish(beats, plan["spans"], new_voice or voice, output, landscape=plan["landscape"],
+                                 renderer=renderer or whiteboard.render, progress=report, cache=folder / "segments")
+        if new_voice is not None:
+            new_voice.replace(voice)
+    finally:
+        if new_voice is not None:
+            new_voice.unlink(missing_ok=True)
+    _write(folder / "plan.json", plan)
+    return {**_result(plan, output), "drawn": drawn.get("drawn", [])}
 
 
 def chapters(beats: list[dict], spans: list[list[float]]) -> str:

@@ -46,6 +46,12 @@ ARM_EXTRA = 1.2  # extrude the arm by this × the hand image height past its cut
 SPEED = 900.0  # path points (≈ px of centre line at 1080p) per second at normal pace
 MIN_DRAW, MAX_DRAW = 0.35, 2.6  # seconds per element before fitting to the line
 GLIDE, COLOUR_SECONDS, ENTER, EXIT, HOLD = 0.18, 0.35, 0.3, 0.35, 0.25
+# Between items the hand LEAVES the board (the reference, measured at 8 fps: exits bottom-right in ~0.25 s while the
+# colour fills in, the finished item shows alone for ~0.5 s, the hand comes back for the next item; ~2 s away at a
+# section change). As many trips as the line has room for: drawing keeps ≥ DRAW_SHARE of the line (or its normal pace,
+# when that is less); the other items are joined by a glide. One-sentence lines are short (1.5-5 s for 3-6 items), so
+# the pen already runs faster than normal there — a pace-based rule never let the hand leave.
+TRIP_OUT, AWAY, TRIP_IN, DRAW_SHARE = 0.25, 0.35, 0.25, 0.5
 MARKER = 4  # outline thickness at 1080p
 HEADING_PX, ICON_PX, CODE_PX = 104, 300, 54
 
@@ -228,6 +234,7 @@ class Element:
     colour: np.ndarray | None = None
     start: float = 0.0
     seconds: float = 1.0
+    leaves: bool = False  # the hand goes off the board after this element (and comes back for the next)
 
     @property
     def end(self) -> float:
@@ -339,14 +346,25 @@ def layout(beat: dict, size: tuple[int, int], last: bool = False) -> list[Elemen
 
 def schedule(elements: list[Element], span: float) -> None:
     """Start/length per element: pen speed from the path length, squeezed so the whole beat is drawn before the line
-    ends (ENTER at the start; GLIDE between elements; EXIT + HOLD at the end)."""
+    ends (ENTER at the start; between elements the hand leaves and comes back — TRIP_OUT + AWAY + TRIP_IN — as often
+    as drawing keeps ≥ DRAW_SHARE of the line, else GLIDEs; EXIT + HOLD at the end)."""
     wanted = [min(MAX_DRAW, max(MIN_DRAW, len(e.path) / SPEED)) for e in elements]
-    budget = max(0.3, span - ENTER - EXIT - HOLD - GLIDE * max(0, len(elements) - 1))
+    gaps = max(0, len(elements) - 1)
+    fixed = ENTER + EXIT + HOLD
+    extra = TRIP_OUT + AWAY + TRIP_IN - GLIDE  # what one trip off the board costs over a glide
+    room = span - fixed - GLIDE * gaps - min(sum(wanted), DRAW_SHARE * span)
+    trips = min(gaps, max(0, int(room / extra))) if gaps else 0
+    # as many trips as the line has room for: after the first element (the heading: the reference always leaves
+    # after writing it), then after the biggest items
+    order = [0] + sorted(range(1, gaps), key=lambda k: -wanted[k])
+    leaving = set(order[:trips])
+    budget = max(0.3, span - fixed - GLIDE * gaps - extra * trips)
     factor = min(1.0, budget / max(1e-6, sum(wanted)))
     t = ENTER
-    for element, seconds in zip(elements, wanted, strict=True):
+    for index, (element, seconds) in enumerate(zip(elements, wanted, strict=True)):
         element.start, element.seconds = t, max(0.12, seconds * factor)
-        t = element.end + GLIDE
+        element.leaves = index in leaving
+        t = element.end + (GLIDE + extra if element.leaves else GLIDE)
 
 
 def _ease(share: float) -> float:
@@ -369,6 +387,19 @@ class Board:
             tip = element.tip(t)
             if tip:
                 return tip
+            if t < element.start and index and elements[index - 1].leaves:  # off the board between items
+                prev = elements[index - 1]
+                end = (prev.x + prev.path[-1][0], prev.y + prev.path[-1][1]) if len(prev.path) else self.rest
+                first = (element.x + element.path[0][0], element.y + element.path[0][1]) if len(element.path) \
+                    else self.rest
+                if t < prev.end + TRIP_OUT:
+                    share = _ease((t - prev.end) / TRIP_OUT)
+                    return end[0] + (self.rest[0] - end[0]) * share, end[1] + (self.rest[1] - end[1]) * share
+                if t < element.start - TRIP_IN:
+                    return self.rest
+                share = _ease((t - (element.start - TRIP_IN)) / TRIP_IN)
+                return (self.rest[0] + (first[0] - self.rest[0]) * share,
+                        self.rest[1] + (first[1] - self.rest[1]) * share)
             if t < element.start:  # entering, or gliding from the previous element's end
                 before = (self.rest if index == 0 else
                           tuple(float(v) for v in (elements[index - 1].x + elements[index - 1].path[-1][0],
@@ -428,7 +459,7 @@ def _paste(canvas: Image.Image, layer: Image.Image, x: float, y: float) -> None:
     canvas.alpha_composite(crop, (max(0, left), max(0, top)))
 
 
-RENDER_VERSION = 2  # bump when the drawing changes: cached section segments are drawn again
+RENDER_VERSION = 3  # bump when the drawing changes: cached section segments are drawn again
 
 
 def _encoder(output: Path, size: tuple[int, int]) -> subprocess.Popen:

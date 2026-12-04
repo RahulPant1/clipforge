@@ -1284,8 +1284,14 @@ Gemma (cast --describe), and the whole design-character pipeline (composite.py, 
   edit took 9.5 s (2 of 4 sections drawn), a line edit 13.3 s (one line re-recorded, 2 sections drawn) vs 42 s to
   make it. [x] Marker scratch (2026-12-04, whiteboard.marker_track): band-passed numpy noise pulsing at a stroke
   rhythm while the pen draws (render() reports the pen times), peak -30 dBFS under the -14 LUFS narration
-  (EXPLAINER_MARKER_SOUND); explainer measured -15.1 LUFS / -2.2 dBFS peak — not yet listened to by the user. Open: the hand leaves
-  only at the end of a beat (the reference leaves after each item), a side-by-side review against the sample.
+  (EXPLAINER_MARKER_SOUND); explainer measured -15.1 LUFS / -2.2 dBFS peak — not yet listened to by the user.
+  [x] The hand leaves between items (2026-12-04): schedule() makes as many trips (TRIP_OUT + AWAY + TRIP_IN, the
+  reference's measured ~0.25 s out / ~0.5 s away) as keep drawing at ≥ DRAW_SHARE of the line — first after the
+  heading, then after the biggest items; else it glides. A pen-pace rule never fired: one-sentence lines (1.4-4.8 s)
+  already draw faster than normal. [x] Side-by-side review (data/story-tests/whiteboard-review: results.md,
+  side_by_side.mp4, frames.jpg): hand on screen 78 % ref / 90 % before / 83 % now, trips per 10 s 3.2 / 2.2 / 3.4.
+  Open from that review: the reference keeps ONE board for a whole idea (10-15 s, 3-5 items) while ours clears every
+  line (planner grouping lines into sections); headings not always first; items scattered over the board; pure white.
 
 
 Goal: explainers that look like the user's reference (C:\Users\Rahul\Downloads\WhatsApp Video 2026-11-30 at 13.33.51.mp4:

@@ -3,6 +3,7 @@ import json
 import time
 
 import numpy as np
+import pytest
 from PIL import Image, ImageDraw
 
 from app.config import settings
@@ -49,6 +50,31 @@ def test_schedule_finishes_every_element_before_the_line_ends():
     assert elements[0].start == whiteboard.ENTER
     assert elements[-1].end <= 3.0 - whiteboard.EXIT - whiteboard.HOLD + 1e-6
     assert all(b.start >= a.end for a, b in zip(elements, elements[1:], strict=False))
+
+
+def test_the_hand_leaves_between_items_when_the_line_has_room():
+    def items():
+        return [whiteboard.Element(10, 10, np.zeros((1, 1, 4), np.uint8), np.zeros((1, 1), np.int32),
+                                   np.array([[0, 0], [50, 0]] * (n // 2), np.int32)) for n in (900, 900, 900)]
+
+    roomy = items()
+    whiteboard.schedule(roomy, 8.0)  # 3 s of drawing in an 8 s line
+    assert [e.leaves for e in roomy] == [True, True, False]
+    board = whiteboard.Board((640, 360))
+    away = roomy[0].end + whiteboard.TRIP_OUT + whiteboard.AWAY / 2
+    assert board.tip_at(roomy, away, 8.0) == board.rest  # off the board, the finished item shows alone
+    assert roomy[1].start - roomy[0].end >= whiteboard.TRIP_OUT + whiteboard.AWAY + whiteboard.TRIP_IN - 1e-6
+    coming = roomy[1].start - whiteboard.TRIP_IN / 2
+    tip = board.tip_at(roomy, coming, 8.0)
+    assert tip != board.rest and tip[0] > roomy[1].x  # on its way back from the bottom right
+    short = items()
+    whiteboard.schedule(short, 4.0)  # room for one trip only: after the heading (the first element)
+    assert [e.leaves for e in short] == [True, False, False]
+    assert sum(e.seconds for e in short) >= whiteboard.DRAW_SHARE * 4.0 - 1e-6
+    tight = items()
+    whiteboard.schedule(tight, 2.0)  # leaving would leave too little drawing time: glide as before
+    assert not any(e.leaves for e in tight)
+    assert tight[1].start - tight[0].end == pytest.approx(whiteboard.GLIDE)
 
 
 def test_a_beat_draws_heading_then_icons_and_the_marker_follows(monkeypatch, tmp_path):

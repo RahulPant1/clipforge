@@ -40,22 +40,26 @@ CROP_SCALE = 2.3    # crop side / face size (LivePortrait's own crop scale)
 CROP_LIFT = 0.1     # crop centre moved up by this share of the side (forehead and hair in frame)
 OUT_SIZE = 512
 STRENGTHS = (0.5, 1.5)
+MOUTH_CONTROLS = ("mouth_open", "pursing", "grin")
+MIN_FACE_PX = 40    # a face smaller than this in a story still is left alone (too small to read, warps badly)
 GATE_FLOOR, GATE_RANGE = 3.0, 10.0  # mean |expression − neutral| (0-255) where pasting starts / is full
 
 # name → label, LivePortrait controls (its own slider units), head pose change (pitch, yaw, roll in degrees)
 PRESETS: dict[str, dict] = {
-    "happy": {"label": "Happy", "controls": {"smile": 0.9}, "pose": (0, 0, 0)},
-    "laugh": {"label": "Laughing", "controls": {"smile": 1.1, "mouth_open": 45, "eyebrow": 6}, "pose": (-3, 0, 0)},
+    "happy": {"label": "Happy", "controls": {"smile": 0.9}, "pose": (0, 0, 0), "words": "smiling happily"},
+    "laugh": {"label": "Laughing", "controls": {"smile": 1.1, "mouth_open": 45, "eyebrow": 6}, "pose": (-3, 0, 0),
+              "words": "laughing with a wide open-mouthed grin"},
     "surprised": {"label": "Surprised", "controls": {"eyebrow": 18, "mouth_open": 70, "pursing": 4},
-                  "pose": (-2, 0, 0)},
-    "wink": {"label": "Wink", "controls": {"wink": 22, "smile": 0.5}, "pose": (0, 0, 4)},
-    "look_left": {"label": "Looks left", "controls": {"gaze_x": -18}, "pose": (0, -10, 0)},
-    "look_right": {"label": "Looks right", "controls": {"gaze_x": 18}, "pose": (0, 10, 0)},
+                  "pose": (-2, 0, 0), "words": "surprised, eyebrows raised, mouth open in surprise"},
+    "wink": {"label": "Wink", "controls": {"wink": 22, "smile": 0.5}, "pose": (0, 0, 4),
+             "words": "winking with a sly smile"},
+    "look_left": {"label": "Looks left", "controls": {"gaze_x": -18}, "pose": (0, -10, 0), "words": "glancing aside"},
+    "look_right": {"label": "Looks right", "controls": {"gaze_x": 18}, "pose": (0, 10, 0), "words": "glancing aside"},
     # SUBTLE: only a slight change (warping cannot draw tears or deep frowns) — labelled so in the UI
     "sad": {"label": "Sad", "controls": {"smile": -0.3, "gaze_y": -10, "pursing": -6}, "pose": (6, 0, 0),
-            "subtle": True},
+            "subtle": True, "words": "sad, downcast eyes"},
     "angry": {"label": "Cross", "controls": {"eyebrow": -20, "smile": -0.3, "grin": 4}, "pose": (0, 0, 0),
-              "subtle": True},
+              "subtle": True, "words": "cross, frowning"},
 }
 
 
@@ -83,6 +87,14 @@ def presets() -> list[dict]:
     return [{"name": name, "label": p["label"], "subtle": bool(p.get("subtle"))} for name, p in PRESETS.items()]
 
 
+def motion_words(expressions: dict[str, str], names: dict[str, str]) -> str:
+    """The faces of a shot for the motion prompt: LTX's refine pass redraws faces from the text, and a reaction
+    prompt ("silent, listening") closed Tiko's warped laugh within a few frames. "" when the shot has none."""
+    parts = [f"{names.get(ident, ident)} {PRESETS[name]['words']}" for ident, name in expressions.items()
+             if name in PRESETS]
+    return ", ".join(parts)
+
+
 def folder(ident: str) -> Path:
     character_studio._sheet_path(ident)  # validates the id
     return settings.data_dir / "characters" / "expressions" / ident
@@ -94,10 +106,13 @@ def path(ident: str, name: str) -> Path:
     return folder(ident) / f"{name}.png"
 
 
-def edit_for(name: str, strength: float) -> dict:
+def edit_for(name: str, strength: float = 1.0, speaking: bool = False) -> dict:
+    """LivePortrait controls for a preset. speaking: the mouth stays closed (smile and brows only), because the
+    talking shot (S2V / the painted mouth) moves the lips from the voice and starts from this still."""
     preset = PRESETS[name]
-    return {"controls": {key: value * strength for key, value in preset["controls"].items()},
-            "pose": [value * strength for value in preset["pose"]]}
+    controls = {key: value * strength for key, value in preset["controls"].items()
+                if not (speaking and key in MOUTH_CONTROLS)}
+    return {"controls": controls, "pose": [value * strength for value in preset["pose"]]}
 
 
 def face_box(portrait: Image.Image, member) -> tuple[int, int, int]:
@@ -115,6 +130,63 @@ def face_box(portrait: Image.Image, member) -> tuple[int, int, int]:
     side = size * CROP_SCALE
     cy -= side * CROP_LIFT
     return int(round(cx - side / 2)), int(round(cy - side / 2)), int(round(side))
+
+
+def face_in_still(still: Image.Image, box: list[float] | None, mouth: list[float] | None) -> tuple | None:
+    """Crop box of one character's face in a story still: YuNet inside the character's box (composite boxes,
+    fractions), else its mouth mark (fractions of the still: x, y, width). None = no face or too small."""
+    width, height = still.size
+    left, top, right, bottom = [round(v * s) for v, s in zip(box or [0, 0, 1, 1], (width, height, width, height),
+                                                                 strict=True)]
+    size = None
+    if right - left > 8 and bottom - top > 8:
+        found = face_id.boxes(still.crop((left, top, right, bottom)))
+        if found:
+            x, y, w, h = max(found, key=lambda face: face[2] * face[3])
+            size, cx, cy = max(w, h), left + x + w / 2, top + y + h / 2
+    if size is None and mouth:
+        mx, my, mw = mouth
+        size = mw * width * 1.6
+        cx, cy = mx * width, my * height - size * 0.25
+    if size is None or size < MIN_FACE_PX:
+        return None
+    side = size * CROP_SCALE
+    cy -= side * CROP_LIFT
+    return int(round(cx - side / 2)), int(round(cy - side / 2)), int(round(side))
+
+
+def _run(crops: list[tuple[Image.Image, dict]]) -> list[dict]:
+    """One worker run for many face crops: [(crop, {name: edit})] → [{name: (output, neutral)}] (images loaded)."""
+    with TemporaryDirectory() as work:
+        work = Path(work)
+        items = []
+        for k, (face, edits) in enumerate(crops):
+            face.save(work / f"crop{k}.png")
+            items.append({"crop": str(work / f"crop{k}.png"), "out_dir": str(work / f"out{k}"), "edits": edits})
+        (work / "job.json").write_text(json.dumps({"items": items}), encoding="utf-8")
+        summary = run_worker(work / "job.json")
+        log.info("LivePortrait: %s", summary)
+        results = []
+        for k, (_, edits) in enumerate(crops):
+            neutral = Image.open(work / f"out{k}" / "neutral.png").copy()
+            results.append({name: (Image.open(work / f"out{k}" / f"{name}.png").copy(), neutral) for name in edits})
+        return results
+
+
+def warp(stills: list[tuple[Image.Image, list[tuple[tuple, dict]]]]) -> list[Image.Image]:
+    """Expressions on story stills, all in one worker run: [(still, [(face box, edit), …])] → edited stills.
+    Faces are pasted one after another, each gated to where its own expression changed it."""
+    crops = [(crop(still, box), {"x": edit}) for still, faces in stills for box, edit in faces]
+    if not crops:
+        return [still for still, _ in stills]
+    results = iter(_run(crops))
+    edited = []
+    for still, faces in stills:
+        for box, _ in faces:
+            output, neutral = next(results)["x"]
+            still = paste(still, box, output, neutral)
+        edited.append(still)
+    return edited
 
 
 def _padded(image: np.ndarray, pad: int) -> np.ndarray:
@@ -193,24 +265,18 @@ def make(ident: str, names: list[str] | None = None, strength: float = 1.0) -> d
     target = folder(ident)
     target.mkdir(parents=True, exist_ok=True)
     started = time.time()
-    with TemporaryDirectory() as work:
-        work = Path(work)
-        crop(portrait, box).save(work / "crop.png")
-        job = {"items": [{"crop": str(work / "crop.png"), "out_dir": str(work / "out"),
-                          "edits": {name: edit_for(name, strength) for name in names}}]}
-        (work / "job.json").write_text(json.dumps(job), encoding="utf-8")
-        summary = run_worker(work / "job.json")
-        neutral = Image.open(work / "out" / "neutral.png")
-        for name in names:
-            with atomic_output(path(ident, name)) as staged:
-                paste(portrait, box, Image.open(work / "out" / f"{name}.png"), neutral).save(staged, format="PNG")
+    made_now = _run([(crop(portrait, box), {name: edit_for(name, strength) for name in names})])[0]
+    for name in names:
+        output, neutral = made_now[name]
+        with atomic_output(path(ident, name)) as staged:
+            paste(portrait, box, output, neutral).save(staged, format="PNG")
     record = character_studio.sheet(ident)
     made = record.get("expressions") or {}
     for name in names:
         made[name] = {"strength": round(strength, 2), "made": round(time.time())}
     record["expressions"] = {name: made[name] for name in PRESETS if name in made}
     record["expressions_portrait"] = member.images[1]
-    log.info("Expressions for %s: %d in %.1f s (worker %s)", ident, len(names), time.time() - started, summary)
+    log.info("Expressions for %s: %d in %.1f s", ident, len(names), time.time() - started)
     return character_studio._save_sheet(record)
 
 

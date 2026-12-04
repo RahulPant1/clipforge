@@ -29,9 +29,17 @@ MIN_WORDS = 45  # run 8: 34 words + 0.3 s turn pauses = 12.4 s; 45-55 words + 0.
 TURN_PAUSE = 0.5  # seconds before a line when the speaker changes (tense dialogue needs the beat)
 
 
+# the face a speaker makes on a line (expressions.PRESETS names; "neutral" = the design's own face)
+MOODS = ("neutral", "happy", "laugh", "surprised", "sad", "angry", "wink")
+# what a LISTENER's face does in a reaction shot to a line said in that mood
+REACTION = {"happy": "happy", "laugh": "laugh", "surprised": "surprised", "sad": "sad", "angry": "surprised",
+            "wink": "happy"}
+
+
 class _Line(BaseModel):
     speaker: str = Field(min_length=1, max_length=40)
     text: str = Field(min_length=1, max_length=240)
+    mood: str = "neutral"
 
 
 class _Shot(BaseModel):
@@ -54,8 +62,9 @@ def _schema(ids: list[str]) -> dict:
     return {"type": "object", "required": ["title", "lines", "shots"], "properties": {
         "title": {"type": "string", "minLength": 1, "maxLength": 120},
         "lines": {"type": "array", "minItems": 6, "maxItems": 12, "items": {
-            "type": "object", "required": ["speaker", "text"], "properties": {
-                "speaker": {"type": "string", "enum": ids}, "text": {"type": "string", "minLength": 1}}}},
+            "type": "object", "required": ["speaker", "text", "mood"], "properties": {
+                "speaker": {"type": "string", "enum": ids}, "text": {"type": "string", "minLength": 1},
+                "mood": {"type": "string", "enum": list(MOODS)}}}},
         "shots": {"type": "array", "minItems": 3, "maxItems": 6, "items": {
             "type": "object", "required": ["first_line", "kind", "cast", "action", "location"], "properties": {
                 "first_line": {"type": "integer", "minimum": 0},
@@ -86,6 +95,8 @@ def _prompt(brief: str, members, template: dict | None = None, previously: str =
         "- Never state the brief's lesson out loud; let the last line imply it.\n"
         "- Follow the brief: every event it describes must actually happen in the dialogue, in the brief's order, and "
         "the scene must END the way the brief says (the last lines deliver that ending). Never repeat a line.\n"
+        "- mood = the face the speaker makes saying the line: neutral unless the line clearly carries a feeling "
+        "(happy, laugh at something funny, surprised, sad, angry, wink when teasing or in on a secret).\n"
         "Example of the style (different topic, do not reuse): "
         "A: \"You kept the receipt.\" B: \"In case it didn't fit.\" A: \"It fits.\" B: \"Then why is it in "
         "the box?\"\n"
@@ -120,7 +131,7 @@ def build(raw: dict, ids: list[str], *, two_shots: bool | None = None, look: str
     except ValidationError as error:
         raise RuntimeError("Gemma returned an invalid story. Try again.") from error
     allowed = set(ids)
-    lines, speakers, first_index = [], [], []
+    lines, speakers, moods, first_index = [], [], [], []
     for line in story.lines:
         if line.speaker not in allowed:
             raise RuntimeError(f"Gemma gave a line to an unknown character ({line.speaker})")
@@ -129,6 +140,7 @@ def build(raw: dict, ids: list[str], *, two_shots: bool | None = None, look: str
         for part in script_lines(clean):
             lines.append(part.strip())
             speakers.append(line.speaker)
+            moods.append(line.mood if line.mood in MOODS else "neutral")
     words = sum(len(line.split()) for line in lines)
     if words > STORY_WORDS[1] * 1.25:
         raise RuntimeError(f"The story is too long for a short ({words} words). Try again or narrow the brief.")
@@ -175,9 +187,30 @@ def build(raw: dict, ids: list[str], *, two_shots: bool | None = None, look: str
     plan = [planned[start] for start in starts]
     voices = {index: cast.get(ident).voice for index, ident in enumerate(speakers) if cast.get(ident).voice}
     pauses = {index: pause for index in range(1, len(lines)) if speakers[index] != speakers[index - 1]}
-    return {"title": story.title.strip(), "text": "\n".join(lines), "speakers": speakers, "line_voices": voices,
+    return {"title": story.title.strip(), "text": "\n".join(lines), "speakers": speakers, "moods": moods,
+            "line_voices": voices,
             "pauses": pauses, "scene_starts": starts, "shots": [shot.model_dump() for shot in plan],
             "words": words, "problems": shots.check(plan)}
+
+
+def assign_expressions(plan: list[Shot], starts: list[int], speakers: list[str], moods: list[str]) -> list[Shot]:
+    """Each shot's faces from the mood of the line it opens on (pure; run after coverage, which re-plans shots):
+    the speaker makes the line's face; in a reaction shot the listeners react to it (REACTION); a shot with nobody
+    speaking that is not a reaction (establishing, insert, a silent wide) keeps the design faces. Shots that already
+    carry expressions (chosen by hand) are kept."""
+    out = []
+    for shot, start in zip(plan, starts, strict=True):
+        mood = moods[start] if start < len(moods) else "neutral"
+        if shot.expressions or mood not in MOODS or mood == "neutral":
+            out.append(shot)
+            continue
+        faces = {}
+        if shot.speaker and shot.speaker == speakers[start]:
+            faces[shot.speaker] = mood
+        elif shot.kind == "reaction":
+            faces = {ident: REACTION[mood] for ident in shot.cast if ident != speakers[start]}
+        out.append(shot.model_copy(update={"expressions": faces}) if faces else shot)
+    return out
 
 
 BEAT_SCHEMA = {"type": "object", "required": ["beats", "ending", "in_order"], "properties": {

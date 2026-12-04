@@ -118,3 +118,32 @@ def test_expressions_api(studio, monkeypatch):
     monkeypatch.setattr(expressions, "available", lambda: "LivePortrait is not installed")
     refused = client.post("/api/characters/zed/expressions", json={})
     assert refused.status_code == 400 and "LivePortrait" in refused.json()["detail"]
+
+
+def test_faces_in_a_story_still_and_one_worker_run_for_all(monkeypatch):
+    still = Image.new("RGB", (1000, 800), "grey")
+    seen = []
+    monkeypatch.setattr(face_id, "boxes", lambda image: seen.append(image.size) or [(50, 40, 100, 110)])
+    x0, y0, side = expressions.face_in_still(still, [0.5, 0.25, 1.0, 1.0], None)
+    assert seen == [(500, 600)]  # YuNet looks inside the character's box only
+    assert abs(x0 + side / 2 - (500 + 100)) <= 1 and side == round(110 * expressions.CROP_SCALE)
+    monkeypatch.setattr(face_id, "boxes", lambda image: [])
+    assert expressions.face_in_still(still, None, [0.3, 0.5, 0.1]) is not None  # mouth mark: 160 px face
+    assert expressions.face_in_still(still, None, [0.3, 0.5, 0.01]) is None  # too small to read
+    assert expressions.face_in_still(still, None, None) is None
+    runs = []
+
+    def worker(job_path):
+        runs.append(json.loads(Path(job_path).read_text()))
+        return fake_worker(job_path)
+
+    monkeypatch.setattr(expressions, "run_worker", worker)
+    monkeypatch.setattr(expressions, "_mask", lambda: np.ones((512, 512), np.float32))
+    edit = expressions.edit_for("happy")
+    out = expressions.warp([(noise(300), [((0, 0, 120), edit), ((150, 150, 120), edit)]), (noise(300, 3), [])])
+    assert len(runs) == 1 and len(runs[0]["items"]) == 2 and len(out) == 2
+    first = np.asarray(out[0]).astype(int)
+    assert (first[int(330 * 120 / 512), int(250 * 120 / 512)] > 240).all()  # both faces pasted
+    assert (first[150 + int(330 * 120 / 512), 150 + int(250 * 120 / 512)] > 240).all()
+    assert np.array_equal(np.asarray(out[1]), np.asarray(noise(300, 3)))  # a still with no faces is untouched
+    assert expressions.edit_for("laugh", speaking=True)["controls"] == {"smile": 1.1, "eyebrow": 6}

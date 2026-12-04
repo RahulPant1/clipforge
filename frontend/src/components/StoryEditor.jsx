@@ -27,7 +27,7 @@ function LineRow({ line, index, names, busy, canAddShot, onSave, onAddShot }) {
   )
 }
 
-function ShotCard({ story, plan, index, shot, starts, lines, names, busy, edit, library }) {
+function ShotCard({ story, plan, index, shot, starts, lines, names, busy, edit, library, faces }) {
   const [kind, setKind] = useState(shot.kind)
   const [look, setLook] = useState('')
   const [action, setAction] = useState(shot.action || '')
@@ -84,6 +84,18 @@ function ShotCard({ story, plan, index, shot, starts, lines, names, busy, edit, 
             {addable.map((cue) => <option key={cue} value={cue}>{cue.replace('_', ' ')}</option>)}
           </select>}
         </div>}
+        {faces?.length > 0 && <div className="row-btns editor-actions" aria-label="Expressions">
+          <span className="small muted">Face:</span>
+          {shot.cast.map((id) => <label key={id} className="small">{names[id] || id}{' '}
+            <select value={shot.expressions?.[id] || ''} disabled={busy} aria-label={`${names[id] || id}'s expression`}
+              onChange={(e) => edit({ op: 'expression', shot: index, cast: id, name: e.target.value })}>
+              <option value="">Their own face</option>
+              {faces.map((face) => <option key={face.name} value={face.name}>
+                {face.label}{face.subtle ? ' (subtle)' : ''}</option>)}
+            </select></label>)}
+          {shot.speaker && shot.expressions?.[shot.speaker] && <span className="small muted"
+            title="The talking shot moves the lips from the voice">· mouth stays closed while talking</span>}
+        </div>}
         <details>
           <summary>Re-frame this shot</summary>
           <div className="row-btns editor-actions">
@@ -103,7 +115,7 @@ function ShotCard({ story, plan, index, shot, starts, lines, names, busy, edit, 
   )
 }
 
-export default function StoryEditor({ story, cast, sounds, onChanged }) {
+export default function StoryEditor({ story, cast, sounds, faces, onChanged }) {
   const [plan, setPlan] = useState(null)
   const [error, setError] = useState('')
   const busy = story.status === 'editing'
@@ -141,7 +153,8 @@ export default function StoryEditor({ story, cast, sounds, onChanged }) {
       {error && <p className="banner error">{error}</p>}
       {plan.shots.map((shot, index) => (
         <ShotCard key={`${index}-${plan.version}`} story={story} plan={plan} index={index} shot={shot}
-          starts={plan.scene_starts} lines={plan.lines} names={names} busy={busy} edit={edit} library={sounds} />
+          starts={plan.scene_starts} lines={plan.lines} names={names} busy={busy} edit={edit} library={sounds}
+          faces={faces} />
       ))}
     </div>
   )

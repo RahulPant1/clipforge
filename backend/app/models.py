@@ -716,11 +716,15 @@ class Shot(BaseModel):
     reference_image: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")  # approved keyframe for identity QA
     sounds: list[Annotated[str, Field(pattern=r"^[a-z_]{2,30}$")]] = Field(default_factory=list, max_length=3)
     # action sounds added by hand in the story editor (foley.CUES names; foley.py places and mixes them)
+    expressions: dict[str, Annotated[str, Field(pattern=r"^[a-z_]{2,20}$")]] = Field(default_factory=dict)
+    # cast id → face it makes in this shot (expressions.PRESETS name), warped onto the still before motion
 
     @model_validator(mode="after")
     def _speaker_in_shot(self):
         if len(set(self.cast)) != len(self.cast):
             raise ValueError("List each character once per shot")
+        if any(ident not in self.cast for ident in self.expressions):
+            raise ValueError("An expression must belong to a character in the shot")
         if self.speaker is not None and self.speaker not in self.cast:
             raise ValueError("The speaker must be one of the characters in the shot")
         return self

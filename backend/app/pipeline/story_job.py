@@ -114,6 +114,8 @@ def make(brief: str, cast_ids: list[str], out: Path, options: StoryOptions | Non
                                                          {ident: cast.get(ident).name for ident in cast_ids})
     plan, planned["scene_starts"] = coverage.closing(plan, planned["scene_starts"], planned["speakers"],
                                                      {ident: cast.get(ident).name for ident in cast_ids})
+    if settings.story_expressions and planned.get("moods"):  # after coverage: it re-plans the shots
+        plan = story.assign_expressions(plan, planned["scene_starts"], planned["speakers"], planned["moods"])
     if options.motion in ("ltx", "wan"):  # the cut is checked as AI motion (shots.qa_kind)
         plan = [shot.model_copy(update={"render": "ltx"}) for shot in plan]
     planned["shots"] = [shot.model_dump() for shot in plan]
@@ -223,6 +225,60 @@ def _stills(out: Path, planned: dict, plan, indices: list[int], options: StoryOp
         prompts[i] = requests[i].prompt
         marks[i] = item.get("mouths") or None  # design characters: where each mouth is in the still
         planned.setdefault("boxes", [None] * len(plan))[i] = item.get("boxes") or None  # for the identity check
+        _per_shot(planned, "base_images", len(plan))[i] = item["id"]  # the still before any expression
+    _faces(planned, plan, list(made), report)
+
+
+def _per_shot(planned: dict, key: str, count: int) -> list:
+    values = planned.setdefault(key, [None] * count)
+    values.extend([None] * (count - len(values)))
+    return values
+
+
+def _faces(planned: dict, plan, indices: list[int], report) -> None:
+    """Expressions (shot.expressions) warped onto the base stills of `indices` → planned["images"]; a shot without
+    any gets its base still back. The speaker keeps a closed mouth (the talking shot moves the lips). LivePortrait
+    missing or failing → the design faces, never a failed story (noted in planned["expression_note"])."""
+    from PIL import Image
+
+    from . import composite, expressions, visuals
+
+    bases = _per_shot(planned, "base_images", len(plan))
+    wanted = []
+    for i in indices:
+        bases[i] = bases[i] or planned["images"][i]
+        planned["images"][i] = bases[i]
+        if plan[i].expressions and bases[i]:
+            wanted.append(i)
+    if not wanted:
+        return
+    problem = expressions.available()
+    if problem:
+        planned["expression_note"] = problem
+        return
+    report("images", 0.4, f"Expressions on {len(wanted)} shot{'s' if len(wanted) != 1 else ''}")
+    work = []
+    for i in wanted:
+        still = Image.open(visuals.image_path(bases[i])).convert("RGB")
+        faces = []
+        for ident, name in plan[i].expressions.items():
+            if name not in expressions.PRESETS:
+                continue
+            box = expressions.face_in_still(still, ((planned.get("boxes") or [None] * len(plan))[i] or {}).get(ident),
+                                            ((planned.get("mouth_marks") or [None] * len(plan))[i] or {}).get(ident))
+            if box:
+                faces.append((box, expressions.edit_for(name, speaking=ident == plan[i].speaker)))
+        work.append((i, still, faces))
+    try:
+        edited = expressions.warp([(still, faces) for _, still, faces in work])
+    except RuntimeError as error:
+        log.warning("Expressions skipped: %s", error)
+        planned["expression_note"] = str(error)[:300]
+        return
+    planned.pop("expression_note", None)
+    for (i, _, faces), picture in zip(work, edited, strict=True):
+        if faces:
+            planned["images"][i] = composite._save_png(picture)
 
 
 def _link_stills(out: Path, planned: dict) -> None:
@@ -250,7 +306,8 @@ def _motion(planned: dict, plan, indices: list[int], meta: dict, options: StoryO
     if options.motion in animate.ENGINES:
         report("motion", 0.45, f"Animating {len(indices)} shots ({options.motion.upper()})")
         moved = animate.animate_many(
-            [(planned["images"][i], planned["prompts"][i], lengths[i]) for i in indices], engine=options.motion,
+            [(planned["images"][i], _with_faces(planned["prompts"][i], plan[i]), lengths[i]) for i in indices],
+            engine=options.motion,
             seed=planned["seed"] + 1000 * max(planned["revisions"][i] for i in indices), attempts=options.attempts,
             portraits=[shots.portraits(plan[i]) for i in indices],
             variant=max(planned["revisions"][i] for i in indices),
@@ -270,6 +327,22 @@ def _motion(planned: dict, plan, indices: list[int], meta: dict, options: StoryO
             planned["motion"][i] = {"asset": visuals.save(planned["images"][i], move)["id"], "name": None}
 
 
+def _with_faces(prompt: str, shot) -> str:
+    """The shot's expressions in words, after its prompt (motion only: the stills keep their own prompts)."""
+    from . import cast, expressions
+
+    if not shot.expressions:
+        return prompt
+    names = {}
+    for ident in shot.expressions:
+        try:
+            names[ident] = cast.get(ident).name
+        except KeyError:
+            names[ident] = ident
+    words = expressions.motion_words(shot.expressions, names)
+    return f"{prompt.rstrip('. ')}, {words}" if words else prompt
+
+
 def _speak(planned: dict, plan, indices: list[int], meta: dict, edges: list[float], report) -> list[int]:
     """S2V for speaking shots → planned["motion"][i] with engine "s2v"; returns the shots that failed (they get
     ordinary motion + the painted mouth instead, so one bad shot never stops a story)."""
@@ -286,7 +359,8 @@ def _speak(planned: dict, plan, indices: list[int], meta: dict, edges: list[floa
                                   edges)
             wav = talking.voice_for(narration, edges[i], edges[i + 1], gates, Path(folder) / f"voice-{i}.wav")
             animated = cast.get(plan[i].speaker).kind == "animated"  # hold the cartoon look (no freckles, pores)
-            prompt = f"{planned['prompts'][i].rstrip('. ')}. {talking.CARTOON}" if animated else planned["prompts"][i]
+            prompt = _with_faces(planned["prompts"][i], plan[i])
+            prompt = f"{prompt.rstrip('. ')}. {talking.CARTOON}" if animated else prompt
             items.append((planned["images"][i], prompt, wav, edges[i + 1] - edges[i]))
         made = talking.speak_many(items, seed=planned["seed"] + 1000 * max(planned["revisions"][i] for i in indices),
                                   variant=max(planned["revisions"][i] for i in indices),
@@ -459,9 +533,9 @@ def sound_cues(planned: dict, plan, meta: dict) -> list[dict]:
     return foley.cues_for(plan, planned["scene_starts"], meta["lines"], meta["duration"], planned.get("sound_off"))
 
 
-EDITS = ("line", "regenerate", "shot", "cut", "delete", "add", "sound")
+EDITS = ("line", "regenerate", "shot", "cut", "delete", "add", "sound", "expression")
 PER_SHOT = ("images", "motion", "assets", "talk", "revisions", "prompts", "mouth_marks", "boxes", "identity",
-            "sound_off")
+            "sound_off", "base_images")
 
 
 def edit(out: Path, change: dict, progress=None) -> dict:
@@ -473,6 +547,7 @@ def edit(out: Path, change: dict, progress=None) -> dict:
       delete      {shot}: the shot before it (or after, for the first) covers its lines
       add         {line, kind?, action?}: a new shot from that line, on the same set
       sound       {shot, cue, on}: switch a shot's action sound on/off, or add any library sound (re-cut only)
+      expression  {shot, cast, name}: the face a character makes ("" = the design's own) on the same still → motion
     Nothing on disk changes unless the whole edit succeeds (story.json and the stills are written at the end)."""
     from ..models import Shot
     from . import script_short, shots
@@ -562,12 +637,12 @@ def edit(out: Path, change: dict, progress=None) -> dict:
                                    "speaker": speaker if speaker in visible and kind not in ("reaction",
                                                                                               "establishing") else None,
                                    "look": next((s.look for s in plan if s.cast == visible and s.look), base.look),
-                                   "action": change.get("action") or base.action})
+                                   "action": change.get("action") or base.action, "expressions": {}})
         plan.insert(index, new)
         starts.insert(index, line)
         for key, empty in (("images", None), ("motion", None), ("assets", None), ("talk", None), ("revisions", 0),
                            ("prompts", ""), ("mouth_marks", None), ("boxes", None), ("identity", None),
-                           ("sound_off", [])):
+                           ("sound_off", []), ("base_images", None)):
             planned.setdefault(key, [empty] * count).insert(index, empty)
         stills, motion, talk = {index}, {index}, {index - 1, index}
     elif op == "sound":
@@ -588,6 +663,21 @@ def edit(out: Path, change: dict, progress=None) -> dict:
             ruled = cue in foley.match(shot.action, shot.location)
             off[index] = sorted(set(off[index]) | {cue}) if ruled else sorted(set(off[index]) - {cue})
         plan[index] = shot.model_copy(update={"sounds": added})
+    elif op == "expression":
+        from . import expressions
+
+        index, ident, name = shot_index(), change.get("cast"), change.get("name") or ""
+        if ident not in plan[index].cast or (name and name not in expressions.PRESETS):
+            raise ValueError("Choose a character in the shot and one of the expressions")
+        if name:
+            problem = expressions.available()
+            if problem:
+                raise ValueError(problem)
+        faces = {key: value for key, value in plan[index].expressions.items() if key != ident}
+        plan[index] = plan[index].model_copy(update={"expressions": {**faces, **({ident: name} if name else {})}})
+        _faces(planned, plan, [index], report)  # the same picture, a new face: no new still is drawn
+        motion.add(index)
+        talk.add(index)
     planned["shots"] = [shot.model_dump() for shot in plan]
     planned["problems"] = shots.check(plan)
     if stills:
@@ -597,7 +687,8 @@ def edit(out: Path, change: dict, progress=None) -> dict:
         _check_identity(planned, plan, sorted(motion), meta, options, report)
     _talk(planned, plan, sorted(talk), meta, options, report)
     planned.setdefault("edits", []).append({"op": op, "at": round(time.time()), **{
-        key: value for key, value in change.items() if key in ("shot", "line", "what", "kind", "look")}})
+        key: value for key, value in change.items()
+        if key in ("shot", "line", "what", "kind", "look", "cast", "name")}})
     return _finish(out, planned, plan, meta, report)
 
 

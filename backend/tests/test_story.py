@@ -184,3 +184,25 @@ def test_a_reversed_ending_is_caught_even_when_every_event_happens():
     assert any("Tiko holds the lopsided cake" in item and "LAST two lines" in item for item in missing)
     assert any("order" in item for item in missing)
 
+
+
+def test_moods_follow_the_split_lines_and_become_shot_faces():
+    from app.pipeline import expressions
+
+    raw = {**RAW, "lines": [{"speaker": "asha", "text": "Wait. Is that your password?", "mood": "surprised"},
+                            {"speaker": "kabir", "text": "Obviously.", "mood": "wink"},
+                            {"speaker": "asha", "text": "Anyone can read it."},
+                            {"speaker": "kabir", "text": "Fine, a manager it is.", "mood": "grumpy"}]}
+    result = story.build(raw, ["asha", "kabir"])
+    assert result["moods"] == ["surprised", "surprised", "wink", "neutral", "neutral"]  # split line: both parts
+    assert set(story.MOODS) - {"neutral"} <= set(expressions.PRESETS)
+    plan = [Shot(kind="close_up", cast=["asha"], speaker="asha"), Shot(kind="reaction", cast=["asha"]),
+            Shot(kind="two_shot", cast=["asha", "kabir"]), Shot(kind="close_up", cast=["kabir"], speaker="kabir",
+                                                                 expressions={"kabir": "sad"})]
+    faces = [s.expressions for s in story.assign_expressions(plan, [0, 2, 3, 2], result["speakers"],
+                                                               ["surprised", "surprised", "wink", "neutral", "x"])]
+    # speaker makes the line's face; the listener reacts to Kabir's wink (happy); a silent two-shot on a neutral
+    # line stays; a face chosen by hand is kept
+    assert faces == [{"asha": "surprised"}, {"asha": "happy"}, {}, {"kabir": "sad"}]
+    with pytest.raises(ValueError):
+        Shot(kind="close_up", cast=["asha"], expressions={"kabir": "happy"})

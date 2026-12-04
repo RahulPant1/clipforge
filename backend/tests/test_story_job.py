@@ -233,3 +233,56 @@ def test_a_drifted_character_is_rendered_again_and_the_closer_take_kept(monkeypa
     story_job._check_identity(planned, plan, [0], {}, story_job.StoryOptions(), lambda *a: None)
     assert planned["motion"][0]["name"] == "a"
     assert story_job.identity_flags(planned) == [{"shot": 1, "scores": {"zara": 0.93, "tiko": 0.70}}]
+
+
+def test_expression_edit_warps_the_same_still_and_remakes_its_motion(story_folder, monkeypatch, tmp_path):
+    from PIL import Image
+
+    from app.pipeline import composite, expressions, visuals
+
+    folder, calls = story_folder
+    stills = tmp_path / "stills"
+    stills.mkdir()
+    for ident in "abc":
+        Image.new("RGB", (200, 300), "grey").save(stills / f"{ident}.png")
+    monkeypatch.setattr(visuals, "image_path", lambda ident: stills / f"{ident}.png")
+    monkeypatch.setattr(expressions, "available", lambda: None)
+    monkeypatch.setattr(expressions, "face_in_still", lambda still, box, mouth: (10, 10, 80))
+    warped = []
+    monkeypatch.setattr(expressions, "warp", lambda items: warped.append(items) or [s for s, _ in items])
+    monkeypatch.setattr(composite, "_save_png", lambda picture: "faced")
+    story_job.edit(folder, {"op": "expression", "shot": 1, "cast": "zara", "name": "laugh"})
+    story = saved(folder)
+    assert story["shots"][1]["expressions"] == {"zara": "laugh"}
+    assert story["images"][1] == "faced" and story["base_images"][1] == "b"  # the original still is kept
+    (_, faces), = warped[0]
+    assert "mouth_open" not in faces[0][1]["controls"]  # Zara speaks in shot 2: her mouth stays closed
+    assert calls["stills"] == [] and calls["motion"] == [[1]] and calls["talk"] == [[1]]
+    story_job.edit(folder, {"op": "expression", "shot": 1, "cast": "zara", "name": ""})  # back to her own face
+    story = saved(folder)
+    assert story["shots"][1]["expressions"] == {} and story["images"][1] == "b"
+    with pytest.raises(ValueError):
+        story_job.edit(folder, {"op": "expression", "shot": 1, "cast": "tiko", "name": "happy"})  # not in the shot
+    monkeypatch.setattr(expressions, "available", lambda: "LivePortrait is not installed")
+    with pytest.raises(ValueError, match="LivePortrait"):
+        story_job.edit(folder, {"op": "expression", "shot": 1, "cast": "zara", "name": "happy"})
+
+
+def test_a_failing_liveportrait_keeps_the_design_faces(monkeypatch):
+    from app.models import Shot
+    from app.pipeline import expressions, visuals
+
+    planned = {"images": ["a"], "boxes": [{"zara": [0, 0, 1, 1]}], "mouth_marks": [None]}
+    plan = [Shot(kind="close_up", cast=["zara"], expressions={"zara": "happy"})]
+    monkeypatch.setattr(expressions, "available", lambda: None)
+    monkeypatch.setattr(visuals, "image_path", lambda ident: __import__("pathlib").Path("/nonexistent"))
+    from PIL import Image
+    monkeypatch.setattr(Image, "open", lambda path: Image.new("RGB", (100, 100)))
+    monkeypatch.setattr(expressions, "face_in_still", lambda still, box, mouth: (0, 0, 50))
+
+    def broken(items):
+        raise RuntimeError("LivePortrait failed: CUDA")
+
+    monkeypatch.setattr(expressions, "warp", broken)
+    story_job._faces(planned, plan, [0], lambda *a: None)
+    assert planned["images"] == ["a"] and "CUDA" in planned["expression_note"]

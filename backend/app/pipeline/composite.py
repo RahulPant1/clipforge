@@ -164,27 +164,39 @@ def build_designs(members: list[CastMember]) -> list[CastMember]:
 
 
 def finish_designs(pairs: list[tuple[CastMember, str]]) -> list[CastMember]:
-    """A finished design sheet per member (generated, or made from photos by characters.py) → portrait from its head
-    crop (img2img 0.3) → saved with images [sheet, portrait] → 2x sheet → mouth mark when YuNet finds the face."""
-    crops = []
-    for _, sheet in pairs:
-        with Image.open(visuals.image_path(sheet)) as picture:
-            crops.append(_save_png(head_crop(matte(picture))))
-    refined = visuals.generate([VisualPrompt(
-        prompt=f"{cast.style_prompt(member)}, close-up character portrait, head and shoulders, {member.description}, "
-               f"plain light grey background", reference_image=crop, denoise=0.3, seed=member.seed + 1)
-        for (member, _), crop in zip(pairs, crops, strict=True)])
+    """A finished design sheet per member (generated, or made from photos by characters.py) → 2x sheet (when the
+    upscaler is installed; close-ups crop it) → portrait = the head square CUT from that sheet (no redraw) → images
+    [sheet, portrait(, 2x)] → mouth mark when YuNet finds the face. The portrait used to be an img2img 0.3 redraw
+    of the head crop: it roughened and aged photo-made characters and drifted from the sheet the shots use."""
+    hires = visuals.upscale_existing([sheet for _, sheet in pairs]) if visuals.upscale_setup() is None else []
     built = []
-    for (member, sheet), portrait, crop in zip(pairs, refined, crops, strict=True):
-        visuals.discard(crop)
-        if "error" in portrait:
-            raise RuntimeError(f"{member.name}: {portrait['error']}")
-        mouth = member.mouth or find_mouth(portrait["id"])
-        built.append(cast.save(member.model_copy(update={"images": [sheet, portrait["id"]], "mouth": mouth})))
-    if visuals.upscale_setup() is None:  # close-ups crop the 2x sheet (images[2])
-        hires = {member.id: member for member in build_hires(built)}
-        built = [hires.get(member.id, member) for member in built]
+    for index, (member, sheet) in enumerate(pairs):
+        big = hires[index] if index < len(hires) else None
+        portrait = portrait_from(big or sheet)
+        mouth = member.mouth or find_mouth(portrait)
+        images = [sheet, portrait, *([big] if big else [])]
+        built.append(cast.save(member.model_copy(update={"images": images, "mouth": mouth})))
     return built
+
+
+def portrait_from(sheet: str) -> str:
+    """The head-and-shoulders square of a design sheet's cut-out on the sheet grey, 1024 px — the exact pixels the
+    close-ups use (same head-square geometry, so mouth marks still fit)."""
+    with Image.open(visuals.image_path(sheet)) as picture:
+        return _save_png(head_crop(matte(picture)))
+
+
+def recrop_portraits(ids: list[str] | None = None) -> list[dict]:
+    """Existing design characters: replace the redrawn portrait (images[1]) with the crop of their sheet (2x when
+    present). The old portrait file is kept (not deleted): put its id back in data/cast.json to undo."""
+    changed = []
+    for member in cast.members():
+        if not member.design or len(member.images) < 2 or (ids and member.id not in ids):
+            continue
+        portrait = portrait_from(sheet_id(member))
+        cast.save(member.model_copy(update={"images": [member.images[0], portrait, *member.images[2:]]}))
+        changed.append({"id": member.id, "old": member.images[1], "new": portrait})
+    return changed
 
 
 def find_mouth(portrait: str) -> list[float] | None:
@@ -467,3 +479,20 @@ def png_bytes(picture: Image.Image) -> bytes:
     buffer = BytesIO()
     picture.save(buffer, format="PNG")
     return buffer.getvalue()
+
+
+def main(argv=None) -> int:
+    """python -m app.pipeline.composite --recrop-portraits [id ...]"""
+    import argparse
+    import json
+
+    parser = argparse.ArgumentParser(description=main.__doc__)
+    parser.add_argument("--recrop-portraits", nargs="*", metavar="ID", help="design characters (all when empty)")
+    args = parser.parse_args(argv)
+    if args.recrop_portraits is not None:
+        print(json.dumps(recrop_portraits(args.recrop_portraits or None), indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

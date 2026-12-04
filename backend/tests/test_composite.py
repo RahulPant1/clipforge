@@ -208,3 +208,22 @@ def test_light_match_tints_toward_the_set_without_redrawing():
     assert (a[..., 3] == np.asarray(piece)[..., 3]).all()  # the silhouette is untouched
     edge, middle = a[150, 22, :3], a[centre][:3]
     assert np.abs(edge - (250, 200, 120)).sum() < np.abs(middle - (250, 200, 120)).sum()  # set light wraps the edge
+
+
+def test_portrait_is_cut_from_the_sheet_without_a_redraw(monkeypatch, tmp_path):
+    """Photo characters came out aged/rough from the old img2img portrait: the portrait is now the sheet's head."""
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    composite._mattes.clear()
+    member = CastMember(id="b", name="B", kind="animated", description="x", design=True)
+    monkeypatch.setattr(cast, "save", lambda m: m)
+    monkeypatch.setattr(visuals, "generate", lambda prompts, **kw: (_ for _ in ()).throw(AssertionError("redraw")))
+    monkeypatch.setattr(visuals, "upscale_setup", lambda: None)
+    monkeypatch.setattr(visuals, "upscale_existing",
+                        lambda ids: [save(Image.open(visuals.image_path(i)).resize((1536, 2048))) for i in ids])
+    monkeypatch.setattr(composite, "find_mouth", lambda portrait: [0.5, 0.6, 0.1])
+    built = composite.finish_designs([(member, save(sheet((200, 80, 40))))])[0]
+    assert len(built.images) == 3 and built.mouth == [0.5, 0.6, 0.1]
+    with Image.open(visuals.image_path(built.images[1])) as portrait:
+        pixels = np.asarray(portrait.convert("RGB")).astype(int)
+    assert portrait.size == (1024, 1024)
+    assert (np.abs(pixels - (200, 80, 40)).sum(axis=2) < 30).mean() > 0.1  # the sheet's own head colour

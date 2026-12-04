@@ -408,8 +408,8 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         matte() (rembg's human model fails on animals/robots; sheet modelled per row from the left/right
                         edges so the generator's floor band is background; threshold 3× the sheet's edge noise, 10-32 —
                         a fixed 32 lost pastel Momo; contact shadow and sheet seen between the legs dropped, pale face
-                        markings kept) → head_crop() (head mass centre, not extremes: Basil's spyglass) → portrait
-                        redetailed FROM the sheet (img2img 0.3). Shots are composed, never redrawn: ONE set per
+                        markings kept) → head_crop() (head mass centre, not extremes: Basil's spyglass) → portrait =
+                        the head square CUT from the (2x) sheet, no redraw (portrait_from). Shots are composed, never redrawn: ONE set per
                         location for the whole story (FLUX when installed; set_prompt() = environment art, interior/
                         exterior from ambient_bed.kind_for, cast names stripped — at CFG 1 "no people" ADDED people and
                         the character style drew figures; best-of 3 with rembg finding nobody, EMPTY_MAX); close kinds
@@ -418,9 +418,10 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         CastMember.height, never overlapping) + contact shadow → SDXL pass at HARMONIZE 0.3 →
                         animate.py moves it. Close-ups = a crop of the SAME 2x sheet the wides use (images[2], made by
                         visuals.upscale_existing: Real-ESRGAN x4 → half, no redraw; build_hires(), also at the end of
-                        build_designs). The old redrawn portrait (img2img 0.3, images[1]) made close-ups a different,
-                        less cute character (user review of "Rhyme Time"); it stays for thumbnails and mouth marks
-                        (same head-square geometry). Mattes cached per sheet (_matte_of). story_job routes all-design
+                        build_designs). Portraits (images[1], thumbnails + mouth marks) are crops of that sheet too: the
+                        old img2img 0.3 portrait made close-ups less cute ("Rhyme Time") and aged/roughened photo-made
+                        characters (2026-12-04; `python -m app.pipeline.composite --recrop-portraits` re-crops old ones,
+                        old files kept). Mattes cached per sheet (_matte_of). story_job routes all-design
                         shots here, and so does Content Studio: storyboard_jobs sends scenes whose shot cast is all
                         design characters to shot_images (sets kept in the draft's image-job record across generations);
                         ScriptVisuals.jsx "Characters in this scene" picker (≤ 2, framing wide/close-up/two-shot, the
@@ -1153,8 +1154,8 @@ Gemma (cast --describe), and the whole design-character pipeline (composite.py, 
     data/characters/tasks, a restart marks them failed; one step per character at a time → 409).
   - Dropped after measuring (see character_studio.py): expression sheets and a turnaround via Lightning img2img — near-
     identical faces at 0.45/0.6, no turn at 0.6/0.75. Need a masked face repaint or an instruction-editing model.
-  Open: a held object in the photo is only warned about (not masked); the portrait's img2img 0.3 redetail ages/roughens
-  photo characters (thumbnails only; close-ups crop the 2x sheet); the similarity scores of item 6; a real trial with
+  Open: a held object in the photo is only warned about (not masked); [x] the aging/roughening portrait
+  (2026-12-04: portraits are now crops of the 2x sheet, all 12 design characters re-cropped, mouth marks checked); the similarity scores of item 6; a real trial with
   the user's own photos (with consent) and a two-person scene through Stories.
 - [ ] **1. Consent + people.** A person record per real person (name, photos, consent_at — like tts.create's voice
   consent); no character is built without recorded consent; only people who agreed, never public figures; photos and

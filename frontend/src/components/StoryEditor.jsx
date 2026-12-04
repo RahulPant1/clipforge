@@ -27,7 +27,7 @@ function LineRow({ line, index, names, busy, canAddShot, onSave, onAddShot }) {
   )
 }
 
-function ShotCard({ story, plan, index, shot, starts, lines, names, busy, edit }) {
+function ShotCard({ story, plan, index, shot, starts, lines, names, busy, edit, library }) {
   const [kind, setKind] = useState(shot.kind)
   const [look, setLook] = useState('')
   const [action, setAction] = useState(shot.action || '')
@@ -36,9 +36,12 @@ function ShotCard({ story, plan, index, shot, starts, lines, names, busy, edit }
   const last = index + 1 < starts.length ? starts[index + 1] : lines.length
   const reframed = kind !== shot.kind || look || action.trim() !== (shot.action || '')
   const talk = plan.talk?.[index]
-  const sounds = [  // action sounds that play here, then the ones switched off (so they can come back)
+  const sounds = [  // action sounds that play here, hand-added ones, then the ones switched off (to bring back)
     ...(plan.sound_cues || []).filter((c) => c.shot === index).map((c) => [c.cue, true]),
+    ...(shot.sounds || []).filter((cue) => !(plan.sound_cues || []).some((c) => c.shot === index && c.cue === cue))
+      .map((cue) => [cue, true]),
     ...(plan.sound_off?.[index] || []).map((cue) => [cue, false])]
+  const addable = (library || []).filter((cue) => !sounds.some(([name]) => name === cue))
   return (
     <section className="editor-shot">
       <img src={api.storyFile(story.id, `shot-${index + 1}.png`) + `?v=${plan.version || 0}`} alt=""
@@ -67,13 +70,19 @@ function ShotCard({ story, plan, index, shot, starts, lines, names, busy, edit }
           <button type="button" className="btn ghost small danger" disabled={busy || starts.length === 1}
             onClick={() => edit({ op: 'delete', shot: index })}>Delete shot</button>
         </div>
-        {sounds.length > 0 && <div className="row-btns editor-actions" aria-label="Sound effects">
+        {(sounds.length > 0 || addable.length > 0) && <div className="row-btns editor-actions"
+          aria-label="Sound effects">
           <span className="small muted">Sounds:</span>
           {sounds.map(([cue, on]) => (
             <label key={cue} className="small" title={on ? 'Plays in this shot' : 'Switched off'}>
               <input type="checkbox" checked={on} disabled={busy}
                 onChange={(e) => edit({ op: 'sound', shot: index, cue, on: e.target.checked })} />
               {' '}{cue.replace('_', ' ')}</label>))}
+          {addable.length > 0 && <select value="" disabled={busy} aria-label="Add a sound"
+            onChange={(e) => e.target.value && edit({ op: 'sound', shot: index, cue: e.target.value, on: true })}>
+            <option value="">+ Add a sound</option>
+            {addable.map((cue) => <option key={cue} value={cue}>{cue.replace('_', ' ')}</option>)}
+          </select>}
         </div>}
         <details>
           <summary>Re-frame this shot</summary>
@@ -94,7 +103,7 @@ function ShotCard({ story, plan, index, shot, starts, lines, names, busy, edit }
   )
 }
 
-export default function StoryEditor({ story, cast, onChanged }) {
+export default function StoryEditor({ story, cast, sounds, onChanged }) {
   const [plan, setPlan] = useState(null)
   const [error, setError] = useState('')
   const busy = story.status === 'editing'
@@ -132,7 +141,7 @@ export default function StoryEditor({ story, cast, onChanged }) {
       {error && <p className="banner error">{error}</p>}
       {plan.shots.map((shot, index) => (
         <ShotCard key={`${index}-${plan.version}`} story={story} plan={plan} index={index} shot={shot}
-          starts={plan.scene_starts} lines={plan.lines} names={names} busy={busy} edit={edit} />
+          starts={plan.scene_starts} lines={plan.lines} names={names} busy={busy} edit={edit} library={sounds} />
       ))}
     </div>
   )

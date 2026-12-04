@@ -101,17 +101,25 @@ def available() -> bool:
     return root().is_dir() and any(root().glob("kenney-*/*.ogg"))
 
 
-def match(action: str, location: str = "") -> list[str]:
-    """Cue names for a shot's action text (no duplicates, rule order, ≤ PER_SHOT)."""
+CHOOSABLE = [name for name in CUES if name not in ("error", "wood")]  # names the editor offers to add
+
+
+def chosen(sounds) -> list[str]:
+    """Hand-added sound names that the library knows (others dropped), no duplicates."""
+    return [name for name in dict.fromkeys(sounds or []) if name in CUES]
+
+
+def match(action: str, location: str = "", sounds=None) -> list[str]:
+    """Cue names for a shot: hand-added `sounds` first, then the action-text rules (no duplicates, ≤ PER_SHOT).
+    The story writer does NOT choose sounds: measured on two briefs with qwen3:8b it gave quiet actions sounds
+    ("points at the vase" → clink, "wipes flour" → splash); the verb rules were right more often."""
+    outside = any(word in (location or "").lower() for word in OUTSIDE)
     found = []
-    for pattern, cue in _RULES:
-        if pattern.search(action or "") and cue not in found:
-            if cue == "footsteps" and any(word in (location or "").lower() for word in OUTSIDE):
-                cue = "footsteps_outside"
+    for cue in [*chosen(sounds), *(cue for pattern, cue in _RULES if pattern.search(action or ""))]:
+        cue = "footsteps_outside" if cue == "footsteps" and outside else cue
+        if cue not in found:
             found.append(cue)
-        if len(found) >= PER_SHOT:
-            break
-    return found
+    return found[:PER_SHOT]
 
 
 def cues_for(plan, starts: list[int], lines: list[dict], duration: float,
@@ -124,7 +132,13 @@ def cues_for(plan, starts: list[int], lines: list[dict], duration: float,
         begin = 0.0 if index == 0 else lines[starts[index]]["start"]
         end = lines[starts[index + 1]]["start"] if index + 1 < len(plan) else duration
         muted = set((off or [])[index] if off and index < len(off) else [])
-        for number, cue in enumerate(match(getattr(shot, "action", ""), getattr(shot, "location", ""))):
+        action = getattr(shot, "action", "")
+        names = match(action, getattr(shot, "location", ""), getattr(shot, "sounds", None))
+        before = plan[index - 1] if index else None
+        if before is not None and action and getattr(before, "action", "") == action:
+            earlier = set(chosen(getattr(before, "sounds", None)))  # one action split over shots: plays once
+            names = [name for name in chosen(getattr(shot, "sounds", None)) if name not in earlier]
+        for number, cue in enumerate(names):
             if cue in muted:
                 continue
             t = begin + LEAD + 0.9 * number

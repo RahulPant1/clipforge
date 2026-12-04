@@ -472,7 +472,7 @@ def edit(out: Path, change: dict, progress=None) -> dict:
       cut         {shot, line}: the shot starts at another line (its neighbour gives or takes the lines)
       delete      {shot}: the shot before it (or after, for the first) covers its lines
       add         {line, kind?, action?}: a new shot from that line, on the same set
-      sound       {shot, cue, on}: switch one of the shot's action sounds on or off (re-cut only)
+      sound       {shot, cue, on}: switch a shot's action sound on/off, or add any library sound (re-cut only)
     Nothing on disk changes unless the whole edit succeeds (story.json and the stills are written at the end)."""
     from ..models import Shot
     from . import script_short, shots
@@ -578,7 +578,16 @@ def edit(out: Path, change: dict, progress=None) -> dict:
             raise ValueError("Choose one of the shot's sounds and whether it plays")
         off = planned.setdefault("sound_off", [[] for _ in range(count)])
         off.extend([] for _ in range(count - len(off)))
-        off[index] = sorted(set(off[index]) - {cue}) if change["on"] else sorted(set(off[index]) | {cue})
+        shot = plan[index]
+        added = [name for name in shot.sounds if name != cue]
+        if change["on"]:  # back on, or added by hand (hand-added sounds come first)
+            off[index] = sorted(set(off[index]) - {cue})
+            if cue not in foley.match(shot.action, shot.location):
+                added = [cue, *added][:3]
+        else:
+            ruled = cue in foley.match(shot.action, shot.location)
+            off[index] = sorted(set(off[index]) | {cue}) if ruled else sorted(set(off[index]) - {cue})
+        plan[index] = shot.model_copy(update={"sounds": added})
     planned["shots"] = [shot.model_dump() for shot in plan]
     planned["problems"] = shots.check(plan)
     if stills:

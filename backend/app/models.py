@@ -3,7 +3,7 @@ import math
 import uuid
 from datetime import UTC, datetime
 from enum import Enum
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -714,6 +714,8 @@ class Shot(BaseModel):
     action: str = Field("", max_length=600)
     render: ShotRender = "still"
     reference_image: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")  # approved keyframe for identity QA
+    sounds: list[Annotated[str, Field(pattern=r"^[a-z_]{2,30}$")]] = Field(default_factory=list, max_length=3)
+    # action sounds added by hand in the story editor (foley.CUES names; foley.py places and mixes them)
 
     @model_validator(mode="after")
     def _speaker_in_shot(self):

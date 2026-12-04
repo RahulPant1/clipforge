@@ -58,7 +58,9 @@ export default function StoryStudio({ openId = null }) {
   useEffect(() => { if (openId) setOpen(openId) }, [openId])  // opened from the Projects home
   const [error, setError] = useState('')
 
-  const refresh = () => api.stories().then((data) => setStories(data.items)).catch(() => {})
+  const [sounds, setSounds] = useState([])
+  const refresh = () => api.stories().then((data) => { setStories(data.items); setSounds(data.sounds || []) })
+    .catch(() => {})
   const loadShows = () => api.series().then((data) => setShows(data.items)).catch(() => {})
   useEffect(() => {
     api.cast().then((data) => setCast(data.items)).catch((e) => setError(e.message))
@@ -174,7 +176,7 @@ export default function StoryStudio({ openId = null }) {
         {current.status === 'failed' && <p className="banner error">This story stopped: {current.error}</p>}
         {['done', 'editing'].includes(current.status) && current.result && <>
           <Result story={current} />
-          <StoryEditor story={current} cast={cast} onChanged={refresh} />
+          <StoryEditor story={current} cast={cast} sounds={sounds} onChanged={refresh} />
         </>}
       </section>}
 

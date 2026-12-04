@@ -183,3 +183,4 @@ def test_a_reversed_ending_is_caught_even_when_every_event_happens():
     missing = story.missing_beats("brief", "A.\nB.\nC.", Checker())
     assert any("Tiko holds the lopsided cake" in item and "LAST two lines" in item for item in missing)
     assert any("order" in item for item in missing)
+

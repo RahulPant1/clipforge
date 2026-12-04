@@ -33,9 +33,20 @@ def test_cues_sit_after_shot_starts_avoid_onsets_and_duck_under_speech():
     assert foley.cues_for(plan, [0, 1, 2], lines, 6.0, off=[["whir"], [], []])[0]["cue"] == "puff"
 
 
+def test_writer_sounds_come_first_and_a_continued_action_plays_once():
+    lines = [{"start": 0.0, "end": 0.5}, {"start": 2.0, "end": 2.5}, {"start": 4.0, "end": 4.5}]
+    stir = SimpleNamespace(action="stirs the batter slowly", location="kitchen", sounds=["clink", "kazoo"])
+    plan = [stir, SimpleNamespace(**vars(stir)), shot("walks to the door")]
+    cues = foley.cues_for(plan, [0, 1, 2], lines, 6.0)
+    assert [(c["cue"], c["shot"]) for c in cues] == [("clink", 0), ("footsteps", 2)]  # kazoo unknown → dropped
+    plan[1].sounds = ["bell"]  # added by hand on the continuation: it plays
+    assert "bell" in [c["cue"] for c in foley.cues_for(plan, [0, 1, 2], lines, 6.0)]
+    assert foley.match("walks", "park", ["footsteps"]) == ["footsteps_outside"]
+
+
 def test_cues_keep_a_gap_and_a_cap():
     lines = [{"start": float(i), "end": i + 0.1} for i in range(40)]
-    plan = [shot("knocks on the table") for _ in range(40)]
+    plan = [shot("knocks on the table" if i % 2 else "knocks on the door") for i in range(40)]
     cues = foley.cues_for(plan, list(range(40)), lines, 40.0)
     assert len(cues) == foley.MAX_CUES
     assert all(b["t"] - a["t"] >= foley.MIN_GAP for a, b in zip(cues, cues[1:], strict=False))
@@ -82,6 +93,9 @@ def test_sound_edit_switches_a_cue_off_and_on(story_folder):  # noqa: F811
     import pytest
 
     folder, calls = story_folder
+    planned = json.loads((folder / "story.json").read_text())
+    planned["shots"][1]["action"] = "whisks the batter"
+    (folder / "story.json").write_text(json.dumps(planned))
     story_job.edit(folder, {"op": "sound", "shot": 1, "cue": "whir", "on": False})
     assert json.loads((folder / "story.json").read_text())["sound_off"] == [[], ["whir"], []]
     assert calls["stills"] == calls["motion"] == calls["narrate"] == []  # a re-cut only
@@ -89,3 +103,13 @@ def test_sound_edit_switches_a_cue_off_and_on(story_folder):  # noqa: F811
     assert json.loads((folder / "story.json").read_text())["sound_off"] == [[], [], []]
     with pytest.raises(ValueError):
         story_job.edit(folder, {"op": "sound", "shot": 1, "cue": "kazoo", "on": True})
+
+
+def test_a_sound_can_be_added_by_hand_and_removed(story_folder):  # noqa: F811
+    folder, _ = story_folder
+    story_job.edit(folder, {"op": "sound", "shot": 2, "cue": "bell", "on": True})
+    saved = json.loads((folder / "story.json").read_text())
+    assert saved["shots"][2]["sounds"] == ["bell"] and saved["sound_off"][2] == []
+    story_job.edit(folder, {"op": "sound", "shot": 2, "cue": "bell", "on": False})
+    saved = json.loads((folder / "story.json").read_text())
+    assert saved["shots"][2]["sounds"] == [] and saved["sound_off"][2] == []  # not a rule cue: just gone

@@ -946,7 +946,9 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
 
     @app.get("/api/stories")
     def list_stories() -> dict:
-        return {"items": story_jobs.list()}
+        from .pipeline import foley
+
+        return {"items": story_jobs.list(), "sounds": foley.CHOOSABLE if foley.available() else []}
 
     @app.get("/api/stories/{ident}")
     def get_story(ident: str) -> dict:

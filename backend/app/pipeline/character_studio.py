@@ -6,7 +6,9 @@ data/characters/tasks/<id>.json, a restart marks unfinished tasks failed (like S
 
 Expression sheets and a turnaround were tried and dropped (measured on Zara): SDXL Lightning img2img of the portrait
 at 0.45 and 0.6 gave four near-identical faces (only the smile moved; earrings appeared at 0.6), and the sheet at
-0.6 / 0.75 never turned (lost the goggles at 0.75). They need a masked face repaint or an instruction-editing model.
+0.6 / 0.75 never turned (lost the goggles at 0.75). A masked face repaint was tried too (2026-12-04, SDXL and FLUX
+schnell): only "happy" works; surprised/sad either barely show or the model redraws the face (see CLAUDE.md). They
+need an instruction-editing model.
 test_clip()    a close-up of the character on a plain studio set (composite.shot_images) + one line in their voice →
                talking.speak_many (Wan S2V) → a 3-5 s talking clip to judge the character before using it in a story
 """

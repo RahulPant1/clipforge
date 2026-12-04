@@ -1154,6 +1154,13 @@ Gemma (cast --describe), and the whole design-character pipeline (composite.py, 
     data/characters/tasks, a restart marks them failed; one step per character at a time → 409).
   - Dropped after measuring (see character_studio.py): expression sheets and a turnaround via Lightning img2img — near-
     identical faces at 0.45/0.6, no turn at 0.6/0.75. Need a masked face repaint or an instruction-editing model.
+  Masked face repaint TRIED (2026-12-04, data/story-tests/expressions-trial: sheets + scripts): mask over eyes/brows/
+  mouth on the portrait (YuNet, else the mouth mark). SDXL Lightning 0.75/0.9: "happy" works (big smile, hair and
+  outline kept), surprised/sad barely show, Tiko's brown eyes turned green; zoomed crop + weighted words at 0.9/1.0:
+  the photo stand-in smiles, but Tiko was redesigned (a visor) and Zara's eyes mismatched; FLUX schnell 0.8 = no
+  expression, 0.95 = the expression but a tiny new character painted INSIDE the mask. Neither is an inpaint model, so
+  the context is not respected. Next only with an instruction-editing model (FLUX Kontext dev = non-commercial;
+  Qwen-Image-Edit Apache-2.0 but 20B: likely too big for 8 GB VRAM + 12 GB RAM) — not installed, not downloaded.
   Open: a held object in the photo is only warned about (not masked); [x] the aging/roughening portrait
   (2026-12-04: portraits are now crops of the 2x sheet, all 12 design characters re-cropped, mouth marks checked); the similarity scores of item 6; a real trial with
   the user's own photos (with consent) and a two-person scene through Stories.

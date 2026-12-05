@@ -733,14 +733,15 @@ def output_duration(job_dir: Path, clip: Clip) -> float:
     return script.track_duration if script and script.track_duration else clip.duration
 
 
-def scene_timing(job_dir: Path, clip: Clip, duration: float) -> list[tuple[float, float]]:
-    """Fit indexed cuts between user anchors on the narration timeline."""
+def scene_timing(job_dir: Path, clip: Clip, duration: float, manual: bool = True) -> list[tuple[float, float]]:
+    """Fit indexed cuts between user anchors on the narration timeline. manual=False: the automatic timing alone
+    (what the short would be without your anchors: compare_timing)."""
     from . import scenes
 
     index = scenes.load(job_dir)
     script = load(job_dir, clip.index)
     points = [(0.0, 0.0)]
-    for anchor in clip.options.dub_anchors:
+    for anchor in clip.options.dub_anchors if manual else []:
         source = anchor.source - clip.start
         if 0.05 <= source <= clip.duration - 0.05 and 0.05 <= anchor.narration <= duration - 0.05:
             points.append((source, anchor.narration))
@@ -766,3 +767,41 @@ def scene_timing(job_dir: Path, clip: Clip, duration: float) -> list[tuple[float
                 anchors.append((source, target))
         anchors.append(region_end)
     return anchors if len(anchors) > 2 else []
+
+
+def output_time(anchors: list[tuple[float, float]], source: float, stretch: float) -> float:
+    """Where clip-relative SOURCE time `source` plays in the output: piecewise linear between (source, output)
+    anchors, or a uniform stretch without them (render._retime_expression / f"{stretch}*PTS")."""
+    if not anchors:
+        return source * stretch
+    for (a, out_a), (b, out_b) in zip(anchors, anchors[1:], strict=False):
+        if source <= b or (b, out_b) == anchors[-1]:
+            return out_a + (source - a) * (out_b - out_a) / (b - a) if b > a else out_a
+    return anchors[-1][1]
+
+
+def compare_timing(job_dir: Path, clip: Clip) -> dict:
+    """Scene-aware pacing with and without your manual anchors, side by side: per scene cut inside the clip, its
+    output time each way, and each anchor. {"duration", "cuts": [{"source", "automatic", "manual", "shift"}],
+    "anchors": [{"source", "narration", "used"}], "automatic_anchors", "manual_anchors"} (SOURCE times are
+    absolute seconds; output times are seconds into the short)."""
+    from . import scenes
+
+    duration = output_duration(job_dir, clip)
+    stretch = duration / clip.duration if clip.duration > 0 else 1.0
+    auto = scene_timing(job_dir, clip, duration, manual=False)
+    mine = scene_timing(job_dir, clip, duration)
+    index = scenes.load(job_dir)
+    cuts = sorted({cut for cut in index.cuts if clip.start + 0.1 < cut < clip.end - 0.1}) if index else []
+    rows = []
+    for cut in cuts:
+        a = output_time(auto, cut - clip.start, stretch)
+        m = output_time(mine, cut - clip.start, stretch)
+        rows.append({"source": round(cut, 3), "automatic": round(a, 3), "manual": round(m, 3),
+                     "shift": round(m - a, 3)})
+    used = {round(source, 3) for source, _ in mine}
+    anchors = [{"source": a.source, "narration": a.narration, "used": round(a.source - clip.start, 3) in used}
+               for a in clip.options.dub_anchors]
+    return {"duration": round(duration, 3), "cuts": rows, "anchors": anchors,
+            "automatic_anchors": [[round(x, 3), round(y, 3)] for x, y in auto],
+            "manual_anchors": [[round(x, 3), round(y, 3)] for x, y in mine]}

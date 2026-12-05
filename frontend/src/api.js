@@ -132,6 +132,9 @@ export const api = {
   checkScriptCut: (body) => req('/script-shorts/check-cut', json('POST', body)),
   createScriptShort: (body) => req('/script-shorts', json('POST', body)),
   scriptShortFile: (id, name) => `/api/script-shorts/${id}/files/${name}`,
+  scriptThumbnails: (body) => req('/script-shorts/thumbnails', json('POST', body)),
+  chooseExportThumbnail: (id, body) => req(`/script-shorts/${id}/thumbnail`, json('POST', body)),
+  exportToShorts: (id, body) => req(`/script-shorts/${id}/to-shorts`, json('POST', body)),
   revoiceList: () => req('/revoice'),
   revoice: (id) => req(`/revoice/${id}`),
   createRevoice: (file, name, recorded = false) => {
@@ -211,6 +214,7 @@ export const api = {
     `/jobs/${id}/clips/${index}/dub/preview`, json('POST', { pacing, smart_max_seconds: smartMaxSeconds }),
   ),
   narrationOptions: () => req('/narration/options'),
+  dubTiming: (id, index) => req(`/jobs/${id}/clips/${index}/dub/timing`),
   exportPreview: (id, index, range) => req(`/jobs/${id}/clips/${index}/export-preview`, json('POST', range)),
   uploadBroll: (id, index, file) => {
     const body = new FormData()

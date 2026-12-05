@@ -737,3 +737,64 @@ def test_narration_comparison_flags_numbers_and_omissions():
     assert any("omitted words" in issue for issue in issues)
     assert narration_review.compare("A completed line.", None) == []
     assert narration_review.compare("A completed line.", "") == ["Whisper did not recognize speech in this take."]
+
+
+def test_timing_versions_show_where_each_cut_lands_with_and_without_anchors(tmp_path):
+    from app.pipeline import scenes
+
+    tone(tmp_path / "l0.wav", 3, freq=1000)
+    tone(tmp_path / "l1.wav", 1, freq=1000)
+    scenes.save(scenes.SceneIndex(mode="skipped", cuts=[2]), tmp_path)
+    dub.save(tmp_path, dub.assemble(tmp_path, DubScript(clip=1, voice="v", lines=[line(0, 0, 3), line(1, 2, 1)]),
+                                    0, 4))
+    clip = Clip(index=1, start=0, end=4, title="t", hook="", score=7, options=RenderOptions(
+        dub=True, dub_pacing="scene", dub_anchors=[SceneAnchor(source=2, narration=3.2),
+                                                   SceneAnchor(source=3.99, narration=5.99)]))
+    duration = dub.output_duration(tmp_path, clip)
+    found = dub.compare_timing(tmp_path, clip)
+    assert found["duration"] == pytest.approx(duration, abs=0.01)
+    automatic = dub.output_time(dub.scene_timing(tmp_path, clip, duration, manual=False), 2.0, duration / 4)
+    assert found["cuts"] == [{"source": 2, "automatic": pytest.approx(automatic, abs=0.01),
+                              "manual": pytest.approx(3.2, abs=0.01),
+                              "shift": pytest.approx(3.2 - automatic, abs=0.01)}]
+    assert abs(found["cuts"][0]["shift"]) > 0.1  # the anchor really moves the cut
+    assert [a["used"] for a in found["anchors"]] == [True, False]  # 3.99 is inside the 0.05 s end margin
+    # no anchors and no scene index: a uniform stretch
+    assert dub.output_time([], 2.0, 1.5) == 3.0
+    assert dub.output_time([(0, 0), (2, 4), (4, 6)], 3.0, 1.0) == 5.0
+
+
+def test_timing_api_and_automatic_preview_name(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+    from app.models import ExportPreviewRange
+
+    assert ExportPreviewRange().timing == "current"
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    called = {}
+
+    def fake_render(video, clip, segs, job_dir, **kw):
+        called.update(anchors=list(clip.options.dub_anchors), **kw)
+        return f"short_{clip.index}.preview{kw.get('preview_name', '')}.mp4"
+
+    with TestClient(create_app(start_worker=False)) as c:
+        app = c.app
+        store = app.state.store
+        job = store.create("x.mp4", 1)
+        clip = Clip(index=1, start=0, end=4, title="t", hook="", score=7, options=RenderOptions(
+            dub=True, dub_pacing="scene", dub_anchors=[SceneAnchor(source=2, narration=3.2)]))
+        from app.models import JobStatus
+
+        store.update(job.id, clips=[clip], status=JobStatus.review)
+        (store.dir(job.id) / "source.mp4").write_bytes(b"")
+        (store.dir(job.id) / "transcript.json").write_text("[]")
+        monkeypatch.setattr("app.api.dub.render_clip", fake_render)
+        r = c.post(f"/api/jobs/{job.id}/clips/1/export-preview", json={"start": 1, "length": 4, "timing": "automatic"})
+        assert r.status_code == 200 and r.json()["file"] == "short_1.preview.auto.mp4" and called["anchors"] == []
+        r = c.post(f"/api/jobs/{job.id}/clips/1/export-preview", json={"start": 1, "length": 4})
+        assert r.json()["file"] == "short_1.preview.mp4" and len(called["anchors"]) == 1
+        monkeypatch.setattr(dub, "compare_timing", lambda d, clip: {"cuts": []})
+        assert c.get(f"/api/jobs/{job.id}/clips/1/dub/timing").json() == {"cuts": []}
+        store.update_clip(job.id, 1, lambda current: setattr(current.options, "dub_pacing", "source"))
+        assert c.get(f"/api/jobs/{job.id}/clips/1/dub/timing").status_code == 409

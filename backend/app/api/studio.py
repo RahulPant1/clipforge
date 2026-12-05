@@ -1,10 +1,18 @@
 """Content Studio / Script → Short: scripts, themes, music, narration, storyboards, images, cuts."""
 
+import json
+import os
+import re
+import shutil
+import time
+import uuid
+
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, Response
 
 from ..config import settings
 from ..models import (
+    Job,
     RestoreScriptTake,
     SaveVisual,
     ScriptBrief,
@@ -15,10 +23,14 @@ from ..models import (
     ScriptNarrationRequest,
     ScriptShortDraft,
     ScriptShortRequest,
+    Segment,
     StudioLineEdit,
     StudioPublishRequest,
     ThemeAsset,
     ThemeMatchRequest,
+    ThumbnailChoice,
+    ThumbnailRequest,
+    ToShortsRequest,
     VisualBatch,
 )
 from ..pipeline import (
@@ -271,6 +283,86 @@ def router(s: Services) -> APIRouter:
     @router.post("/api/script-shorts", status_code=201)
     def create_script_short(body: ScriptShortRequest) -> dict:
         return gpu_work(lambda: script_short.create(body))
+
+    def thumbs_root():
+        return script_short.root().resolve() / "_thumbs"
+
+    @router.post("/api/script-shorts/thumbnails")
+    def thumbnail_choices(body: ThumbnailRequest) -> dict:
+        """Thumbnails to compare side by side: the best frames × every title style, from the current full cut
+        (play it first) or a finished export. CPU (face detection, the cutout), a few seconds."""
+        if body.export:
+            try:
+                video = script_short.file(body.export, "short.mp4")
+            except KeyError:
+                raise HTTPException(404, "Export not found") from None
+        else:
+            video = script_short.cut_video(body.cut_token) if body.cut_token else None
+            if video is None:
+                raise HTTPException(409, "Play the full cut first: thumbnails are taken from it")
+        ident = uuid.uuid4().hex[:12]
+        root = thumbs_root()
+        root.mkdir(parents=True, exist_ok=True)
+        for old in sorted((d for d in root.iterdir() if d.is_dir()), key=lambda d: d.stat().st_mtime)[:-8]:
+            shutil.rmtree(old, ignore_errors=True)  # keep the last few comparisons
+        try:
+            options = studio.thumbnail_options(video, body.text.strip(), root / ident)
+        except RuntimeError as error:
+            raise HTTPException(422, str(error)) from None
+        return {"id": ident, "options": [{**item, "url": f"/api/script-shorts/thumbnails/{ident}/{item['name']}"}
+                                         for item in options]}
+
+    @router.get("/api/script-shorts/thumbnails/{ident}/{name}")
+    def thumbnail_file(ident: str, name: str) -> FileResponse:
+        if not re.fullmatch(r"[0-9a-f]{12}", ident) or not re.fullmatch(r"\d-[a-z]+\.jpg", name):
+            raise HTTPException(404, "Thumbnail not found")
+        path = thumbs_root() / ident / name
+        if not path.is_file():
+            raise HTTPException(404, "Thumbnail not found")
+        return FileResponse(path, headers={"Cache-Control": "no-store"})
+
+    @router.post("/api/script-shorts/{ident}/thumbnail")
+    def choose_export_thumbnail(ident: str, body: ThumbnailChoice) -> dict:
+        """A finished export's YouTube thumbnail chosen again; the package zip is rebuilt with it."""
+        try:
+            video = script_short.file(ident, "short.mp4")
+            script_short.file(ident, "youtube.txt")
+        except KeyError:
+            raise HTTPException(404, "This export has no YouTube package") from None
+        folder = video.parent
+        title = (folder / "youtube.txt").read_text(encoding="utf-8").split("\n", 1)[0]
+        style = studio.write_thumbnail(video, body.cover_time, body.cover_text.strip() or title, body.cover_style,
+                                       folder / "thumbnail.jpg")
+        studio.rezip(folder)
+        return {"style": style, "updated": time.time()}
+
+    @router.post("/api/script-shorts/{ident}/to-shorts", response_model=Job, status_code=201)
+    def export_to_shorts(ident: str, body: ToShortsRequest) -> Job:
+        """A landscape export → a video job in the Shorts workflow: the script's own words as its transcript (no
+        Whisper), its title, chapters and source credits in meta.json (posts list the sources, never credit your
+        own video as someone else's clip). Selection, review and rendering then run as for any video."""
+        try:
+            found = script_short.shorts_source(ident)
+        except KeyError:
+            raise HTTPException(404, "Export not found") from None
+        if found["aspect"] != "landscape" and (found["duration"] or 0) <= settings.max_clip_seconds:
+            raise HTTPException(409, "This export already fits in one Short")
+        job = s.store.create(f"{found['title']}.mp4", body.num_clips, body.mode, title=found["title"],
+                             channel="ClipForge Studio")
+        folder = s.store.dir(job.id)
+        folder.mkdir(parents=True, exist_ok=True)
+        source = folder / "source.mp4"
+        try:
+            os.link(found["video"], source)  # same bytes, no copy
+        except OSError:
+            shutil.copyfile(found["video"], source)
+        if found["segments"]:
+            from ..pipeline import transcript_edit
+
+            transcript_edit.save(folder, [Segment.model_validate(seg) for seg in found["segments"]])
+        (folder / "meta.json").write_text(json.dumps(found["meta"], ensure_ascii=False, indent=1), encoding="utf-8")
+        s.worker.submit(job.id, str(source))
+        return job
 
     @router.get("/api/script-shorts/{ident}/files/{name}")
     def script_short_file(ident: str, name: str) -> FileResponse:

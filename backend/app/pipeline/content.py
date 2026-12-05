@@ -135,6 +135,15 @@ class ContentContext:
     video_title: str = ""
     channel: str = ""
     url: str = ""
+    own: bool = False  # your own video (a Studio export sent to Shorts): no "Clip from" credit
+    sources: str = ""  # reviewed source credits (Studio exports) → under the YouTube description
+
+
+def context_for(clip: Clip, segs: list[Segment], meta: dict) -> ContentContext:
+    """What a post is written from: the clip's words + the video's meta.json (title, channel, link, own, sources)."""
+    return ContentContext(clip=clip, text=clip_text(segs, clip), video_title=meta.get("title", ""),
+                          channel=meta.get("channel", ""), url=meta.get("url", ""), own=bool(meta.get("own")),
+                          sources=str(meta.get("sources") or "").strip()[:1000])
 
 
 def clip_text(segs: list[Segment], clip: Clip, limit: int = 2500) -> str:
@@ -248,7 +257,7 @@ def _s(raw: dict, key: str) -> str:
 
 
 def _credit(ctx: ContentContext) -> str:
-    if not settings.credit_source or not (ctx.video_title or ctx.url):
+    if ctx.own or not settings.credit_source or not (ctx.video_title or ctx.url):
         return ""
     who = f" — {ctx.channel}" if ctx.channel else ""
     link = f" {ctx.url}" if ctx.url else ""
@@ -292,7 +301,8 @@ def assemble_youtube(raw: dict, angle: str, ctx: ContentContext) -> Post:
     if len(title) > 100:
         title = title[:100].rsplit(" ", 1)[0]
     tags = norm_tags(["Shorts", *(raw.get("hashtags") or [])], 5)
-    desc = "\n\n".join(x for x in [_s(raw, "description"), _credit(ctx), " ".join(tags)] if x)
+    sources = f"Sources\n{ctx.sources}" if ctx.sources else ""
+    desc = "\n\n".join(x for x in [_s(raw, "description"), _credit(ctx), sources, " ".join(tags)] if x)
     search_tags = [str(t).strip() for t in raw.get("tags") or [] if str(t).strip()][:15]
     return Post(platform="youtube", angle=angle, title=title, text=desc, hashtags=tags,
                 extra={"tags": search_tags, "pinned_comment": _s(raw, "pinned_comment")})

@@ -46,13 +46,13 @@ def aspect_file(index: int, aspect: str) -> str:
 
 
 def render_clip(video: Path, clip: Clip, segs: list[Segment], job_dir: Path, *, preview: bool = False,
-                preview_range: tuple[float, float] = (0, 10)) -> str:
+                preview_range: tuple[float, float] = (0, 10), preview_name: str = "") -> str:
     """Renders short_<n>.mp4 (+ .srt export, .jpg thumbnail) in job_dir, plus the feed versions the short asks for
     (short_<n>.45.mp4 / .11.mp4; a failed feed version never fails the short — it's left out of clip.formats).
 
     Also fills clip.cut_seconds / out_duration / reframe / fit_seconds / formats. Returns the mp4 filename.
     """
-    name = f"short_{clip.index}" + (".preview" if preview else "")
+    name = f"short_{clip.index}" + (f".preview{preview_name}" if preview else "")  # ".auto": a second preview
     o = clip.options
     jumpcut = settings.jumpcut_enabled if o.jumpcut is None else o.jumpcut
     removed = clip.removed

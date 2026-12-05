@@ -267,6 +267,8 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         frontal, never in struck words) → crop 9:16 on the face → text in the IG grid band (240-1680).
                         COVER_STYLE / clip.cover_style "cutout" (default): best frame WITH a face → speaker cut out
                         (white stroke + accent glow) on a blurred brand-tinted frame, text above; no person → frame style
+                        YouTube thumbnails for Studio exports: render_thumbnail(style) over STYLES, draw_landscape()
+                        1280x720 (title left / bottom / clean) — see the Studio roadmap "Thumbnail variations"
     cutout.py           rembg u2net_human_seg on CPU (~0.6 s, 168 MB in ~/.rembg once; birefnet was killed for memory,
                         isnet kept mic stands/text). Needs a face (face-less frames cut out text cards), keeps ±0.45
                         frame heights around it (touching podcast panels), rejects boxy masks (MAX_FILL). Cached per
@@ -1041,7 +1043,11 @@ For a later discussion (not planned yet):
       voice; face turns name the groups. Calibrated on synthetic voices only (96.5 % for lines ≥ 1 s).
       [ ] Check on a real interview / off-camera dialogue (noise, crosstalk) and tune SAME if needed.
 - [x] **Batch narration review filters:** jump to unlabeled lines, flagged script lines, and shorts over duration.
-- [ ] **Compare timing versions.** Compare automatic and manual anchors around the same output range.
+- [x] **Compare timing versions (2026-12-05).** dub.compare_timing(): per scene cut, its output time with automatic
+      scene timing (scene_timing(manual=False)) vs with your anchors (output_time() = the same piecewise map as
+      render._retime_expression), + which anchors are used. GET /clips/{i}/dub/timing (scene pacing only, 409 else);
+      export-preview {timing: automatic} renders the range without anchors as short_N.preview.auto.mp4. SceneAnchors.jsx
+      TimingCompare: table + both previews side by side, "Play both". Not yet tried on a real dubbed short.
 - [ ] **Other voice ideas.** Spoken hook intros, stills and template cards for Script → Short, lip-sync,
       jump cuts on dubbed clips, and re-voicing longer source videos.
 - [x] **31b. Voice conversion that preserves delivery (2026-12-05, convert.py).** ChatterboxVC was already on the
@@ -1242,8 +1248,18 @@ desktop packaging, video Q&A, Blender and ComfyUI can wait until the narration w
   No mouth animation in these rigs (narration, not dialogue). Universal Base Characters' free tier is behind
   itch.io's JS download flow (not scripted).
 - [ ] **Broader visual continuity.** Check more diverse camera changes and recurring episodes.
-- [ ] **Thumbnail variations.** Compare alternate frames and title treatments together in the publishing review.
-- [ ] **Repurpose Studio exports.** Send landscape explainers to the existing Shorts workflow with their source context.
+- [x] **Thumbnail variations (2026-12-05).** studio.thumbnail_options(): the best frames (cover.frame_candidates) ×
+  cover.STYLES (portrait bottom|cutout|clean, landscape left|bottom|clean; a cutout with nobody = not shown) →
+  POST /api/script-shorts/thumbnails {cut_token | export, text} (CPU, data/script_shorts/_thumbs, last 8 kept) →
+  ThumbnailPicker.jsx in Finish → StudioPublishOptions cover_time + cover_style. Landscape exports now get a
+  1280x720 thumbnail (cover.draw_landscape; it was a portrait crop). POST /api/script-shorts/{id}/thumbnail re-picks
+  a finished export's thumbnail and rebuilds the zip. Not yet looked at by the user on real exports.
+- [x] **Repurpose Studio exports (2026-12-05).** Exports keep words.json (the narration's words + lines), aspect,
+  scene_times, sources. POST /api/script-shorts/{id}/to-shorts {num_clips, mode} (landscape, or longer than a Short)
+  → a job: source.mp4 hard-linked, transcript.json from the script's words (Whisper skipped by restore_transcript),
+  meta.json {own: true, sources, chapters, studio_export}; content.context_for(): own → no "Clip from" credit,
+  sources under the YouTube description. Selection does not use the chapters yet. Older exports (no words.json)
+  are transcribed by Whisper as usual.
 - [ ] **Publishing analytics.** Revisit after enough uploads to compare topic, hook, title, and thumbnail performance.
 
 ### Animated story quality roadmap (from the user's review of "Rhyme Time", 2026-12-03)
@@ -1359,6 +1375,14 @@ still vs S2V frames): the cute look exists in the design sheet and the composed 
   1.0.6 is installed in ComfyUI's venv (scripts/setup_comfyui_sage.sh). Wan's self-attention uses it. LTX never
   does: ComfyUI passes low_precision_attention=False for guided attention, so frames were bit-identical, 53.7 vs
   52.8 s. COMFYUI_EXTRA_FLAGS="--fast-disk" etc. passes the other flags without a code change.
+  Trial 1 (2026-12-05, data/story-tests/s2v-flags: *.json with 2 s memory samples, side_by_side.mp4, frames.jpg):
+  Zara's test still + line, seed 3302, 6 steps, one take each. base 957 s (small pytest runs at low priority ran
+  beside it: may read slow; 759 s in the earlier 6-step run), swap +1.6 GB, Windows free RAM min 32 MB.
+  --fast-disk 1039 s, BIT-IDENTICAL output, no less swap → no use here. --fast crashed in KSampler (a shape error on
+  the GGUF weights) → unusable. SageAttention 626 s (−35 %), swap +1.4 GB, Windows < 300 MB in 1 sample (vs 9);
+  same design, SSIM 0.955 to base, but 20 % less mouth/face motion (mean frame difference in the mouth box 4.05 vs
+  5.04; mouth-opening variation 0.016 vs 0.018) — one seed only. Not adopted yet: needs a clean base re-run and a
+  second seed/character before COMFYUI_SAGE goes on for S2V.
 - [ ] **Captions over faces** still fail on one shot in ~8 (11 %): S2V close-ups move the head more than stills.
   Re-reading every story's check.json (2026-12-05): the only real failure left is Cake Chaos shot 5 (0.099), cut
   before caption_layout existed, where YuNet finds Tiko's face in 1 of 7 frames. [x] Known face boxes from the

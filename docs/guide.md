@@ -237,6 +237,8 @@ job folder's `timings.json`.
   narration and audio mix at lower resolution. Find the preview next to ready narration or on the Shorts step.
 - **Manual scene anchors:** under **Edit shorts → Replace voice → Scene-aware pacing**, pair a point in the source
   video with a point in the generated voice track. Manual anchors take priority over nearby automatic cuts.
+  **Compare with automatic timing** lists every scene cut with where it lands without your anchors and with them,
+  and renders the same few seconds both ways, side by side (**Play both**).
 - **Preview a narration line:** use **Preview this line in export** beside a generated line in an active dub
   to open the final mix and captions around that line.
 
@@ -349,6 +351,10 @@ Script → short with your voice and local footage or generated images.
   to flagged lines or scenes with unapproved takes. Approving a take clears its queue entry.
 - In **Finish → YouTube upload package**, review claims, choose a title, edit the description and source
   credits, and select a thumbnail frame. The ZIP contains the video, SRT, JPEG and upload copy.
+  After **Play full cut**, **Compare thumbnails** draws the best few frames in each title style side by side
+  (title at the bottom, the speaker cut out, no text; landscape: title on the left, at the bottom, no text).
+  Click one to use it. Landscape exports get a 1280×720 YouTube thumbnail. A finished export's thumbnail can be
+  changed later under **Change the YouTube thumbnail**; the ZIP is rebuilt with it.
 - Open **Caption styling** in **Finish** to use the same font and colour presets as
   the Shorts editor, choose animated or simple captions, and set their position. Turning off burned-in
   captions still produces a separate SRT. Animated captions can use the Brand Kit accent.
@@ -367,6 +373,10 @@ Script → short with your voice and local footage or generated images.
   Finish to select a boundary, scrub to the desired time, and choose **Set scene start at playhead**.
   **Undo** restores the previous timing. Chapter previews render one scene. Landscape exports reuse unchanged
   prepared chapter footage from disk. Final captions, graphics, and audio are composed for the complete cut.
+- **Send to Shorts** (under a finished landscape export) makes a video job from it, as if you had uploaded the
+  video. The job uses the script's own words and timings as its transcript, so nothing is transcribed. It keeps
+  the title and the chapters, and puts your reviewed source credits under every YouTube Shorts description. Posts
+  do not credit the video as someone else's clip. Pick, edit and publish the shorts as for any video.
 
 ## 4. Make an animated story
 Needs the Images and animation install. Also under **Stories** in the rail.

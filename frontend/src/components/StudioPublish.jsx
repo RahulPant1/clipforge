@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { api } from '../api.js'
+import ThumbnailPicker from './ThumbnailPicker.jsx'
 
-export const blankPublish = { title: '', description: '', cover_text: '', cover_time: 0, sources: '' }
+export const blankPublish = { title: '', description: '', cover_text: '', cover_time: 0, cover_style: 'auto', sources: '' }
 
-export default function StudioPublish({ text, title, notes, options, setOptions, duration, busy, run, checked, setChecked }) {
+export default function StudioPublish({ text, title, notes, options, setOptions, duration, busy, run, checked, setChecked, cutToken }) {
   const [suggestions, setSuggestions] = useState(null)
   const update = (key, value) => setOptions((current) => ({ ...(current ?? blankPublish), [key]: value }))
   const current = options ?? blankPublish
@@ -39,6 +40,11 @@ export default function StudioPublish({ text, title, notes, options, setOptions,
         <label>Thumbnail frame (seconds) <input type="number" min={0} max={duration ?? 60} step={0.1}
           value={current.cover_time} disabled={!!busy} onChange={(event) => update('cover_time', Number(event.target.value))} /></label>
       </div>
+      <ThumbnailPicker source={{ cut_token: cutToken }} text={current.cover_text || current.title || title}
+        chosen={{ t: current.cover_time, style: current.cover_style }} disabled={!!busy}
+        hint="Play the full cut first: thumbnails are taken from it."
+        onPick={(option) => setOptions((value) => ({ ...(value ?? blankPublish), cover_time: option.t,
+          cover_style: option.style }))} />
       <label><input type="checkbox" checked={checked && !!options} disabled={!!busy}
         onChange={(event) => {
           setChecked(event.target.checked)

@@ -562,6 +562,11 @@ def _render_cut(request: ScriptShortRequest, scene_index: int | None = None):
             known = [known[scene_index] if scene_index < len(known) else None] if known else None
         _render(work, output, visuals, words, frames, request, music_track, duration, graphics,
                 span=span, landscape=landscape, bed=bed, known=known)
+        if scene_index is None:  # the script's own word timings: an export sent to Shorts needs no Whisper
+            (output / "words.json").write_text(json.dumps(
+                {"words": narration["words"], "lines": [{"start": line["start"], "end": line["end"],
+                                                         "text": line["text"]} for line in narration["lines"]]},
+                ensure_ascii=False), encoding="utf-8")
         yield output, duration, version, frames
 
 
@@ -613,6 +618,12 @@ def _read_cut(token: str) -> tuple[Path, dict] | None:
     except (OSError, ValueError, AttributeError):
         pass
     return None
+
+
+def cut_video(token: str) -> Path | None:
+    """The cached full cut's short.mp4 for a cut token (None once it expired)."""
+    cached = _read_cut(token)
+    return cached[0] / "short.mp4" if cached else None
 
 
 def _save_cut(output: Path, token: str, duration: float, version: int | None, frames: list[int]) -> None:
@@ -702,30 +713,71 @@ def _export_cut(request: ScriptShortRequest):
                 output.mkdir()
                 for name in ("short.mp4", "captions.srt"):
                     shutil.copyfile(path / name, output / name)
+                if (path / "words.json").is_file():  # cuts cached before words.json have none
+                    shutil.copyfile(path / "words.json", output / "words.json")
             except OSError:
                 pass
             else:
                 if _cut_key(request) == token:
-                    yield output, record["duration"], record["version"], True
+                    yield output, record["duration"], record["version"], True, record["frames"]
                     return
-    with _render_cut(request) as (output, duration, version, _):
-        yield output, duration, version, False
+    with _render_cut(request) as (output, duration, version, frames):
+        yield output, duration, version, False, frames
 
 
 def create(request: ScriptShortRequest) -> dict:
     ident = uuid.uuid4().hex[:10]
-    with _export_cut(request) as (output, duration, version, reused):
+    with _export_cut(request) as (output, duration, version, reused, frames):
         if request.publish:
             studio.package(output, request.publish, request.title, duration)
         metadata = {"id": ident, "title": request.title, "youtube_package": request.publish is not None,
                     "duration": round(duration, 2), "created": time.time(), "reused_cut": reused,
                     "voice": request.voice, "version": version, "music": request.music,
-                    "music_gain_db": request.music_gain_db}
+                    "music_gain_db": request.music_gain_db, "aspect": request.aspect,
+                    "scene_times": [round(frame / FPS, 3) for frame in frames[:-1]],
+                    "sources": request.publish.sources.strip() if request.publish else ""}
         if request.draft_id:
             metadata["draft_id"] = request.draft_id
         (output / "short.json").write_text(json.dumps(metadata, ensure_ascii=False), encoding="utf-8")
         output.replace(root().resolve() / ident)
     return metadata
+
+
+def shorts_source(ident: str) -> dict:
+    """A finished export as a video job's source, with its context (Send to Shorts): {"video", "title",
+    "segments" (the script's own words and timings, None for exports made before words.json → Whisper),
+    "meta" (title, ClipForge Studio as the channel, own=True so posts don't credit it as someone else's clip,
+    source credits, chapters at the scene starts)}. KeyError: no such export."""
+    if not _ID.fullmatch(ident) or not (root() / ident / "short.json").is_file():
+        raise KeyError(ident)
+    folder = root() / ident
+    record = json.loads((folder / "short.json").read_text(encoding="utf-8"))
+    timed = None
+    try:
+        timed = json.loads((folder / "words.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
+    segments = None
+    if timed and timed.get("lines"):
+        lines = timed["lines"]
+        grouped: list[list[dict]] = [[] for _ in lines]
+        for word in timed.get("words") or []:
+            middle = (word["start"] + word["end"]) / 2
+            at = max([i for i, line in enumerate(lines) if line["start"] <= middle + 0.05] or [0])
+            grouped[at].append(word)
+        segments = [{"start": round(min([line["start"]] + [w["start"] for w in words]), 3),
+                     "end": round(max([line["end"]] + [w["end"] for w in words]), 3),
+                     "text": "".join(w["word"] for w in words).strip() or line["text"],
+                     "words": words} for line, words in zip(lines, grouped, strict=True)]
+    chapters = []
+    for t in record.get("scene_times") or []:
+        heading = next((seg["text"] for seg in segments or [] if seg["start"] >= t - 0.05), "")
+        chapters.append({"t": t, "title": heading[:80]})
+    title = record.get("title") or "Studio export"
+    return {"video": folder / "short.mp4", "title": title, "segments": segments, "aspect": record.get("aspect"),
+            "duration": record.get("duration"),
+            "meta": {"title": title, "channel": "ClipForge Studio", "url": "", "own": True,
+                     "sources": record.get("sources", ""), "studio_export": ident, "chapters": chapters}}
 
 
 def _join_voice(takes: list[Path], destination: Path,

@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException
 from ..jobs import GPU_LOCK
 from ..models import Clip, CoverEdit, Job, JobStatus, Post, PostEdit, QuoteEdit, Segment
 from ..pipeline import cover, quote, transcript_edit
-from ..pipeline.content import ANGLES, ContentContext, clip_text, generate_post, load_meta, write_posts_md
+from ..pipeline.content import ANGLES, context_for, generate_post, load_meta, write_posts_md
 from ..pipeline.history import get_history
 from ..pipeline.presets import get_preset
 from .deps import Services, data_url
@@ -87,8 +87,7 @@ def router(s: Services) -> APIRouter:
             try:
                 segs = [Segment(**x) for x in json.loads((d / "transcript.json").read_text())]
                 meta = load_meta(d)
-                ctx = ContentContext(clip=clip, text=clip_text(segs, clip), video_title=meta.get("title", ""),
-                                     channel=meta.get("channel", ""), url=meta.get("url", ""))
+                ctx = context_for(clip, segs, meta)
                 old = clip.content.get(platform)
                 post = generate_post(platform, ctx, llm_factory(), get_history(), d,
                                      exclude_angle=old.angle if old else None)

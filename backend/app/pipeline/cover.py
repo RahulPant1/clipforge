@@ -65,15 +65,21 @@ def score_frame(frame, faces: list, follow: float | None = None) -> tuple[float,
 
 def candidates(video: Path, clip: Clip, detector=None, n: int = CHOICES, samples: int = SAMPLES) -> list[dict]:
     """The n best cover frames, best first: [{t (source s), x (face 0..1 or None), score}], ≥ 1 s apart."""
+    removed = clean_removed(clip.removed, clip.start, clip.end)
+    span = clip.end - clip.start
+    times = [clip.start + span * (0.08 + 0.84 * k / max(samples - 1, 1)) for k in range(samples)]
+    times = [t for t in times if not any(a <= t < b for a, b in removed)]
+    return frame_candidates(video, times, detector, clip.options.follow, n)
+
+
+def frame_candidates(video: Path, times: list[float], detector=None, follow: float | None = None,
+                     n: int = CHOICES) -> list[dict]:
+    """Of the frames at `times`, the n best (score_frame), best first, ≥ 1 s apart: [{t, x, score}]."""
     import cv2
 
     from .reframe import DETECT_WIDTH, get_detector
 
     detector = detector or get_detector()
-    removed = clean_removed(clip.removed, clip.start, clip.end)
-    span = clip.end - clip.start
-    times = [clip.start + span * (0.08 + 0.84 * k / max(samples - 1, 1)) for k in range(samples)]
-    times = [t for t in times if not any(a <= t < b for a, b in removed)]
     cap = cv2.VideoCapture(str(video))
     scored = []
     for t in times:
@@ -81,8 +87,11 @@ def candidates(video: Path, clip: Clip, detector=None, n: int = CHOICES, samples
         if frame is None:
             continue
         h, w = frame.shape[:2]
-        faces = detector.detect(cv2.resize(frame, (DETECT_WIDTH, int(h * DETECT_WIDTH / w))))
-        s, x = score_frame(frame, faces, clip.options.follow)
+        try:
+            faces = detector.detect(cv2.resize(frame, (DETECT_WIDTH, int(h * DETECT_WIDTH / w))))
+        except RuntimeError:  # no face detector on this machine: sharpness alone
+            faces = []
+        s, x = score_frame(frame, faces, follow)
         scored.append({"t": round(t, 2), "x": x, "score": round(s, 3)})
     cap.release()
     best: list[dict] = []
@@ -269,3 +278,72 @@ def preview(video: Path, t: float, x: float | None, width: int = 180) -> bytes:
     small = cv2.resize(crop, (width, int(width * 16 / 9)))
     ok, jpg = cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 80])
     return jpg.tobytes() if ok else b""
+
+
+# --------------------------------------------------------------------------- YouTube thumbnails (Studio exports)
+LANDSCAPE = (1280, 720)  # YouTube's thumbnail size for a regular (16:9) video
+STYLES = {"portrait": ("bottom", "cutout", "clean"), "landscape": ("left", "bottom", "clean")}
+
+
+def _fit_box(draw, text: str, family: str | None, width: int, biggest: int, smallest: int, lines_max: int = 3):
+    from .carousel import _font, wrap
+
+    for size in range(biggest, smallest - 1, -6):
+        font = (pil_font(family, size) if family else None) or _font(size)
+        lines = wrap(draw, text, font, width)
+        if len(lines) <= lines_max and all(draw.textlength(ln, font=font) <= width for ln in lines):
+            return font, lines, size
+    return font, lines[:lines_max], size
+
+
+def draw_landscape(frame, text: str, out: Path, style: str = "left", font_family: str | None = None) -> None:
+    """A 1280x720 thumbnail: the frame filling it, `text` big — on a darkened left side ("left"), across a darkened
+    bottom band ("bottom") or none ("clean"); the last line in the brand's pop colour, like the shorts' covers."""
+    import cv2
+    from PIL import Image, ImageDraw, ImageOps
+
+    w, h = LANDSCAPE
+    img = ImageOps.fit(Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)), (w, h), Image.LANCZOS)
+    text = strip_emoji(text).upper() if style != "clean" else ""
+    if text:
+        if style == "left":
+            shade = Image.linear_gradient("L").rotate(90, expand=True).resize((w, h))  # dark left → clear right
+            shade = shade.point(lambda v: int(min(255, max(0, (v - 70) * 1.3))))
+        else:
+            shade = Image.linear_gradient("L").resize((w, h)).point(lambda v: int(min(200, max(0, (v - 110) * 1.4))))
+        img.paste(Image.new("RGB", (w, h)), (0, 0), shade)
+        draw = ImageDraw.Draw(img)
+        family = font_for(text, font_family)
+        box = 620 if style == "left" else 1140
+        font, lines, size = _fit_box(draw, text, family, box, 120, 48)
+        lh = int(size * 1.08)
+        top = (h - lh * len(lines)) // 2 if style == "left" else h - 50 - lh * len(lines)
+        pop = brand.pop_colour()
+        for i, line in enumerate(lines):
+            fill = pop if i == len(lines) - 1 and len(lines) > 1 else (255, 255, 255)
+            x, anchor = (60, "la") if style == "left" else (w // 2, "ma")
+            draw.text((x, top + i * lh), line, font=font, fill=fill, anchor=anchor,
+                      stroke_width=max(3, size // 14), stroke_fill=(0, 0, 0))
+    img.save(out, "JPEG", quality=90)
+
+
+def render_thumbnail(frame, x: float | None, text: str, style: str, out: Path, landscape: bool,
+                     font_family: str | None = None, key=None) -> str:
+    """One thumbnail in `style` (STYLES; "auto" = the first for the shape) → the style actually drawn (a cutout
+    with nobody to cut out falls back to "bottom")."""
+    shape = "landscape" if landscape else "portrait"
+    style = STYLES[shape][0] if style not in STYLES[shape] else style
+    if landscape:
+        draw_landscape(frame, text, out, style, font_family)
+        return style
+    if style == "cutout" and draw_cutout_cover(frame, x, text, out, font_family, key=key):
+        return style
+    if style == "clean":  # the frame itself, nothing printed or darkened
+        import cv2
+        from PIL import Image
+
+        Image.fromarray(cv2.cvtColor(crop_9x16(frame, x), cv2.COLOR_BGR2RGB)).resize((W, H), Image.LANCZOS).save(
+            out, "JPEG", quality=90)
+        return style
+    draw_cover(frame, x, text, out, font_family)
+    return "bottom"

@@ -18,7 +18,7 @@ from pathlib import Path
 from ..config import settings
 from ..models import Clip, LearnNotes, Segment, Stage
 from . import hinglish, inserts, judge, learn, scenes, timing, transcript_edit
-from .content import ContentContext, clip_text, generate_all, load_meta, write_posts_md
+from .content import context_for, generate_all, load_meta, write_posts_md
 from .cover import make_cover
 from .download import download
 from .highlights import select_highlights
@@ -263,8 +263,7 @@ def produce(job_dir: Path, clips: list[Clip], report: Reporter, llm: LLM | None 
                         with timing.phase("stat cards"):
                             suggest_cards(clip, segs, llm)
                     for i, clip in enumerate(need_posts):
-                        ctx = ContentContext(clip=clip, text=clip_text(segs, clip), video_title=meta.get("title", ""),
-                                             channel=meta.get("channel", ""), url=meta.get("url", ""))
+                        ctx = context_for(clip, segs, meta)
                         with timing.phase("posts"):
                             clip.content = generate_all(
                                 ctx, llm, history, job_dir,

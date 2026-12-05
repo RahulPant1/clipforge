@@ -869,3 +869,16 @@ main.rail-collapsed > aside { display: none; }
 @media (max-width: 760px) { .idea-start .create-paths { grid-template-columns: 1fr; } }
 
 .report-problem { white-space: nowrap; text-decoration: underline; color: inherit; opacity: 0.85; }
+
+.thumb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin-top: 8px; }
+.thumb-choice { display: flex; flex-direction: column; gap: 4px; padding: 4px; border: 2px solid transparent;
+  border-radius: 8px; background: none; cursor: pointer; text-align: center; color: inherit; }
+.thumb-choice img { width: 100%; border-radius: 4px; display: block; }
+.thumb-choice.on { border-color: var(--accent, #ff4d6d); }
+
+.timing-compare table { border-collapse: collapse; margin: 6px 0; }
+.timing-compare th, .timing-compare td { padding: 2px 10px 2px 0; text-align: left; }
+.timing-compare tr.moved td { font-weight: 600; }
+.timing-videos { display: flex; gap: 10px; flex-wrap: wrap; }
+.timing-videos figure { margin: 0; }
+.timing-videos video { width: 180px; display: block; }

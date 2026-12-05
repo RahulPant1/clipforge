@@ -8,6 +8,7 @@ import ScriptMusic from './ScriptMusic.jsx'
 import ScriptVisuals from './ScriptVisuals.jsx'
 import ThemeLibrary from './ThemeLibrary.jsx'
 import StudioPublish, { blankPublish } from './StudioPublish.jsx'
+import ThumbnailPicker from './ThumbnailPicker.jsx'
 import StudioReviewQueue from './StudioReviewQueue.jsx'
 import StudioSceneReview from './StudioSceneReview.jsx'
 import StudioTimeline from './StudioTimeline.jsx'
@@ -988,6 +989,18 @@ export default function ScriptShort({ openDraftId, seed = null }) {
             <a className="btn" href={api.scriptShortFile(result.id, 'short.mp4')} download="script-short.mp4">Download video</a>
             <a className="btn ghost" href={api.scriptShortFile(result.id, 'captions.srt')} download="captions.srt">Download captions</a>
           </div>
+          {result.youtube_package && <details>
+            <summary>Change the YouTube thumbnail</summary>
+            <ThumbnailPicker key={result.id} source={{ export: result.id }} text={studio.publish?.cover_text || result.title}
+              disabled={!!busy} chosen={result.thumbnail}
+              onPick={(option) => run('thumbnail', async () => {
+                await api.chooseExportThumbnail(result.id, { cover_time: option.t, cover_style: option.style,
+                  cover_text: studio.publish?.cover_text || '' })
+                setResult((current) => ({ ...current, thumbnail: { t: option.t, style: option.style } }))
+                setNotice('Thumbnail changed. The YouTube package now includes it.')
+              })} />
+          </details>}
+          {result.aspect === 'landscape' && <ToShorts id={result.id} busy={busy} run={run} setNotice={setNotice} />}
         </div>}
         <div className="studio-review-desk">
           {portrait}
@@ -1049,7 +1062,8 @@ export default function ScriptShort({ openDraftId, seed = null }) {
           </details>
           <StudioPublish text={text} title={title} notes={studio.notes} options={studio.publish}
             setOptions={(update) => setStudio((current) => ({ ...current, publish: update(current.publish) }))}
-            duration={preview?.duration} busy={busy} run={run} checked={packageChecked} setChecked={setPackageChecked} />
+            duration={preview?.duration} busy={busy} run={run} checked={packageChecked} setChecked={setPackageChecked}
+            cutToken={currentCut?.token} />
           <ScriptGraphics items={graphics} setItems={setGraphics} take={preview} busy={busy}
             canPreview={scriptReady} onPreview={previewNarration} onPlay={listenToLine} />
           <ScriptMusic initialPrompt={themeMusicPrompt} script={text} track={music} onSelect={setMusic} available={catalog?.music_generation}
@@ -1083,5 +1097,21 @@ export default function ScriptShort({ openDraftId, seed = null }) {
     </form>
     </div>
     {section !== 'export' && portrait}
+  </div>
+}
+
+function ToShorts({ id, busy, run, setNotice }) {
+  const [clips, setClips] = useState(3)
+  const [sent, setSent] = useState(null)
+  return <div className="row-btns">
+    <label>Shorts from this video <input type="number" min={1} max={10} value={clips} disabled={!!busy}
+      onChange={(event) => setClips(Math.max(1, Math.min(10, Number(event.target.value) || 1)))} style={{ width: '4em' }} /></label>
+    <button type="button" className="btn" disabled={!!busy || sent === id}
+      onClick={() => run('to-shorts', async () => {
+        const job = await api.exportToShorts(id, { num_clips: clips })
+        setSent(id)
+        setNotice(`Sent to Shorts as a new video job ("${job.title}"). It uses this script's own words, so no transcription; `
+          + 'open it from Projects to review the picks.')
+      })}>{sent === id ? 'Sent to Shorts' : 'Send to Shorts'}</button>
   </div>
 }

@@ -95,8 +95,13 @@ def router(s: Services) -> APIRouter:
             editable(job_id)
             _, clip = clip_of(job_id, index)
             interval = body or ExportPreviewRange()
-            file = render_clip(source_of(job_id), clip.model_copy(deep=True), segs_of(job_id),
-                               store.dir(job_id), preview=True, preview_range=(interval.start, interval.length))
+            copy = clip.model_copy(deep=True)
+            automatic = interval.timing == "automatic"
+            if automatic:  # the same short without your scene anchors, beside the current one
+                copy.options = copy.options.model_copy(update={"dub_anchors": []})
+            file = render_clip(source_of(job_id), copy, segs_of(job_id), store.dir(job_id), preview=True,
+                               preview_range=(interval.start, interval.length),
+                               preview_name=".auto" if automatic else "")
             return {"file": file}
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
@@ -104,6 +109,14 @@ def router(s: Services) -> APIRouter:
             raise HTTPException(502, str(e)) from None
         finally:
             GPU_LOCK.release()
+
+    @router.get("/api/jobs/{job_id}/clips/{index}/dub/timing")
+    def dub_timing(job_id: str, index: int) -> dict:
+        """Scene-aware pacing with and without the manual anchors: where each scene cut lands in the short."""
+        _, clip = clip_of(job_id, index)
+        if not clip.options.dub or clip.options.dub_pacing != "scene":
+            raise HTTPException(409, "Timing versions are for scene-aware pacing of a replaced voice")
+        return dub.compare_timing(store.dir(job_id), clip)
 
     def attach_broll(job_id: str, index: int, stream: BinaryIO) -> Job:
         editable(job_id)

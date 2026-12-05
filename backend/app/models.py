@@ -139,6 +139,7 @@ class RenderOptions(BaseModel):
 class ExportPreviewRange(BaseModel):
     start: float = Field(0, ge=0, allow_inf_nan=False)
     length: float = Field(10, ge=0.5, le=10, allow_inf_nan=False)
+    timing: Literal["current", "automatic"] = "current"  # automatic: the same short without manual scene anchors
 
 
 class Insert(BaseModel):
@@ -659,7 +660,28 @@ class StudioPublishOptions(BaseModel):
     description: str = Field("", max_length=3500)
     cover_text: str = Field("", max_length=100)
     cover_time: float = Field(0, ge=0, le=240)
+    cover_style: Literal["auto", "bottom", "cutout", "left", "clean"] = "auto"  # cover.STYLES; auto = per shape
     sources: str = Field("", max_length=1000)
+
+
+class ThumbnailRequest(BaseModel):
+    """Thumbnail choices from the current full cut (cut_token) or a finished export (export)."""
+    cut_token: str | None = Field(None, pattern=r"^[0-9a-f]{16,64}$")
+    export: str | None = Field(None, pattern=r"^[0-9a-f]{10}$")
+    text: str = Field("", max_length=100)
+
+
+class ThumbnailChoice(BaseModel):
+    """A finished export's thumbnail, chosen again (the package zip is rebuilt)."""
+    cover_time: float = Field(0, ge=0, le=240)
+    cover_style: Literal["auto", "bottom", "cutout", "left", "clean"] = "auto"
+    cover_text: str = Field("", max_length=100)
+
+
+class ToShortsRequest(BaseModel):
+    """A landscape Studio export → a video job (Shorts workflow) with its script, chapters and source credits."""
+    num_clips: int = Field(3, ge=1, le=10)
+    mode: JobMode = JobMode.review
 
 
 class StudioPublishRequest(BaseModel):

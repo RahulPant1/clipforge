@@ -310,3 +310,45 @@ def test_a_story_draws_each_prop_once_in_the_set_session(monkeypatch, tmp_path):
     assert list(props) == ["white bowl of eggs"]
     composite.shot_images(plan[1:], ["y"], seed=1, sets=sets, props=props)
     assert len(calls) == 1  # a re-made shot reuses the story's set and prop
+
+
+def test_a_held_prop_sits_in_front_of_its_holder_at_hand_height(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    member = CastMember(id="a", name="A", kind="animated", description="x", design=True, images=[save(sheet())] * 2)
+    monkeypatch.setattr(cast, "get", lambda ident: member)
+    background = Image.new("RGB", (768, 1024), (90, 120, 160))
+    bowl = composite.prop_matte(green_prop())
+    loose = Shot(kind="wide", cast=["a"], props=["a bowl"], action="A looks at a bowl")
+    holding = Shot(kind="wide", cast=["a"], props=["a bowl"], held={"a": "a bowl"}, action="A holds a bowl")
+    plain = np.asarray(composite.compose(background, loose, blend=False)).astype(int)
+    body = np.argwhere(np.abs(plain - np.asarray(background)).sum(axis=2) > 60)
+    (top, left), (bottom, right) = body.min(0), body.max(0)
+
+    def where(shot):
+        frame = np.asarray(composite.compose(background, shot, blend=False, props=[bowl])).astype(int)
+        return np.argwhere(np.abs(frame - plain).sum(axis=2) > 60).mean(0)
+
+    on_floor, in_hands = where(loose), where(holding)
+    assert in_hands[0] < on_floor[0] - 50  # lifted off the floor
+    assert top + 0.4 * (bottom - top) < in_hands[0] < bottom  # at hand height on the body
+    assert left - 60 < in_hands[1] < right + 60  # with its holder, not beside them
+
+
+def test_states_are_painted_on_and_face_boxes_reported(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    body = sheet((150, 100, 60))
+    member = CastMember(id="a", name="A", kind="animated", description="x", design=True,
+                        images=[save(body), save(composite.head_crop(composite.matte(body)))], mouth=[0.5, 0.7, 0.3])
+    monkeypatch.setattr(cast, "get", lambda ident: member)
+    background = Image.new("RGB", (768, 1024), (90, 120, 160))
+    faces, mouths = {}, {}
+    clean = np.asarray(composite.compose(background, Shot(kind="close_up", cast=["a"]), mouths, blend=False,
+                                         faces=faces)).astype(int)
+    x0, y0, x1, y1 = faces["a"]
+    assert 0 <= x0 < mouths["a"][0] < x1 <= 1 and y0 < mouths["a"][1] < y1  # the face box holds the mouth
+    floury = np.asarray(composite.compose(background, Shot(kind="close_up", cast=["a"],
+                                                          states={"a": "flour:face"}), blend=False)).astype(int)
+    changed = np.argwhere(np.abs(floury - clean).sum(axis=2) > 30)
+    assert len(changed) > 500
+    ys, xs = changed[:, 0] / 1024, changed[:, 1] / 768
+    assert ((xs > x0 - 0.02) & (xs < x1 + 0.02) & (ys > y0 - 0.02) & (ys < y1 + 0.02)).mean() > 0.95

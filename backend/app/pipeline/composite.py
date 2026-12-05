@@ -19,7 +19,7 @@ import numpy as np
 from PIL import Image, ImageFilter, ImageOps
 
 from ..models import CastMember, Shot, VisualPrompt
-from . import cast, visuals
+from . import cast, looks, visuals
 
 log = logging.getLogger(__name__)
 
@@ -63,6 +63,11 @@ PROP_BODY = 0.33  # body shots: a prop's height × the tallest character's, stan
 PROP_HEAD = 0.24  # close shots: a prop's height × the frame, in the foreground at the bottom
 PROP_WIDTH = (0.30, 0.40)  # ...and at most this share of what the 9:16 cut shows (body, head shots)
 PROP_BOTTOM = 1.03  # close shots: the prop's bottom edge (× height) — just cut by the frame, under the captions
+HELD_BODY = 0.30  # a held prop: its height × the holder's, ...
+HELD_WIDTH = 0.62  # ...at most this × their width (a cake wider than the cat holding it reads as floating)
+HELD_LOW = 0.80  # ...its bottom at this share down their body (hands/paws in front of the belly)
+HELD_FORWARD = 0.16  # ...shifted this × their width toward where they face
+HELD_HEAD = 0.30  # close shots: a held prop rises into frame under the chin, this × the frame height
 
 
 def prop_key(text: str) -> str:
@@ -107,13 +112,39 @@ def prop_matte(picture: Image.Image, screen: str = "green") -> Image.Image:
 
 
 def _place_props(frame: Image.Image, background: Image.Image, shot: Shot, props: list[Image.Image],
-                 tallest_px: int, baseline: float, head: bool) -> None:
+                 tallest_px: int, baseline: float, head: bool,
+                 holders: dict[str, tuple[tuple[int, int, int, int], int]] | None = None,
+                 texts: list[str] | None = None) -> None:
     """Props in front of the characters: body shots stand them at the characters' feet (between two characters, else
-    on the side the character looks); close shots put them in the foreground at the bottom on the look side."""
+    on the side the character looks); close shots put them in the foreground at the bottom on the look side.
+    A HELD prop (shot.held, looks.held) goes to its holder instead: in front of the body at hand height, a little
+    toward the side they face; in a close shot it rises into frame under their chin."""
     width, height = frame.size
     visible = visible_width(width, height)
     side = {"screen_right": 1, "screen_left": -1}.get(shot.look or "", 1)
+    holder_of = {prop: ident for ident, prop in shot.held.items()}
+    texts = texts if texts is not None else list(shot.props)  # the phrase of each piece (which one is held)
     for number, piece in enumerate(props):
+        text = texts[number] if number < len(texts) else ""
+        where = (holders or {}).get(holder_of.get(text, ""))
+        if where is not None:
+            (x0, y0, x1, y1), facing = where
+            body_w, body_h = x1 - x0, y1 - y0
+            if head:
+                tall, most = round(HELD_HEAD * height), PROP_WIDTH[1] * visible
+                bottom, x = round(PROP_BOTTOM * height), ((x0 + x1) / 2 + facing * 0.12 * body_w) / width
+            else:
+                tall, most = round(HELD_BODY * body_h), HELD_WIDTH * body_w
+                x = ((x0 + x1) / 2 + facing * HELD_FORWARD * body_w) / width
+                bottom = round(y0 + HELD_LOW * body_h)
+            scale = min(tall / piece.height, most / piece.width)
+            piece = piece.resize((max(1, round(piece.width * scale)), max(1, round(piece.height * scale))),
+                                 Image.LANCZOS)
+            left, top = round(x * width - piece.width / 2), bottom - piece.height
+            piece = match_light(piece, background.convert("RGB").crop((left, top, left + piece.width,
+                                                                       top + piece.height)))
+            frame.paste(piece, (left, top), piece)
+            continue
         if head:
             tall, most = round(PROP_HEAD * height), PROP_WIDTH[1] * visible
             bottom, x = round(PROP_BOTTOM * height), 0.5 + side * (0.2 + 0.12 * number) * visible / width
@@ -405,10 +436,13 @@ def match_light(piece: Image.Image, behind: Image.Image) -> Image.Image:
 
 
 def compose(background: Image.Image, shot: Shot, mouths: dict | None = None, blend: bool = True,
-            boxes: dict | None = None, props: list[Image.Image] | None = None) -> Image.Image:
+            boxes: dict | None = None, props: list[Image.Image] | None = None,
+            prop_texts: list[str] | None = None, faces: dict | None = None) -> Image.Image:
     """Place the shot's design characters into an empty location by shot kind; facing follows the planned look
     (design sheets face image-right in three-quarter view; screen_left mirrors them). `mouths` (a dict) is filled
-    with ident → [x, y, width] as fractions of the frame for characters whose portrait has a mouth mark."""
+    with ident → [x, y, width] as fractions of the frame for characters whose portrait has a mouth mark; `faces`
+    with ident → [x0, y0, x1, y1] fractions where the face is (looks.face_box): the caption layout keeps clear of it
+    even when the face detector misses a cartoon face."""
     frame = background.convert("RGB").copy()
     width, height = frame.size
     share, baseline, source = LAYOUT.get(shot.kind, LAYOUT["wide"])
@@ -428,7 +462,12 @@ def compose(background: Image.Image, shot: Shot, mouths: dict | None = None, ble
         layers = [(piece.resize((max(1, round(piece.width / crowded)), max(1, round(piece.height / crowded))),
                                 Image.LANCZOS), tuple(round(v / crowded) for v in anchor),
                    tuple(v / crowded for v in square) if square else None) for piece, anchor, square in layers]
+    holders: dict[str, tuple[tuple[int, int, int, int], int]] = {}
     for member, flip, x, (piece, anchor, square) in zip(members, flips, slots, layers, strict=True):
+        if member.id in shot.states:  # flour on the face, soaked: drawn on the design's own pixels (looks.py)
+            mirrored = (piece.width - square[0] - square[2], square[1], square[2]) if square and flip else square
+            mouth = [1 - member.mouth[0], *member.mouth[1:]] if member.mouth and flip else member.mouth
+            piece = looks.paint(piece, shot.states[member.id], mirrored, seed=member.id, mouth=mouth)
         left = round(x * width - (anchor[0] + anchor[2]) / 2)  # the anchor (body, or head square) sits on the slot
         top = round(height * baseline) - anchor[3]
         if source == "head":  # a fixed baseline put 9:16 heads low and pushed landscape heads off the top
@@ -441,6 +480,10 @@ def compose(background: Image.Image, shot: Shot, mouths: dict | None = None, ble
             box = (left, top, left + piece.width, top + piece.height)
             piece = match_light(piece, background.convert("RGB").crop(box))
         frame.paste(piece, (left, top), piece)
+        inside = piece.getchannel("A").getbbox()
+        if inside:  # where they stand, and which way they face (sheets face image-right; flipped = left)
+            holders[member.id] = ((left + inside[0], top + inside[1], left + inside[2], top + inside[3]),
+                                  -1 if flip else 1)
         if boxes is not None:  # where the character shows, for the identity check (identity.drift)
             inside = piece.getchannel("A").getbbox()
             if inside:
@@ -449,6 +492,14 @@ def compose(background: Image.Image, shot: Shot, mouths: dict | None = None, ble
                 if x1 > x0 and y1 > y0:
                     boxes[member.id] = [round(x0 / width, 4), round(y0 / height, 4), round(x1 / width, 4),
                                         round(y1 / height, 4)]
+        if faces is not None and square:
+            mirrored = (piece.width - square[0] - square[2], square[1], square[2]) if flip else square
+            mouth = [1 - member.mouth[0], *member.mouth[1:]] if member.mouth and flip else member.mouth
+            fx0, fy0, fx1, fy1 = looks.face_box(mirrored, mouth)
+            faces[member.id] = [round(min(1, max(0, (left + fx0) / width)), 4),
+                                round(min(1, max(0, (top + fy0) / height)), 4),
+                                round(min(1, max(0, (left + fx1) / width)), 4),
+                                round(min(1, max(0, (top + fy1) / height)), 4)]
         if mouths is not None and square and member.mouth:
             mx, my, mw = member.mouth
             sx, sy, side = square
@@ -458,7 +509,8 @@ def compose(background: Image.Image, shot: Shot, mouths: dict | None = None, ble
                                  round(mw * side / width, 4)]
     if props:
         tallest_px = max(piece.height if source == "body" else round(height * share) for piece, _, _ in layers)
-        _place_props(frame, background, shot, props, tallest_px, baseline, source == "head")
+        _place_props(frame, background, shot, props, tallest_px, baseline, source == "head", holders,
+                     prop_texts if prop_texts is not None else list(shot.props))
     return frame
 
 
@@ -587,15 +639,17 @@ def shot_images(plan: list[Shot], prompts: list[str], *, aspect: str = "portrait
     by_place = {**known, **{key: item["id"] for key, item in zip(missing, backgrounds, strict=True)}}
     if keep:
         sets.update(by_place)
-    composites, marks, placed = [], [], []
+    composites, marks, placed, seen = [], [], [], []
     for shot, where in zip(plan, places, strict=True):
-        found, where_is = {}, {}
+        found, where_is, face_at = {}, {}, {}
         with Image.open(visuals.image_path(by_place[where.lower()])) as picture:
-            shown = [cutouts[prop_key(text)] for text in shot.props if prop_key(text) in cutouts]
+            texts = [text for text in shot.props if prop_key(text) in cutouts]
             composites.append(_save_png(compose(set_view(picture, shot), shot, found, boxes=where_is,
-                                                props=shown)))
+                                                props=[cutouts[prop_key(text)] for text in texts], prop_texts=texts,
+                                                faces=face_at)))
         marks.append(found)
         placed.append(where_is)
+        seen.append(face_at)
     if not keep:
         for ident in by_place.values():
             visuals.discard(ident)
@@ -603,15 +657,15 @@ def shot_images(plan: list[Shot], prompts: list[str], *, aspect: str = "portrait
         for ident in have.values():
             visuals.discard(ident)
     if HARMONIZE <= 0:  # the light-matched composites ARE the stills: the design's own pixels
-        return [{"id": ident, "mouths": found, "boxes": where_is}
-                for ident, found, where_is in zip(composites, marks, placed, strict=True)]
+        return [{"id": ident, "mouths": found, "boxes": where_is, "faces": face_at}
+                for ident, found, where_is, face_at in zip(composites, marks, placed, seen, strict=True)]
     blended = visuals.generate([VisualPrompt(prompt=prompts[i], aspect=aspect, reference_image=composites[i],
                                              denoise=HARMONIZE, seed=seed + 100 + i, model="sdxl")
                                 for i in range(len(plan))])
     for ident in composites:
         visuals.discard(ident)
-    return [{**item, "mouths": found, "boxes": where_is}  # the blend keeps the geometry
-            for item, found, where_is in zip(blended, marks, placed, strict=True)]
+    return [{**item, "mouths": found, "boxes": where_is, "faces": face_at}  # the blend keeps the geometry
+            for item, found, where_is, face_at in zip(blended, marks, placed, seen, strict=True)]
 
 
 def is_design_shot(shot: Shot) -> bool:

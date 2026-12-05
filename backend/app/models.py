@@ -723,11 +723,18 @@ class Shot(BaseModel):
     # cast id → face it makes in this shot (expressions.PRESETS name), warped onto the still before motion
     props: list[Annotated[str, Field(min_length=2, max_length=60)]] = Field(default_factory=list, max_length=2)
     # objects the shot must show ("a lopsided birthday cake"): one cut-out per phrase per story (composite.py)
+    held: dict[str, Annotated[str, Field(min_length=2, max_length=60)]] = Field(default_factory=dict)
+    # cast id → the prop (one of props) that character holds: placed in front of their body (looks.held)
+    states: dict[str, Annotated[str, Field(pattern=r"^[a-z_]{2,20}(:(face|body))?$")]] = Field(default_factory=dict)
+    # cast id → how the story changed their look, "flour:face", "wet:body" (looks.STATES), drawn on the cut-out
 
     @model_validator(mode="after")
     def _speaker_in_shot(self):
         if len(set(self.cast)) != len(self.cast):
             raise ValueError("List each character once per shot")
+        # coverage re-plans shots: a look or a held prop of someone no longer in the shot is dropped, not an error
+        self.held = {ident: prop for ident, prop in self.held.items() if ident in self.cast and prop in self.props}
+        self.states = {ident: state for ident, state in self.states.items() if ident in self.cast}
         if any(ident not in self.cast for ident in self.expressions):
             raise ValueError("An expression must belong to a character in the shot")
         if self.speaker is not None and self.speaker not in self.cast:
@@ -817,6 +824,8 @@ class StoryEditRequest(BaseModel):
     look: ShotLook | None = None
     action: str | None = Field(None, max_length=600)
     props: list[Annotated[str, Field(min_length=2, max_length=60)]] | None = Field(None, max_length=2)  # shot
+    held: dict[str, Annotated[str, Field(min_length=2, max_length=60)]] | None = None  # shot: cast id → its prop
+    states: dict[str, Annotated[str, Field(pattern=r"^[a-z_]{2,20}(:(face|body))?$")]] | None = None  # shot: flour…
     what: Literal["image", "motion"] = "image"
     cue: str | None = Field(None, pattern=r"^[a-z_]{2,30}$")  # sound: which action sound of the shot
     on: bool | None = None  # sound: switch it on or off
@@ -928,6 +937,10 @@ class ScriptShortRequest(ScriptNarrationRequest, ScriptCaptionOptions):
     scene_offsets: list[float | None] | None = Field(None, max_length=16)
     shots: list[Shot | None] | None = Field(None, max_length=16)  # per scene, for Check shots
     sound_cues: list[SoundCue] = Field(default_factory=list, max_length=24)  # story action sounds (foley.py)
+    # per scene: face boxes [x0, y0, x1, y1] (fractions of the frame) known from the composed still — captions keep
+    # clear of them even where the face detector misses a cartoon face (caption_layout.plan known=)
+    known_faces: list[list[Annotated[list[float], Field(min_length=4, max_length=4)]] | None] | None = Field(
+        None, max_length=16)
 
 
 class ScriptShortDraft(ScriptCaptionOptions):

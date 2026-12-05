@@ -446,3 +446,28 @@ def test_a_drafts_camera_moves_keep_their_file_for_the_painted_mouth(monkeypatch
                       story_job.StoryOptions(motion="parallax"), lambda *a: None)
     assert planned["motion"][0] == {"asset": "id-a", "name": "Generated/a.mp4", "engine": "camera"}
     assert story_job._identity_scores({**planned, "boxes": [{"zara": [0, 0, 1, 1]}]}, 0) == {}  # camera: not checked
+
+
+def test_a_shot_edit_follows_who_holds_what_and_accepts_looks(story_folder):
+    folder, calls = story_folder
+    story_job.edit(folder, {"op": "shot", "shot": 2, "action": "Tiko holds the cake up", "props": ["the cake"]})
+    shot = saved(folder)["shots"][2]
+    assert shot["held"] == {"tiko": "the cake"} and calls["stills"] == [[2]]
+    story_job.edit(folder, {"op": "shot", "shot": 2, "states": {"tiko": "flour:face"}, "held": {}})
+    shot = saved(folder)["shots"][2]
+    assert shot["states"] == {"tiko": "flour:face"} and shot["held"] == {}
+
+
+def test_known_faces_go_through_the_cover_crop(monkeypatch, tmp_path):
+    from PIL import Image
+
+    from app.pipeline import visuals
+
+    monkeypatch.setattr(visuals, "image_path", lambda ident: tmp_path / f"{ident}.png")
+    Image.new("RGB", (768, 1024)).save(tmp_path / "s.png")  # 3:4 still → 9:16 cut loses its sides
+    planned = {"images": ["s", "s", None], "faces": [{"tiko": [0.25, 0.4, 0.75, 0.8]}, None, {"a": [0, 0, 1, 1]}]}
+    known = story_job.known_faces(planned, 3)
+    assert known[1] is None and known[2] is None  # no face, or no still
+    x0, y0, x1, y1 = known[0][0]
+    assert y0 == pytest.approx(0.4) and y1 == pytest.approx(0.8) and x0 < 0.25 and x1 > 0.75  # wider in the crop
+    assert story_job.known_faces({"images": ["s"], "faces": [None]}, 1) is None

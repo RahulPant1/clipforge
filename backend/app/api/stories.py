@@ -123,10 +123,11 @@ def router(s: Services) -> APIRouter:
 
     @router.get("/api/stories")
     def list_stories() -> dict:
-        from ..pipeline import foley
+        from ..pipeline import foley, looks
 
         return {"items": story_jobs.list(), "sounds": foley.CHOOSABLE if foley.available() else [],
-                "expressions": [] if expressions.available() else expressions.presets()}
+                "expressions": [] if expressions.available() else expressions.presets(),
+                "looks": looks.CHOOSABLE}
 
     @router.get("/api/stories/{ident}")
     def get_story(ident: str) -> dict:

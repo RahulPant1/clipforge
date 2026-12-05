@@ -115,7 +115,14 @@ function LineRow({ line, index, names, busy, canAddShot, canRemove, onSave, onAd
   )
 }
 
-function ShotCard({ story, plan, index, shot, starts, lines, names, busy, edit, library, faces }) {
+function lookChange(states, id, value) {  // a shot's looks with one character's changed ('' = none)
+  const next = { ...(states || {}) }
+  if (value) next[id] = value
+  else delete next[id]
+  return next
+}
+
+function ShotCard({ story, plan, index, shot, starts, lines, names, busy, edit, library, faces, looks }) {
   const [kind, setKind] = useState(shot.kind)
   const [look, setLook] = useState('')
   const [action, setAction] = useState(shot.action || '')
@@ -141,7 +148,10 @@ function ShotCard({ story, plan, index, shot, starts, lines, names, busy, edit, 
       <div className="editor-body">
         <h4>Shot {index + 1} · {kindName(shot.kind)} · {shot.cast.map((id) => names[id] || id).join(' + ')}
           {talk?.applied && <span className="badge" title="Mouth moves with the voice"> 🗣 talking</span>}</h4>
-        {shot.props?.length > 0 && <p className="small muted">Shows: {shot.props.join(' · ')}</p>}
+        {shot.props?.length > 0 && <p className="small muted">Shows: {shot.props.join(' · ')}
+          {Object.entries(shot.held || {}).map(([id, prop]) => <span key={id}> · {names[id] || id} holds {prop}{' '}
+            <button type="button" className="btn ghost small" disabled={busy} title="Stand it beside them instead"
+              onClick={() => edit({ op: 'shot', shot: index, held: {} })}>Put down</button></span>)}</p>}
         <ul className="editor-lines">
           {lines.slice(first, last).map((line, k) => (
             <LineRow key={first + k} line={line} index={first + k} names={names} busy={busy}
@@ -179,6 +189,18 @@ function ShotCard({ story, plan, index, shot, starts, lines, names, busy, edit, 
             {addable.map((cue) => <option key={cue} value={cue}>{cue.replace('_', ' ')}</option>)}
           </select>}
         </div>}
+        {looks?.length > 0 && <div className="row-btns editor-actions" aria-label="Looks">
+          <span className="small muted" title="Drawn on the character in this still: flour on a face, soaked…">
+            On them:</span>
+          {shot.cast.map((id) => <label key={id} className="small">{names[id] || id}{' '}
+            <select value={shot.states?.[id] || ''} disabled={busy} aria-label={`What is on ${names[id] || id}`}
+              onChange={(e) => edit({ op: 'shot', shot: index, states: lookChange(shot.states, id, e.target.value) })}>
+              <option value="">Nothing</option>
+              {shot.states?.[id] && !looks.some((look) => look.value === shot.states[id]) &&
+                <option value={shot.states[id]}>{shot.states[id].replace(/[_:]/g, ' ')}</option>}
+              {looks.map((look) => <option key={look.value} value={look.value}>{look.label}</option>)}
+            </select></label>)}
+        </div>}
         {faces?.length > 0 && <div className="row-btns editor-actions" aria-label="Expressions">
           <span className="small muted">Face:</span>
           {shot.cast.map((id) => <label key={id} className="small">{names[id] || id}{' '}
@@ -213,7 +235,7 @@ function ShotCard({ story, plan, index, shot, starts, lines, names, busy, edit, 
   )
 }
 
-export default function StoryEditor({ story, cast, sounds, faces, s2vProblem, onChanged }) {
+export default function StoryEditor({ story, cast, sounds, faces, looks, s2vProblem, onChanged }) {
   const [plan, setPlan] = useState(null)
   const [error, setError] = useState('')
   const busy = story.status === 'editing'
@@ -255,7 +277,7 @@ export default function StoryEditor({ story, cast, sounds, faces, s2vProblem, on
       {plan.shots.map((shot, index) => (
         <ShotCard key={`${index}-${plan.version}`} story={story} plan={plan} index={index} shot={shot}
           starts={plan.scene_starts} lines={plan.lines} names={names} busy={busy} edit={edit} library={sounds}
-          faces={faces} />
+          faces={faces} looks={looks} />
       ))}
     </div>
   )

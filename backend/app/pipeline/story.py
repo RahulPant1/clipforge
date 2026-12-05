@@ -145,8 +145,10 @@ def _prompt(brief: str, members, template: dict | None = None, previously: str =
         "props = the 0-2 objects the shot must SHOW because a line or the action is about them (the cake, the bowl "
         "of eggs), each one short noun phrase with its look (\"a lopsided birthday cake with pink frosting\"). Use "
         "the SAME words for the same object in every shot; a changed state is a new phrase (\"the cake under a tiny "
-        "blanket\"). Props are objects standing on their own: nothing worn or stuck on a character. No props for talk "
-        "about things that are not there.\n"
+        "blanket\"). When a character holds a prop, say so in that shot's action (\"Zara holds the cake\"). "
+        "Something that ends up ON a character (flour on a face, soaked by rain, paint on the fur) is not a prop: say "
+        "it in the action of the shot where it happens (\"Tiko, his face covered in flour, sneezes\"). No props for "
+        "talk about things that are not there.\n"
         + json.dumps({"brief": brief, "characters": people}, ensure_ascii=False)
     )
 
@@ -312,7 +314,8 @@ BEAT_SCHEMA = {"type": "object", "required": ["beats", "ending", "in_order"], "p
         "properties": {"event": {"type": "string"}, "happens": {"type": "boolean"}}}},
     "ending": {"type": "object", "required": ["event", "in_last_lines"],
                "properties": {"event": {"type": "string"}, "in_last_lines": {"type": "boolean"}}},
-    "in_order": {"type": "boolean"}}}
+    "in_order": {"type": "boolean"},
+    "ending_object": {"type": "string", "maxLength": 60}}}
 
 
 def repeats(text: str) -> list[str]:
@@ -327,22 +330,29 @@ def repeats(text: str) -> list[str]:
 
 
 def missing_beats(brief: str, text: str, llm: LLM) -> list[str]:
+    return check_brief(brief, text, llm)[0]
+
+
+def check_brief(brief: str, text: str, llm: LLM) -> tuple[list[str], dict]:
     """The brief's events the dialogue does not make happen, as judged by the writer model — its ENDING checked on its
     own (it must happen in the last two lines) and the events' order. "Cake Chaos" was asked to end with Tiko holding
     the cake and ended on "we'll clean it together"; a per-event check passed it. Any malformed answer counts as
-    nothing missing (never blocks a story)."""
+    nothing missing (never blocks a story). Also → {"object", "event"}: the physical object the brief's ending shows
+    and the ending event, so the last shot can show it (ensure_ending)."""
     lines = text.split("\n")
     numbered = "\n".join(f"{i + 1}. {line}" for i, line in enumerate(lines))
     prompt = ("Check a short dialogue against its brief. List the 2-5 concrete events the brief asks for, in order, "
               "and for each answer whether the dialogue makes it happen (a line says or clearly shows it). Then name "
               f"the brief's ENDING (how it says the scene ends) and answer whether it happens in the last two lines "
               f"({max(1, len(lines) - 1)}-{len(lines)}). Then answer whether the events happen in the brief's order. "
-              "Be strict: a hint, a different event or the right event in the wrong place does not count.\n"
+              "Be strict: a hint, a different event or the right event in the wrong place does not count. "
+              "ending_object = the one physical object the brief's ending is about, as a short noun phrase with the "
+              "look the brief gives it (\"the birthday cake\"), or \"\" when the ending has no object.\n"
               f"BRIEF: {brief}\nDIALOGUE:\n{numbered}")
     try:
         answer = llm.chat_json(prompt, BEAT_SCHEMA, temperature=0.1, think=settings.content_think)
         if not isinstance(answer, dict):
-            return []
+            return [], {}
         missing = [str(beat["event"]).strip() for beat in answer.get("beats") or []
                    if isinstance(beat, dict) and beat.get("happens") is False and str(beat.get("event", "")).strip()]
         ending = answer.get("ending")
@@ -350,9 +360,41 @@ def missing_beats(brief: str, text: str, llm: LLM) -> list[str]:
             missing.append(f"the ending ({str(ending['event']).strip()}) must happen in the LAST two lines")
         if answer.get("in_order") is False:
             missing.append("the brief's events must happen in the brief's order")
-        return missing
+        thing = str(answer.get("ending_object") or "").strip()
+        event = str(ending.get("event") or "").strip() if isinstance(ending, dict) else ""
+        return missing, {"object": thing, "event": event}
     except Exception:  # the check is advice; a failure must not stop the story
-        return []
+        return [], {}
+
+
+def ensure_ending(result: dict, ending: dict, brief: str, ids: list[str]) -> dict:
+    """The brief's last image on screen: the object its ending is about (ending_object, said in the brief) is shown
+    in the story's last shot — the story's own phrase for it when it already has one, else the brief's — and when
+    the ending event has a character holding it ("Tiko holds the cake"), the last shot's action says so (looks.held
+    puts it in their hands). "Cake Chaos" ended without the cake on screen. Pure; changes `result` in place."""
+    thing = re.sub(r"\s+", " ", re.sub(r"[*_`#\"]+", "", str(ending.get("object") or ""))).strip(" .,")[:60]
+    shots_ = result.get("shots") or []
+    if not thing or not shots_ or not grounded([thing], brief):
+        return result
+    wanted = {noun[:5] for noun in _nouns(thing)}
+    last = shots_[-1]
+    props = list(last.get("props") or [])
+    known = [prop for shot in shots_ for prop in shot.get("props") or []]
+    same = next((prop for prop in known if {noun[:5] for noun in _nouns(prop)} & wanted), thing)
+    if same not in props and len(props) < 2:
+        props.append(same)
+    last["props"] = props
+    event = str(ending.get("event") or "").lower()
+    from . import looks
+
+    if same in props and any(re.search(rf"\b{re.escape(word)}\b", event) for word in looks.HOLD_WORDS):
+        names = {ident: cast.get(ident).name for ident in last.get("cast") or [] if ident in ids}
+        holder = next((ident for ident, name in names.items()
+                       if re.search(rf"\b{re.escape(name.split()[0].lower())}\b", event)), None)
+        action = str(last.get("action") or "")
+        if holder and not looks.held(Shot.model_validate({**last, "props": props}), names):
+            last["action"] = f"{action.rstrip(' .;')}; {names[holder].split()[0]} holds {same}".strip("; ")[:300]
+    return result
 
 
 def write(brief: str, ids: list[str], llm: LLM, *, template: dict | None = None, previously: str = "",
@@ -378,7 +420,8 @@ def write(brief: str, ids: list[str], llm: LLM, *, template: dict | None = None,
             if attempt == 2 and best is None:
                 raise
             continue
-        result["missing"] = missing_beats(brief, result["text"], llm)
+        result["missing"], ending = check_brief(brief, result["text"], llm)
+        ensure_ending(result, ending, brief, ids)
         result["repeats"] = repeats(result["text"])
         result["target_seconds"] = target
         off = abs(result["seconds"] - target)

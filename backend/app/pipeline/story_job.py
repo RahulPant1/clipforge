@@ -146,6 +146,11 @@ def make(brief: str, cast_ids: list[str], out: Path, options: StoryOptions | Non
                                                                {ident: cast.get(ident).name for ident in cast_ids})
     if settings.story_expressions and planned.get("moods"):  # after coverage: it re-plans the shots
         plan = story.assign_expressions(plan, planned["scene_starts"], planned["speakers"], planned["moods"])
+    if settings.story_looks:  # who holds what, flour on a face: from the story's own words (looks.py)
+        from . import looks
+
+        plan = looks.assign(plan, planned["scene_starts"], planned["text"].split("\n"), planned["speakers"],
+                            {ident: cast.get(ident).name for ident in cast_ids})
     if options.motion in ("ltx", "wan"):  # the cut is checked as AI motion (shots.qa_kind)
         plan = [shot.model_copy(update={"render": "ltx"}) for shot in plan]
     elif options.draft:  # camera moves on every shot: Check shots judges them as such
@@ -259,6 +264,7 @@ def _stills(out: Path, planned: dict, plan, indices: list[int], options: StoryOp
         prompts[i] = requests[i].prompt
         marks[i] = item.get("mouths") or None  # design characters: where each mouth is in the still
         planned.setdefault("boxes", [None] * len(plan))[i] = item.get("boxes") or None  # for the identity check
+        _per_shot(planned, "faces", len(plan))[i] = item.get("faces") or None  # captions keep clear of them
         _per_shot(planned, "base_images", len(plan))[i] = item["id"]  # the still before any expression
     _faces(planned, plan, list(made), report)
 
@@ -667,7 +673,8 @@ def _finish(out: Path, planned: dict, plan, meta: dict, report, timings: dict | 
         text=planned["text"], voice=_first_voice(planned), line_voices=planned["line_voices"],
         pauses=planned["pauses"], assets=planned["assets"], scene_starts=planned["scene_starts"], shots=plan,
         caption_style="karaoke", title=planned["title"], preview_id=planned["preview_id"], music=music_track,
-        music_gain_db=-4 if music_track else 0, sound_cues=planned["sound_cues"])
+        music_gain_db=-4 if music_track else 0, sound_cues=planned["sound_cues"],
+        known_faces=known_faces(planned, len(plan)))
     began = time.monotonic()
     video, starts, token = script_short.preview_cut(request)
     timings["cut_s"] = round(time.monotonic() - began, 1)
@@ -687,6 +694,32 @@ def _finish(out: Path, planned: dict, plan, meta: dict, report, timings: dict | 
     return summary(out)
 
 
+def known_faces(planned: dict, count: int) -> list[list[list[float]] | None] | None:
+    """Per shot, where the design characters' faces are in the CUT (the still's face boxes through the 9:16 cover
+    crop): the caption layout keeps clear of them even when the face detector misses a cartoon face — Cake Chaos
+    shot 5 put captions on Tiko's chin while YuNet found his face in 1 of 7 frames. None = nothing known."""
+    from PIL import Image
+
+    from . import identity, visuals
+
+    faces, images = planned.get("faces") or [], planned.get("images") or []
+    out: list[list[list[float]] | None] = []
+    for i in range(count):
+        found = faces[i] if i < len(faces) else None
+        image = images[i] if i < len(images) else None
+        if not found or not image:
+            out.append(None)
+            continue
+        try:
+            with Image.open(visuals.image_path(image)) as still:
+                size = still.size
+        except OSError:
+            out.append(None)
+            continue
+        out.append([identity.to_cover(box, size, (720, 1280)) for box in found.values()])  # stories are portrait
+    return out if any(out) else None
+
+
 def sound_cues(planned: dict, plan, meta: dict) -> list[dict]:
     """Action sounds from each shot's action (foley.cues_for), minus those switched off in the editor; [] when the
     library is missing or STORY_SOUNDS is off."""
@@ -700,7 +733,7 @@ def sound_cues(planned: dict, plan, meta: dict) -> list[dict]:
 EDITS = ("line", "remove_line", "regenerate", "shot", "cut", "delete", "add", "sound", "expression", "talking",
          "final")
 PER_SHOT = ("images", "motion", "assets", "talk", "revisions", "prompts", "mouth_marks", "boxes", "identity",
-            "sound_off", "base_images")
+            "sound_off", "base_images", "faces")
 
 
 def edit(out: Path, change: dict, progress=None) -> dict:
@@ -795,8 +828,14 @@ def edit(out: Path, change: dict, progress=None) -> dict:
     elif op in ("regenerate", "shot"):
         index = shot_index()
         if op == "shot":
-            fields = {key: change[key] for key in ("kind", "look", "action", "props") if change.get(key) is not None}
+            fields = {key: change[key] for key in ("kind", "look", "action", "props", "held", "states")
+                      if change.get(key) is not None}
             updated = Shot.model_validate({**plan[index].model_dump(), **fields})
+            if ("action" in fields or "props" in fields) and "held" not in fields and settings.story_looks:
+                from . import cast, looks  # who holds what follows the new action
+
+                updated = updated.model_copy(update={"held": looks.held(
+                    updated, {ident: cast.get(ident).name for ident in updated.cast})})
             if updated.kind in ("establishing", "insert") and updated.speaker:
                 updated = updated.model_copy(update={"speaker": None})
             plan[index] = updated
@@ -845,7 +884,7 @@ def edit(out: Path, change: dict, progress=None) -> dict:
         starts.insert(index, line)
         for key, empty in (("images", None), ("motion", None), ("assets", None), ("talk", None), ("revisions", 0),
                            ("prompts", ""), ("mouth_marks", None), ("boxes", None), ("identity", None),
-                           ("sound_off", []), ("base_images", None)):
+                           ("sound_off", []), ("base_images", None), ("faces", None)):
             planned.setdefault(key, [empty] * count).insert(index, empty)
         stills, motion, talk = {index}, {index}, {index - 1, index}
     elif op == "sound":

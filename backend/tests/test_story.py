@@ -187,6 +187,33 @@ def test_a_reversed_ending_is_caught_even_when_every_event_happens():
 
 
 
+def test_the_brief_ending_object_is_shown_and_held_in_the_last_shot():
+    """Cake Chaos ended without the cake on screen: the ending's object goes into the last shot, held by the
+    character the ending names."""
+    class Checker:
+        def chat_json(self, prompt, schema, **kwargs):
+            return {"beats": [], "ending": {"event": "Tiko holds the lopsided cake", "in_last_lines": True},
+                    "in_order": True, "ending_object": "**the lopsided cake**"}
+
+    brief = "Zara and Tiko bake. It ends with Tiko proudly holding the lopsided cake."
+    missing, ending = story.check_brief(brief, "A.\nB.", Checker())
+    assert missing == [] and ending == {"object": "**the lopsided cake**", "event": "Tiko holds the lopsided cake"}
+    result = {"shots": [{"kind": "wide", "cast": ["zara", "tiko"], "action": "they mix batter", "props": ["the cake"]},
+                        {"kind": "two_shot", "cast": ["zara", "tiko"], "action": "Zara laughs", "props": []}]}
+    story.ensure_ending(result, ending, brief, ["zara", "tiko"])
+    last = result["shots"][-1]
+    assert last["props"] == ["the cake"]  # the story's own phrase for it
+    assert last["action"].endswith("Tiko holds the cake")
+    from app.pipeline import looks
+
+    assert looks.held(Shot.model_validate(last), {"zara": "Zara", "tiko": "Tiko"}) == {"tiko": "the cake"}
+    again = story.ensure_ending(result, ending, brief, ["zara", "tiko"])  # already held: not said twice
+    assert again["shots"][-1]["action"].count("holds") == 1
+    unsaid = {"shots": [{"kind": "wide", "cast": ["zara"], "action": "Zara waves", "props": []}]}
+    story.ensure_ending(unsaid, {"object": "a golden trophy", "event": ""}, brief, ["zara"])
+    assert unsaid["shots"][0]["props"] == []  # an object the brief never mentions is not added
+
+
 def test_moods_follow_the_split_lines_and_become_shot_faces():
     from app.pipeline import expressions
 

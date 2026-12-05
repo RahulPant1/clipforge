@@ -106,6 +106,7 @@ Tuning knobs. The defaults come from measurements on real footage; change one on
 | `CAST_IDENTITY` | `true` | Face adapter for human cast in story shots |
 | `STORY_SOUNDS` | `true` | Action sounds (whisk, splash, door…) from each shot's action |
 | `STORY_EXPRESSIONS` | `true` | Faces from each line's mood, warped onto the stills |
+| `STORY_LOOKS` | `true` | Held props in characters' hands and states such as flour on a face, from the story's actions and lines |
 | `STORY_REACTION_CAMERA` | `true` | Silent reaction shots with an expression get camera-only motion |
 | `STORY_AUTOFIX` | `2` | Shots per story retaken automatically when a check fails (`0` = off) |
 | `STORY_AUTOFIX_S2V` | `false` | Also retake voice-driven talking shots automatically (10-20 min each) |

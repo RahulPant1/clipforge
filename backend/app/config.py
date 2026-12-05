@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     # the steps keeps the shot's framing; from step 0 every shot turned into the portrait. Needs the IPAdapter nodes.
     story_sounds: bool = True  # action sound effects in stories (foley.py)
     story_expressions: bool = True  # faces from each line's mood, warped onto the stills (expressions.py)
+    story_looks: bool = True  # held props in hand, flour on a face… from the story's words (looks.py)
     story_reaction_camera: bool = True  # parallax, not AI motion: silent reactions, mouthless speakers
     story_autofix: int = 2  # shots per story retaken automatically when a check fails (story_fix.py); 0 = off
     story_autofix_s2v: bool = False  # also retake voice-driven talking shots (~10-20 min each on an 8 GB GPU)

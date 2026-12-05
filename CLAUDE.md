@@ -290,6 +290,9 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         presets.placement values (not UI options). build_ass(placements=) = a style per moved span;
                         caption_layout.json in the cut → Check shots uses those bands. Landscape captions are scaled
                         √(608/1920) like feed versions. SCRIPT_CAPTIONS_AVOID_FACES. Spare Key close-up: 17.6 % → 1.8 %
+                        known= (stories): face boxes from the composed still join the detected ones — YuNet saw Tiko's
+                        cartoon face in 1 of 7 frames of Cake Chaos shot 5 and the captions sat on his chin. Kept out
+                        of the cut key when None, so older cuts keep their cache
     cast.py             cast bible: app/cast_starter.json = 12 original characters (6 human "photo", 6 animated) with
                         fixed descriptions, Kokoro voice, seed; your characters/edits → data/cast.json. build() = one
                         ComfyUI session: portrait (seed) + full body (seed+1000) on grey → images (first = canonical
@@ -497,6 +500,25 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         white bowl) → prop_matte (matte minus screen-dominant pixels + despill) → planned["props"]
                         cache → _place_props: feet line between/beside characters in body shots, foreground bottom on
                         the look side in close shots. Trial (props-trial): same bowl in every shot, 149 s of stills
+                        HELD props (Shot.held, looks.held): in front of the holder's body at hand height (HELD_*),
+                        toward their facing side; states painted on the cut-out BEFORE placing (looks.paint, mirrored
+                        with the piece). compose(faces=) → ident → face box (looks.face_box from the mouth mark) →
+                        shot_images item "faces" → story.json faces → story_job.known_faces() (identity.to_cover to
+                        the 9:16 cut) → ScriptShortRequest.known_faces → caption_layout.plan(known=)
+    looks.py            what the story says ON a character and IN their hands, by RULE (no model): state_in(clause) →
+                        (flour|mud|paint[_colour]|frosting|chocolate|sauce|jam|soot|wet|snow, face|body) — "pours flour
+                        into the bowl" is on no one; held(shot) = HOLD_WORDS verb + a prop's object word within
+                        HOLD_REACH → its holder (named before the verb, else the only one). assign() (story_job after
+                        expressions, STORY_LOOKS): a state starts at the first shot whose action or LINE puts it on
+                        someone ("your nose" in a two-hander = the other one, "my/I'm" = the speaker) and carries
+                        forward until an action cleans it (CLEAN_WORDS, clean from the next shot); hand-set looks kept.
+                        paint(): seeded per character+state (same marks every shot), only inside the alpha, face =
+                        face_box() from the mouth mark (the head square took in Tiko's scarf), eyes excluded (YuNet
+                        eyes at 0.62× their distance — cartoon eyes are big; else estimated from the mouth mark),
+                        marks at the FACE_SPOTS/BODY_SPOTS that contrast most with the substance (flour vanished on
+                        Tiko's white muzzle). Checked by eye on the draft-trial kitchen set: held bowl in the paws,
+                        flour / paint / chocolate readable, wet subtle. Shot editor: "On them" per character
+                        (CHOOSABLE), "Put down" for a held prop; edit op shot {held, states}
     characters.py       Character Studio, from photos (consent REQUIRED, data/people/<id>/): check_photo, white_balance,
                         describe (vision Gemma), variants = FLUX design_draft → SDXL img2img at DIAL + face/outfit
                         adapters, choose → clean_sheet (rembg) → composite.finish_designs; from_description; delete
@@ -1229,11 +1251,16 @@ still vs S2V frames): the cute look exists in the design sheet and the composed 
     and whether the events are in the brief's order. Not re-run on the GPU yet.
   - [x] The closing two-shot covered Zara's last line: coverage.closing() turns a closing wide over dialogue into the
     speakers' close-ups (its action carried, so the final image stays in the prompt). Not re-run on the GPU yet.
-  - [ ] Actions are said but not shown: "why's your face white?" while Tiko has no flour on him; no cake in the last
+  - [x] Actions are said but not shown: "why's your face white?" while Tiko has no flour on him; no cake in the last
     shot. Stills follow framing/eyeline, not story props or states → expression/pose/prop variants per beat.
     [x] Props (2026-12-05): story objects are drawn once and composed into the stills (composite PROPS).
-    Open: states ("flour on Tiko's face"), props held in hands (placed beside, not in the paw), and the writer
-    sometimes ends without the brief's object (no cake in the trial's last shot).
+    [x] States, held props, the brief's ending object (2026-12-05, looks.py): flour/paint/mud… painted on the
+    design's own pixels from actions AND lines, carried until cleaned; held props in front of the holder at hand
+    height; story.check_brief returns the ending's object → ensure_ending() puts it (the story's own phrase for it)
+    in the last shot and "<Name> holds <it>" in its action when the ending has someone holding it. The writer prompt
+    now asks actions to say holds and on-character changes. Checked on CPU with real sets/props/designs; NOT yet run
+    through a whole story on the GPU. Open: a prop literally gripped by the paw (it sits in front of the body), states
+    on photo-made humans (marks tuned on cartoon faces), wet reads subtle.
 - [x] **One app, one character pipeline (2026-12-03).** Stories appear in the Projects home (create card "Make an
   animated story", in-progress stories under Continue working, a "Stories · N" list that opens one in the Stories
   screen — App.jsx openStoryId → StoryStudio openId). Content Studio scenes with design characters use composite.py
@@ -1287,6 +1314,9 @@ still vs S2V frames): the cute look exists in the design sheet and the composed 
   does: ComfyUI passes low_precision_attention=False for guided attention, so frames were bit-identical, 53.7 vs
   52.8 s. COMFYUI_EXTRA_FLAGS="--fast-disk" etc. passes the other flags without a code change.
 - [ ] **Captions over faces** still fail on one shot in ~8 (11 %): S2V close-ups move the head more than stills.
+  Re-reading every story's check.json (2026-12-05): the only real failure left is Cake Chaos shot 5 (0.099), cut
+  before caption_layout existed, where YuNet finds Tiko's face in 1 of 7 frames. [x] Known face boxes from the
+  composed stills now join the detected ones (caption_layout known=). Not re-run on a GPU story yet.
 
 ### Characters from photos (user request, 2026-12-03; built 2026-12-03 — characters.py, character_studio.py)
 

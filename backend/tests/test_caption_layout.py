@@ -63,3 +63,22 @@ def test_a_position_with_room_to_move_wins_over_a_tight_fit():
     chin = (0.3, 0.35, 0.7, 0.705)  # bottom band starts at 0.719 on 1280: clear by a hair
     position, covered = caption_layout.choose([chin], "bottom", None, 1280, landscape=False)
     assert position == "top" and covered == 0
+
+
+def test_known_faces_move_captions_where_the_detector_saw_nothing(tmp_path, monkeypatch):
+    """Cake Chaos shot 5: YuNet found Tiko's cartoon face in 1 of 7 frames and the captions covered his chin. The
+    face box known from the composed still counts even when the detector misses it (or fails)."""
+    chin = (0.3, 0.45, 0.7, 0.85)
+    monkeypatch.setattr(caption_layout, "scene_faces", lambda video, sample_fps=2: [])
+    videos = [tmp_path / "a.mp4", tmp_path / "b.mp4"]
+    layout = caption_layout.plan(videos, "bottom", None, 1920, False, known=[[list(chin)], None])
+    assert layout[0]["position"] != "bottom" and layout[0]["known"] == 1 and layout[0]["faces"] == 0
+    assert layout[1] == {"position": "bottom", "covered": 0.0, "faces": 0}  # nothing known: unchanged
+
+    def broken(video, sample_fps=2):
+        raise RuntimeError("no detector")
+
+    monkeypatch.setattr(caption_layout, "scene_faces", broken)
+    assert caption_layout.plan(videos[:1], "bottom", None, 1920, False, known=[[list(chin)]])[0]["position"] != \
+        "bottom"
+    assert caption_layout.plan(videos[:1], "bottom", None, 1920, False)[0]["covered"] is None

@@ -396,6 +396,13 @@ Needs the Images and animation install. Also under **Stories** in the rail.
   placed into every shot that uses them: at the characters' feet in wide shots, in the foreground of close-ups.
   An object counts only if the brief, a line or the shot's action mentions it. In the shot editor, **Re-frame** has
   a Props box (up to two, comma-separated) to add, change or clear them for that shot.
+- **Held objects and messy faces:** when a shot's action says a character holds a prop ("Tiko holds the cake"), it is
+  placed in front of them at hand height instead of on the floor. When the story puts something on a character —
+  flour on a face, paint, mud, chocolate, soaked, snow on the head — it is drawn on that character from the shot where
+  it happens (in an action, or a line such as "why is your face white?") until a later action cleans it off. The
+  object the brief ends with is shown in the last shot. In the shot editor, **On them** changes or clears what is on
+  each character, and **Put down** stands a held object beside them. Captions also keep clear of the characters'
+  faces where the face detector misses a cartoon face.
 - **Edit one part of a story:** re-record or ✕ remove a line, regenerate a shot's image or motion, re-frame, cut, delete or
   add a shot, change a character's face, or switch an action sound. Only what the change touches is re-made.
   If an edit fails, the story stays as it was.

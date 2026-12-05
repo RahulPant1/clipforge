@@ -76,8 +76,9 @@ export default function StoryStudio({ openId = null, seed = null }) {
   const [error, setError] = useState('')
 
   const [sounds, setSounds] = useState([])
+  const [looks, setLooks] = useState([])
   const [faces, setFaces] = useState([])
-  const refresh = () => api.stories().then((data) => { setStories(data.items); setSounds(data.sounds || []); setFaces(data.expressions || []) })
+  const refresh = () => api.stories().then((data) => { setStories(data.items); setSounds(data.sounds || []); setFaces(data.expressions || []); setLooks(data.looks || []) })
     .catch(() => {})
   const loadShows = () => api.series().then((data) => setShows(data.items)).catch(() => {})
   useEffect(() => {
@@ -230,7 +231,7 @@ export default function StoryStudio({ openId = null, seed = null }) {
         {current.status === 'failed' && <p className="banner error">This story stopped: {current.error}</p>}
         {['done', 'editing'].includes(current.status) && current.result && <>
           <Result story={current} />
-          <StoryEditor story={current} cast={cast} sounds={sounds} faces={faces} s2vProblem={s2vProblem}
+          <StoryEditor story={current} cast={cast} sounds={sounds} faces={faces} looks={looks} s2vProblem={s2vProblem}
             onChanged={refresh} />
         </>}
       </section>}

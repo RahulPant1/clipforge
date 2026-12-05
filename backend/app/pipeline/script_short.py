@@ -553,14 +553,15 @@ def _render_cut(request: ScriptShortRequest, scene_index: int | None = None):
             if request.graphics else None
         visuals = [library[key][0] for key in request.assets]
         bed = _room_tone(work, request, frames)
-        span = None
+        span, known = None, request.known_faces
         if scene_index is not None:
             first, last = frames[scene_index:scene_index + 2]
             span = first / FPS, last / FPS
             visuals = [visuals[scene_index]]
             frames = [0, last - first]
+            known = [known[scene_index] if scene_index < len(known) else None] if known else None
         _render(work, output, visuals, words, frames, request, music_track, duration, graphics,
-                span=span, landscape=landscape, bed=bed)
+                span=span, landscape=landscape, bed=bed, known=known)
         yield output, duration, version, frames
 
 
@@ -579,8 +580,10 @@ def _cut_key(request: ScriptShortRequest) -> str | None:
             paths.append(track)
         stamps = [(str(path.resolve()), _file_stamp(path)) for path in paths]
         narration_source = _narration_settings(request)[0]
-        mix = request.model_dump(mode="json", exclude={"cut_token", "title", "publish", "draft_id", "previous_id",
-                                                           "shots"})
+        skip = {"cut_token", "title", "publish", "draft_id", "previous_id", "shots"}
+        if request.known_faces is None:  # cuts made before known faces keep their key
+            skip.add("known_faces")
+        mix = request.model_dump(mode="json", exclude=skip)
         style = [brand.load().model_dump(mode="json"), repr(get_preset(request.caption_preset)),
                  settings.script_captions_avoid_faces, _room_kinds(request)]
         return _voice_key([_CUT_SESSION, mix, stamps, narration_source, style])
@@ -855,7 +858,7 @@ def _room_tone(work: Path, request, frames: list[int]) -> Path | None:
 def _render(work: Path, output: Path, visuals: list[Path], words: list[Word], boundaries: list[int],
             options: ScriptCaptionOptions, music_track: Path | None, duration: float,
             graphics: tuple[str, str] | None, *, span: tuple[float, float] | None = None,
-            landscape: bool = False, bed: Path | None = None) -> None:
+            landscape: bool = False, bed: Path | None = None, known: list | None = None) -> None:
     size = "1280:720" if landscape else SIZE
     names = []
     for index, asset in enumerate(visuals):
@@ -901,7 +904,7 @@ def _render(work: Path, output: Path, visuals: list[Path], words: list[Word], bo
         placements = None
         if settings.script_captions_avoid_faces:
             layout = caption_layout.plan([work / name for name in names], options.caption_position,
-                                         options.caption_preset, height, landscape)
+                                         options.caption_preset, height, landscape, known=known)
             offset = span[0] if span else 0.0
             placements = [(boundaries[index] / FPS + offset, boundaries[index + 1] / FPS + offset, item["position"])
                           for index, item in enumerate(layout)]

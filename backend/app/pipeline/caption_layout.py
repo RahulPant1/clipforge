@@ -83,17 +83,28 @@ def choose(boxes, requested: str, preset: str | None, height: int, landscape: bo
 
 
 def plan(videos: list[Path], requested: str | None, preset: str | None, height: int,
-         landscape: bool) -> list[dict]:
-    """Per scene file: {"position", "covered", "faces"}. Detector failure → the requested position."""
+         landscape: bool, known: list | None = None) -> list[dict]:
+    """Per scene file: {"position", "covered", "faces"}. Detector failure → the requested position (or, with known
+    faces for that scene, a position chosen from those alone).
+    known[i] = face boxes known from how scene i was made (story stills: composite face boxes through the cover
+    crop). They join the detected boxes: YuNet finds a cartoon face in only some frames (Cake Chaos shot 5: 1 of 7),
+    and a face it missed was covered. A known face is where the still put it; motion moves it a little (FACE_PAD)."""
     requested = requested or "bottom"
     layout = []
-    for video in videos:
+    for index, video in enumerate(videos):
+        given = [tuple(float(v) for v in box) for box in ((known[index] if known and index < len(known) else None)
+                                                           or [])]
         try:
             boxes = scene_faces(video)
         except Exception as error:  # a detector problem must never fail a render
             log.warning("Caption layout: face check failed for %s: %s", video.name, error)
-            layout.append({"position": requested, "covered": None, "faces": None})
-            continue
-        position, covered = choose(boxes, requested, preset, height, landscape)
-        layout.append({"position": position, "covered": covered, "faces": len(boxes)})
+            if not given:
+                layout.append({"position": requested, "covered": None, "faces": None})
+                continue
+            boxes = []
+        position, covered = choose(boxes + given, requested, preset, height, landscape)
+        entry = {"position": position, "covered": covered, "faces": len(boxes)}
+        if given:
+            entry["known"] = len(given)
+        layout.append(entry)
     return layout

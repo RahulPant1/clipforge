@@ -180,6 +180,24 @@ def boxes(picture) -> list[tuple[float, float, float, float]]:
     return [tuple(float(v) for v in face[:4]) for face in faces if face[3] / height >= MIN_FACE]
 
 
+def eyes(picture) -> list[tuple[float, float]]:
+    """Both eye centres (pixels) of the largest face YuNet finds, [] when none (no model, a non-human design)."""
+    import cv2
+
+    models = _models()
+    if models is None:
+        return []
+    frame = picture if isinstance(picture, np.ndarray) else cv2.cvtColor(np.asarray(picture), cv2.COLOR_RGB2BGR)
+    height, width = frame.shape[:2]
+    detector = models[0]
+    detector.setInputSize((width, height))
+    _, faces = detector.detect(frame)
+    if faces is None or not len(faces):
+        return []
+    face = max(faces, key=lambda f: f[2] * f[3])
+    return [(float(face[4]), float(face[5])), (float(face[6]), float(face[7]))]
+
+
 def _clothes(frame, region) -> "np.ndarray | None":
     """Hue/saturation histogram of a BGR region (clothing colour), normalised; None when empty."""
     import cv2

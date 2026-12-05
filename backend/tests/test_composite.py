@@ -77,7 +77,7 @@ def test_shot_images_keep_the_design_pixels_unless_a_redraw_is_asked_for(monkeyp
     def generate(items, **kwargs):
         calls.append(items)
         if len(calls) == 1:
-            assert kwargs["judge"] is composite._empty_location and kwargs["attempts"] > 1
+            assert kwargs["judge"] is not None and kwargs["attempts"] > 1
         return [{"id": save(Image.new("RGB", (768, 1024), (90, 120, 160)))} for _ in items]
 
     monkeypatch.setattr(visuals, "generate", generate)
@@ -252,3 +252,61 @@ def test_a_wide_head_without_a_mouth_mark_fits_the_9_16_cut(monkeypatch, tmp_pat
     assert seen == 576 and (768 - seen) / 2 <= left and right <= (768 + seen) / 2  # the whole head in the 9:16 cut
     left, right = head_columns(member.model_copy(update={"mouth": [0.5, 0.6, 0.2]}))
     assert right - left > seen  # a marked face keeps the framing its close-ups were checked with
+
+
+def green_prop() -> Image.Image:
+    """A white bowl on chroma green with the darker green floor shadow FLUX draws anyway."""
+    picture = Image.new("RGB", (512, 512), (60, 200, 70))
+    draw = ImageDraw.Draw(picture)
+    draw.ellipse((120, 330, 400, 400), fill=(30, 110, 35))  # the shadow
+    draw.ellipse((150, 200, 360, 370), fill=(245, 245, 240))  # the bowl: white, would key out on the grey sheet
+    return picture
+
+
+def test_a_prop_is_cut_out_of_its_green_screen_without_the_shadow():
+    cut = composite.prop_matte(green_prop())
+    alpha = np.asarray(cut.getchannel("A"))
+    assert 200 <= cut.width <= 224 and 165 <= cut.height <= 184  # the bowl only: the wider shadow is gone
+    assert alpha[cut.height // 2, cut.width // 2] == 255
+    rgb = np.asarray(cut.convert("RGB")).astype(int)
+    assert (rgb[..., 1][alpha > 200] <= np.maximum(rgb[..., 0], rgb[..., 2])[alpha > 200] + 6).all()  # no spill
+    assert composite.prop_screen("a green frog") == "blue" and composite.prop_key("A big cake.") == "big cake"
+
+
+def test_props_stand_at_the_feet_in_wides_and_in_the_foreground_of_close_ups(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    member = CastMember(id="a", name="A", kind="animated", description="x", design=True, images=[save(sheet())] * 2)
+    monkeypatch.setattr(cast, "get", lambda ident: member)
+    background = Image.new("RGB", (768, 1024), (90, 120, 160))
+    bowl = composite.prop_matte(green_prop())
+    for kind, look, rows, cols in (("wide", "screen_right", (700, 930), (520, 768)),
+                                   ("close_up", "screen_left", (780, 1024), (0, 384))):
+        shot = Shot(kind=kind, cast=["a"], look=look)
+        plain = np.asarray(composite.compose(background, shot, blend=False)).astype(int)
+        with_prop = np.asarray(composite.compose(background, shot, blend=False, props=[bowl])).astype(int)
+        changed = np.abs(with_prop - plain).sum(axis=2) > 60
+        ys, xs = np.where(changed)
+        assert changed.sum() > 2000 and rows[0] <= ys.mean() <= rows[1] and cols[0] <= xs.mean() <= cols[1], kind
+
+
+def test_a_story_draws_each_prop_once_in_the_set_session(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    member = CastMember(id="a", name="A", kind="animated", description="x", design=True, images=[save(sheet())] * 2)
+    monkeypatch.setattr(cast, "get", lambda ident: member)
+    calls = []
+
+    def generate(items, **kwargs):
+        calls.append([item.prompt for item in items])
+        return [{"id": save(green_prop() if "prop design" in item.prompt else Image.new("RGB", (768, 1024),
+                                                                                      (90, 120, 160)))}
+                for item in items]
+
+    monkeypatch.setattr(visuals, "generate", generate)
+    plan = [Shot(kind="wide", cast=["a"], location="a kitchen", props=["a white bowl of eggs"]),
+            Shot(kind="close_up", cast=["a"], location="a kitchen", props=["A white bowl of eggs."])]
+    sets, props = {}, {}
+    composite.shot_images(plan, ["x", "y"], seed=1, sets=sets, props=props)
+    assert len(calls) == 1 and len(calls[0]) == 2 and "chroma green" in calls[0][1]  # set + ONE prop, one session
+    assert list(props) == ["white bowl of eggs"]
+    composite.shot_images(plan[1:], ["y"], seed=1, sets=sets, props=props)
+    assert len(calls) == 1  # a re-made shot reuses the story's set and prop

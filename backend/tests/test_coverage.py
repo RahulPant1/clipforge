@@ -113,3 +113,12 @@ def test_every_line_plays_over_its_speaker_or_a_silent_reaction():
     two, _ = coverage.sync_speakers([Shot(kind="two_shot", cast=["a", "b"])], [0], ["a", "b"])
     assert [(s.kind, s.speaker) for s in two] == [("two_shot", "a"), ("two_shot", "b")]  # the mouth follows the line
     assert coverage.sync_speakers(plan[:2], [0, 0], ["bolt"]) == (plan[:2], [0, 0])
+
+
+def test_coverage_shots_carry_the_props_of_their_beat():
+    lines, duration = spans([1.0] * 6)
+    speakers = ["a", "b", "a", "b", "a", "b"]
+    plan = [Shot(kind="two_shot", cast=["a", "b"], location="kitchen", props=["a lopsided cake"])]
+    out, _ = coverage.cover(plan, [0], lines, speakers, duration, max_seconds=2.0)
+    out, starts = coverage.sync_speakers(out, [0] * 1 if len(out) == 1 else list(range(len(out))), speakers)
+    assert len(out) > 1 and all(shot.props == ["a lopsided cake"] for shot in out)

@@ -37,7 +37,7 @@ def _parts(first: int, last: int, begin: float, end: float, spans, max_seconds: 
 
 def _single(ident: str, kind: str, origin: Shot, sides: dict, speaker: str | None, action: str = "") -> Shot:
     return Shot(kind=kind, cast=[ident], speaker=speaker, look=sides.get(ident), location=origin.location,
-                action=action or origin.action, render=origin.render)
+                props=origin.props, action=action or origin.action, render=origin.render)
 
 
 def cover(plan: list[Shot], starts: list[int], spans: list[tuple[float, float]], speakers: list[str],
@@ -75,7 +75,7 @@ def cover(plan: list[Shot], starts: list[int], spans: list[tuple[float, float]],
                     cutaways += 1
                 else:  # ...then the two of them together
                     shot = Shot(kind="two_shot", cast=order[:2], speaker=None, look=None, location=origin.location,
-                                action=origin.action, render=origin.render)
+                                props=origin.props, action=origin.action, render=origin.render)
                     cutaways += 1
             out_plan.append(shot)
             out_starts.append(line)
@@ -122,6 +122,7 @@ def sync_speakers(plan: list[Shot], starts: list[int], speakers: list[str], name
                 others = [ident for ident in dict.fromkeys(speakers) if ident != talker]
                 look = next((s.look for s in plan if s.cast == [talker] and s.look), None)
                 shot = Shot(kind="close_up", cast=[talker], speaker=talker, look=look, location=origin.location,
+                            props=origin.props,
                             action=f"talking to {names.get(others[0], 'the other')}" if others else origin.action,
                             render=origin.render)
             out_plan.append(shot)
@@ -144,6 +145,7 @@ def opening(plan: list[Shot], starts: list[int], speakers: list[str], names: dic
     others = [ident for ident in dict.fromkeys(speakers) if ident != talker]
     look = next((shot.look for shot in plan if shot.cast == [talker] and shot.look), "screen_right")
     close = Shot(kind="close_up", cast=[talker], speaker=talker, look=look, location=plan[0].location,
+                 props=plan[0].props,
                  action=f"talking to {(names or {}).get(others[0], 'the other')}" if others else plan[0].action,
                  render=plan[0].render)
     return [plan[0], close, *plan[1:]], [0, 0, *starts[1:]]
@@ -166,6 +168,7 @@ def closing(plan: list[Shot], starts: list[int], speakers: list[str], names: dic
         others = [ident for ident in dict.fromkeys(speakers) if ident != talker]
         look = next((shot.look for shot in plan if shot.cast == [talker] and shot.look), None)
         shots.append(Shot(kind="close_up", cast=[talker], speaker=talker, look=look, location=last.location,
+                          props=last.props,
                           action=last.action or (f"talking to {(names or {}).get(others[0], 'the other')}"
                                                  if others else ""), render=last.render))
     return [*plan[:-1], *shots], [*starts[:-1], *runs]

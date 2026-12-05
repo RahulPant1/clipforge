@@ -218,7 +218,8 @@ def _stills(out: Path, planned: dict, plan, indices: list[int], options: StoryOp
         report("images", 0.3, f"Placing the animated characters in {len(designed)} shots")
         seed = planned["seed"] + 1000 * max(planned["revisions"][i] for i in designed)
         results = composite.shot_images([plan[i] for i in designed], [requests[i].prompt for i in designed],
-                                        seed=seed, sets=planned.setdefault("sets", {}))
+                                        seed=seed, sets=planned.setdefault("sets", {}),
+                                        props=planned.setdefault("props", {}))
         made.update(zip(designed, results, strict=True))
     failed = [item["error"] for item in made.values() if "error" in item]
     if failed:
@@ -658,7 +659,7 @@ def edit(out: Path, change: dict, progress=None) -> dict:
       line        {line, text}: re-record that line (other takes reused), mouths re-timed
       remove_line {line}: drop the line (other takes reused); a shot left with no line goes, turn pauses re-set
       regenerate  {shot, what: image|motion}: a new take of the shot (motion only keeps the still)
-      shot        {shot, kind?, look?, action?}: re-frame the shot, then a new still + motion
+      shot        {shot, kind?, look?, action?, props?}: re-frame the shot, then a new still + motion
       cut         {shot, line}: the shot starts at another line (its neighbour gives or takes the lines)
       delete      {shot}: the shot before it (or after, for the first) covers its lines
       add         {line, kind?, action?}: a new shot from that line, on the same set
@@ -743,7 +744,7 @@ def edit(out: Path, change: dict, progress=None) -> dict:
     elif op in ("regenerate", "shot"):
         index = shot_index()
         if op == "shot":
-            fields = {key: change[key] for key in ("kind", "look", "action") if change.get(key) is not None}
+            fields = {key: change[key] for key in ("kind", "look", "action", "props") if change.get(key) is not None}
             updated = Shot.model_validate({**plan[index].model_dump(), **fields})
             if updated.kind in ("establishing", "insert") and updated.speaker:
                 updated = updated.model_copy(update={"speaker": None})

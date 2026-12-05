@@ -718,6 +718,8 @@ class Shot(BaseModel):
     # action sounds added by hand in the story editor (foley.CUES names; foley.py places and mixes them)
     expressions: dict[str, Annotated[str, Field(pattern=r"^[a-z_]{2,20}$")]] = Field(default_factory=dict)
     # cast id → face it makes in this shot (expressions.PRESETS name), warped onto the still before motion
+    props: list[Annotated[str, Field(min_length=2, max_length=60)]] = Field(default_factory=list, max_length=2)
+    # objects the shot must show ("a lopsided birthday cake"): one cut-out per phrase per story (composite.py)
 
     @model_validator(mode="after")
     def _speaker_in_shot(self):
@@ -809,6 +811,7 @@ class StoryEditRequest(BaseModel):
     kind: ShotKind | None = None
     look: ShotLook | None = None
     action: str | None = Field(None, max_length=600)
+    props: list[Annotated[str, Field(min_length=2, max_length=60)]] | None = Field(None, max_length=2)  # shot
     what: Literal["image", "motion"] = "image"
     cue: str | None = Field(None, pattern=r"^[a-z_]{2,30}$")  # sound: which action sound of the shot
     on: bool | None = None  # sound: switch it on or off

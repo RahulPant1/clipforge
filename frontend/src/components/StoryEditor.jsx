@@ -60,10 +60,14 @@ function ShotCard({ story, plan, index, shot, starts, lines, names, busy, edit, 
   const [kind, setKind] = useState(shot.kind)
   const [look, setLook] = useState('')
   const [action, setAction] = useState(shot.action || '')
-  useEffect(() => { setKind(shot.kind); setAction(shot.action || ''); setLook('') }, [shot])
+  const shown = (shot.props || []).join(', ')
+  const [props, setProps] = useState(shown)
+  useEffect(() => { setKind(shot.kind); setAction(shot.action || ''); setLook(''); setProps((shot.props || []).join(', ')) },
+    [shot])
   const first = starts[index]
   const last = index + 1 < starts.length ? starts[index + 1] : lines.length
-  const reframed = kind !== shot.kind || look || action.trim() !== (shot.action || '')
+  const propList = props.split(',').map((item) => item.trim()).filter((item) => item.length >= 2).slice(0, 2)
+  const reframed = kind !== shot.kind || look || action.trim() !== (shot.action || '') || propList.join(', ') !== shown
   const talk = plan.talk?.[index]
   const sounds = [  // action sounds that play here, hand-added ones, then the ones switched off (to bring back)
     ...(plan.sound_cues || []).filter((c) => c.shot === index).map((c) => [c.cue, true]),
@@ -78,6 +82,7 @@ function ShotCard({ story, plan, index, shot, starts, lines, names, busy, edit, 
       <div className="editor-body">
         <h4>Shot {index + 1} · {kindName(shot.kind)} · {shot.cast.map((id) => names[id] || id).join(' + ')}
           {talk?.applied && <span className="badge" title="Mouth moves with the voice"> 🗣 talking</span>}</h4>
+        {shot.props?.length > 0 && <p className="small muted">Shows: {shot.props.join(' · ')}</p>}
         <ul className="editor-lines">
           {lines.slice(first, last).map((line, k) => (
             <LineRow key={first + k} line={line} index={first + k} names={names} busy={busy}
@@ -137,9 +142,12 @@ function ShotCard({ story, plan, index, shot, starts, lines, names, busy, edit, 
           </div>
           <input value={action} maxLength={600} disabled={busy} placeholder="What happens in the shot"
             onChange={(e) => setAction(e.target.value)} aria-label="Action" className="editor-action" />
+          <input value={props} maxLength={125} disabled={busy} placeholder="Objects to show, comma separated (up to 2)"
+            onChange={(e) => setProps(e.target.value)} aria-label="Props" className="editor-action"
+            title="Drawn once per story and placed in the shot: the same cake in every shot" />
           <button type="button" className="btn small" disabled={busy || !reframed}
             onClick={() => edit({ op: 'shot', shot: index, kind, action: action.trim() || undefined,
-              look: look || undefined })}>Re-make this shot</button>
+              look: look || undefined, props: propList })}>Re-make this shot</button>
         </details>
       </div>
     </section>

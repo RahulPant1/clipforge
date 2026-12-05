@@ -49,6 +49,90 @@ DEPTH_BLUR = 0.006  # ...blurred by this share of the width (a long lens): the c
 HEAD_ROOM = (0.02, 0.14)  # head square top, share of the frame height: 0.22 put a 9:16 chin on the captions (0.72-0.78)
 
 
+# PROPS: objects the story is about (the cake, the bowl of eggs), drawn ONCE per story as a cut-out and placed into
+# every still that shows them, like the characters: the same cake in every shot, never redrawn. Measured on the
+# Bolt/Miso kitchen (data/story-tests/props-trial): on the light-grey sheet a white bowl keyed out with holes (the
+# cat's bell showed through), on chroma green it keys clean; FLUX still draws a green floor shadow → green-dominant
+# pixels dropped. Green objects (a frog, a leaf) get a blue screen instead.
+PROP_STYLE = ("high-end 3D animated feature film prop design, {prop}, a single object, centered, the whole object "
+              "visible, isolated on a solid flat bright chroma {screen} background, no floor, no shadow, no text, "
+              "no people")
+GREEN_WORDS = ("green", "leaf", "leaves", "plant", "frog", "lime", "grass", "mint", "cactus", "pickle", "lettuce")
+SCREEN_MARGIN = 12  # a pixel whose screen channel beats the other two by this much is screen (shadow, spill)
+PROP_BODY = 0.33  # body shots: a prop's height × the tallest character's, standing at their feet
+PROP_HEAD = 0.24  # close shots: a prop's height × the frame, in the foreground at the bottom
+PROP_WIDTH = (0.30, 0.40)  # ...and at most this share of what the 9:16 cut shows (body, head shots)
+PROP_BOTTOM = 1.03  # close shots: the prop's bottom edge (× height) — just cut by the frame, under the captions
+
+
+def prop_key(text: str) -> str:
+    """One cut-out per object: "A lopsided cake." and "a lopsided cake" are the same prop."""
+    import re
+
+    words = re.sub(r"[^a-z0-9 ]+", " ", text.lower()).split()
+    return " ".join(word for word in words if word not in ("a", "an", "the"))
+
+
+def prop_screen(text: str) -> str:
+    return "blue" if any(word in text.lower() for word in GREEN_WORDS) else "green"
+
+
+def prop_prompt(text: str, seed: int) -> VisualPrompt:
+    model = "flux" if visuals.flux_setup() is None else "sdxl"
+    return VisualPrompt(prompt=PROP_STYLE.format(prop=text.strip().rstrip("."), screen=prop_screen(text)),
+                        seed=seed, model=model)
+
+
+def prop_matte(picture: Image.Image, screen: str = "green") -> Image.Image:
+    """matte() (it learns the background from the edges) minus what is still screen-coloured: the floor shadow the
+    generator draws anyway and the spill on the edges; then the biggest shape only, despilled."""
+    import cv2
+
+    cut = matte(picture)
+    rgba = np.asarray(cut).astype(np.int16)
+    channel = 1 if screen == "green" else 2
+    others = np.maximum(rgba[..., 0], rgba[..., 2 if channel == 1 else 1])
+    screenish = rgba[..., channel] > others + SCREEN_MARGIN
+    mask = ((rgba[..., 3] > 127) & ~screenish).astype(np.uint8)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(mask)
+    if count > 1:
+        mask = (labels == 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))).astype(np.uint8)
+    rgba[..., channel] = np.minimum(rgba[..., channel], others + SCREEN_MARGIN // 2)  # despill the rim
+    alpha = cv2.GaussianBlur(mask.astype(np.float32) * 255, (0, 0), 1.0)
+    rgba[..., 3] = np.minimum(rgba[..., 3], alpha.astype(np.int16))
+    out = Image.fromarray(np.clip(rgba, 0, 255).astype(np.uint8), "RGBA")
+    box = out.getchannel("A").getbbox()
+    return out.crop(box) if box else out
+
+
+def _place_props(frame: Image.Image, background: Image.Image, shot: Shot, props: list[Image.Image],
+                 tallest_px: int, baseline: float, head: bool) -> None:
+    """Props in front of the characters: body shots stand them at the characters' feet (between two characters, else
+    on the side the character looks); close shots put them in the foreground at the bottom on the look side."""
+    width, height = frame.size
+    visible = visible_width(width, height)
+    side = {"screen_right": 1, "screen_left": -1}.get(shot.look or "", 1)
+    for number, piece in enumerate(props):
+        if head:
+            tall, most = round(PROP_HEAD * height), PROP_WIDTH[1] * visible
+            bottom, x = round(PROP_BOTTOM * height), 0.5 + side * (0.2 + 0.12 * number) * visible / width
+        else:
+            tall, most = round(PROP_BODY * tallest_px), PROP_WIDTH[0] * visible
+            bottom = round(baseline * height) + round(0.01 * height)
+            spread = 0.0 if len(shot.cast) > 1 else side * 0.24
+            x = 0.5 + (spread + (number - (len(props) - 1) / 2) * 0.16) * visible / width
+        scale = min(tall / piece.height, most / piece.width)
+        piece = piece.resize((max(1, round(piece.width * scale)), max(1, round(piece.height * scale))), Image.LANCZOS)
+        left, top = round(x * width - piece.width / 2), bottom - piece.height
+        if not head:
+            shade = _shadow(frame.size, round(x * width), bottom, piece.width)
+            frame.paste(Image.new("RGB", frame.size, (20, 16, 12)), (0, 0), shade)
+        piece = match_light(piece, background.convert("RGB").crop((left, top, left + piece.width,
+                                                                   top + piece.height)))
+        frame.paste(piece, (left, top), piece)
+
+
 def design_prompt(member: CastMember) -> VisualPrompt:
     style = cast.style_prompt(member)
     model = "flux" if visuals.flux_setup() is None else "sdxl"
@@ -321,7 +405,7 @@ def match_light(piece: Image.Image, behind: Image.Image) -> Image.Image:
 
 
 def compose(background: Image.Image, shot: Shot, mouths: dict | None = None, blend: bool = True,
-            boxes: dict | None = None) -> Image.Image:
+            boxes: dict | None = None, props: list[Image.Image] | None = None) -> Image.Image:
     """Place the shot's design characters into an empty location by shot kind; facing follows the planned look
     (design sheets face image-right in three-quarter view; screen_left mirrors them). `mouths` (a dict) is filled
     with ident → [x, y, width] as fractions of the frame for characters whose portrait has a mouth mark."""
@@ -372,6 +456,9 @@ def compose(background: Image.Image, shot: Shot, mouths: dict | None = None, ble
                 sx, mx = piece.width - sx - side, 1 - mx
             mouths[member.id] = [round((left + sx + mx * side) / width, 4), round((top + sy + my * side) / height, 4),
                                  round(mw * side / width, 4)]
+    if props:
+        tallest_px = max(piece.height if source == "body" else round(height * share) for piece, _, _ in layers)
+        _place_props(frame, background, shot, props, tallest_px, baseline, source == "head")
     return frame
 
 
@@ -457,9 +544,10 @@ def set_view(background: Image.Image, shot: Shot) -> Image.Image:
 
 
 def shot_images(plan: list[Shot], prompts: list[str], *, aspect: str = "portrait", seed: int = 0,
-                sets: dict[str, str] | None = None) -> list[dict]:
+                sets: dict[str, str] | None = None, props: dict[str, str] | None = None) -> list[dict]:
     """ONE empty set per location (every shot there shares it, like a real set: per-shot backgrounds jumped between
-    a street and a workshop inside one scene) → composites → one gentle blending pass each. → [{"id"}]."""
+    a street and a workshop inside one scene) → composites → one gentle blending pass each. → [{"id"}].
+    props: prop_key → image id, kept by a story like sets (missing props are drawn in the same session)."""
     names = sorted({cast.get(ident).name for shot in plan for ident in shot.cast}, key=len, reverse=True)
     places = [place(shot.location, names) for shot in plan]
     unique = list(dict.fromkeys(item.lower() for item in places))
@@ -470,10 +558,32 @@ def shot_images(plan: list[Shot], prompts: list[str], *, aspect: str = "portrait
     model = "flux" if visuals.flux_setup() is None else "sdxl"  # one set per location: FLUX's ~30 s is affordable
     prompts_ = [VisualPrompt(prompt=set_prompt(places[first[key]]), aspect=aspect, seed=seed + unique.index(key),
                              model=model) for key in missing]
-    backgrounds = visuals.generate(prompts_, judge=_empty_location, attempts=EMPTY_ATTEMPTS) if prompts_ else []
+    wanted = {prop_key(text): text for shot in plan for text in shot.props if prop_key(text)}
+    have = {key: ident for key, ident in (props or {}).items() if visuals.image_path(ident).is_file()}
+    to_draw = [key for key in wanted if key not in have]
+    drawn = []
+    if prompts_ or to_draw:  # sets and props in ONE session (one FLUX load); only sets need the "nobody in it" judge
+        everything = prompts_ + [prop_prompt(wanted[key], seed + 500 + k) for k, key in enumerate(to_draw)]
+        made = visuals.generate(everything, attempts=EMPTY_ATTEMPTS,
+                                judge=lambda i, item: _empty_location(i, item) if i < len(prompts_)
+                                else {"passed": True, "score": 1.0})
+        backgrounds, drawn = made[:len(prompts_)], made[len(prompts_):]
+    else:
+        backgrounds = []
     failed = [item["error"] for item in backgrounds if "error" in item]
     if failed:
         raise RuntimeError(f"Location failed: {failed[0]}")
+    for key, item in zip(to_draw, drawn, strict=True):  # a prop that failed is left out, never the story
+        if "error" in item:
+            log.warning("Prop %r failed: %s", wanted[key], item["error"])
+        else:
+            have[key] = item["id"]
+    if props is not None:
+        props.update(have)
+    cutouts = {}
+    for key, ident in have.items():
+        with Image.open(visuals.image_path(ident)) as picture:
+            cutouts[key] = prop_matte(picture, prop_screen(wanted.get(key, key)))
     by_place = {**known, **{key: item["id"] for key, item in zip(missing, backgrounds, strict=True)}}
     if keep:
         sets.update(by_place)
@@ -481,11 +591,16 @@ def shot_images(plan: list[Shot], prompts: list[str], *, aspect: str = "portrait
     for shot, where in zip(plan, places, strict=True):
         found, where_is = {}, {}
         with Image.open(visuals.image_path(by_place[where.lower()])) as picture:
-            composites.append(_save_png(compose(set_view(picture, shot), shot, found, boxes=where_is)))
+            shown = [cutouts[prop_key(text)] for text in shot.props if prop_key(text) in cutouts]
+            composites.append(_save_png(compose(set_view(picture, shot), shot, found, boxes=where_is,
+                                                props=shown)))
         marks.append(found)
         placed.append(where_is)
     if not keep:
         for ident in by_place.values():
+            visuals.discard(ident)
+    if props is None:
+        for ident in have.values():
             visuals.discard(ident)
     if HARMONIZE <= 0:  # the light-matched composites ARE the stills: the design's own pixels
         return [{"id": ident, "mouths": found, "boxes": where_is}

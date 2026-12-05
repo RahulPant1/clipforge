@@ -46,6 +46,8 @@ def action_text(shot: Shot) -> str:
         parts.append(f"{names[0]} on the left, {names[1]} on the right, facing each other")
     if shot.action.strip():
         parts.append(shot.action.strip().rstrip("."))
+    if shot.props:  # drawn shots get them in words; design shots get the story's cut-outs (composite.py)
+        parts.append("with " + " and ".join(text.strip().rstrip(".") for text in shot.props) + " in view")
     if shot.location.strip():
         parts.append(f"in {shot.location.strip().rstrip('.')}")
     return ", ".join(parts)

@@ -443,6 +443,13 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         ScriptVisuals.jsx "Characters in this scene" picker (≤ 2, framing wide/close-up/two-shot, the
                         scene prompt = place + action). Checked through the app: Zara identical in a close-up and a
                         two-shot on one shared bakery set
+                        PROPS (Shot.props, ≤ 2): the writer lists objects per shot; story.grounded() keeps one only if
+                        an object word is said in the brief/lines/action, fill_props() adds a story prop to a shot whose
+                        action names it; coverage shots inherit them. shot_images draws each prop ONCE per story (FLUX,
+                        same generate call as the sets) on chroma green (blue for green objects: grey-sheet matte lost a
+                        white bowl) → prop_matte (matte minus screen-dominant pixels + despill) → planned["props"]
+                        cache → _place_props: feet line between/beside characters in body shots, foreground bottom on
+                        the look side in close shots. Trial (props-trial): same bowl in every shot, 149 s of stills
     characters.py       Character Studio, from photos (consent REQUIRED, data/people/<id>/): check_photo, white_balance,
                         describe (vision Gemma), variants = FLUX design_draft → SDXL img2img at DIAL + face/outfit
                         adapters, choose → clean_sheet (rembg) → composite.finish_designs; from_description; delete
@@ -1139,6 +1146,9 @@ still vs S2V frames): the cute look exists in the design sheet and the composed 
     speakers' close-ups (its action carried, so the final image stays in the prompt). Not re-run on the GPU yet.
   - [ ] Actions are said but not shown: "why's your face white?" while Tiko has no flour on him; no cake in the last
     shot. Stills follow framing/eyeline, not story props or states → expression/pose/prop variants per beat.
+    [x] Props (2026-12-05): story objects are drawn once and composed into the stills (composite PROPS).
+    Open: states ("flour on Tiko's face"), props held in hands (placed beside, not in the paw), and the writer
+    sometimes ends without the brief's object (no cake in the trial's last shot).
 - [x] **One app, one character pipeline (2026-12-03).** Stories appear in the Projects home (create card "Make an
   animated story", in-progress stories under Continue working, a "Stories · N" list that opens one in the Stories
   screen — App.jsx openStoryId → StoryStudio openId). Content Studio scenes with design characters use composite.py

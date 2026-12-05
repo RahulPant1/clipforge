@@ -246,3 +246,21 @@ def test_a_draft_over_the_length_is_cut_with_a_line_count():
     assert "Write a 20-second dialogue scene" in stories[0]
     assert len(stories) == 2 and "with 24 lines but must run about 20" in stories[1]
     assert result["target_seconds"] == 20 and abs(result["seconds"] - 20) <= 3
+
+
+def test_props_are_kept_only_when_the_story_is_about_them():
+    text = "Bolt beats the eggs. You stir them. The cake is lopsided."
+    assert story.grounded(["a small mixing bowl of eggs", "a crystal vase", "a lopsided birthday cake"], text) == [
+        "a small mixing bowl of eggs", "a lopsided birthday cake"]
+    raw = {**RAW, "shots": [{**RAW["shots"][0], "props": ["a laptop with a sticky note", "a golden trophy"]}]}
+    plan = story.build(raw, ["asha", "kabir"], two_shots=True)["shots"]
+    assert plan[0]["props"] == ["a laptop with a sticky note"]  # the trophy is never mentioned
+
+
+def test_a_shot_gets_the_story_props_its_action_names():
+    plan = [Shot(kind="two_shot", cast=["asha", "kabir"], action="Bolt stands, holding a bowl of eggs"),
+            Shot(kind="close_up", cast=["asha"], action="stirring", props=["a bowl of eggs"]),
+            Shot(kind="close_up", cast=["kabir"], action="looks at the cake", props=["a tiny blanket"])]
+    filled = story.fill_props(plan)
+    assert filled[0].props == ["a bowl of eggs"]
+    assert filled[1].props == ["a bowl of eggs"] and filled[2].props == ["a tiny blanket"]  # no cake: never drawn

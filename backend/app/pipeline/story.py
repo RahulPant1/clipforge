@@ -56,6 +56,7 @@ class _Shot(BaseModel):
     speaker: str | None = None
     location: str = Field("", max_length=200)
     action: str = Field("", max_length=300)
+    props: list[str] = Field(default_factory=list)
 
 
 class _Story(BaseModel):
@@ -68,7 +69,7 @@ def _schema(ids: list[str]) -> dict:
     kinds = ["establishing", "wide", "two_shot", "over_shoulder", "close_up", "reaction", "insert"]
     return {"type": "object", "required": ["title", "lines", "shots"], "properties": {
         "title": {"type": "string", "minLength": 1, "maxLength": 120},
-        "lines": {"type": "array", "minItems": 6, "maxItems": 12, "items": {
+        "lines": {"type": "array", "minItems": 4, "maxItems": 24, "items": {
             "type": "object", "required": ["speaker", "text", "mood"], "properties": {
                 "speaker": {"type": "string", "enum": ids}, "text": {"type": "string", "minLength": 1},
                 "mood": {"type": "string", "enum": list(MOODS)}}}},
@@ -78,7 +79,8 @@ def _schema(ids: list[str]) -> dict:
                 "kind": {"type": "string", "enum": kinds},
                 "cast": {"type": "array", "items": {"type": "string", "enum": ids}},
                 "speaker": {"type": "string", "enum": ids},
-                "location": {"type": "string"}, "action": {"type": "string"}}}},
+                "location": {"type": "string"}, "action": {"type": "string"},
+                "props": {"type": "array", "maxItems": 2, "items": {"type": "string", "maxLength": 60}}}}},
     }}
 
 
@@ -140,6 +142,10 @@ def _prompt(brief: str, members, template: dict | None = None, previously: str =
         "cast = who is "
         "visible; speaker = who talks in that shot (omit for reactions and establishing). location = one short "
         "place description reused across shots; action = what the visible character does, physically.\n"
+        "props = the 0-2 objects the shot must SHOW because a line or the action is about them (the cake, the bowl "
+        "of eggs), each one short noun phrase with its look (\"a lopsided birthday cake with pink frosting\"). Use "
+        "the SAME words for the same object in every shot; a changed state is a new phrase (\"the cake under a tiny "
+        "blanket\"). No props for talk about things that are not there.\n"
         + json.dumps({"brief": brief, "characters": people}, ensure_ascii=False)
     )
 
@@ -152,8 +158,53 @@ def _sides(ordered: list[str]) -> dict[str, str]:
     return sides
 
 
+STOP = {"with", "and", "the", "a", "an", "of", "on", "in", "under", "tiny", "small", "big", "little", "large",
+        "some", "its", "his", "her", "their", "one", "two", "three"}
+
+
+def _nouns(prop: str) -> list[str]:
+    """Object words of a prop: the last content word of each part split at "with/of/on…"."""
+    nouns = []
+    for part in re.split(r"\b(?:with|of|on|in|under|full)\b", prop.lower()):
+        words = [word for word in re.findall(r"[a-z]{3,}", part) if word not in STOP]
+        nouns += words[-1:]
+    return nouns
+
+
+def fill_props(plan: list[Shot]) -> list[Shot]:
+    """The writer often names an object in a shot's action but lists it only on a later shot ("Bolt stands, holding
+    a bowl of eggs" with no props): a shot gets every prop of the story whose object word its action says (≤ 2),
+    so the same cut-out shows up there too. Only props the story already has — nothing new is drawn."""
+    known = list(dict.fromkeys(prop for shot in plan for prop in shot.props))
+    filled = []
+    for shot in plan:
+        said = {word[:5] for word in re.findall(r"[a-z]{3,}", shot.action.lower())}
+        props = list(shot.props)
+        for prop in known:
+            if len(props) < 2 and prop not in props and any(noun[:5] in said for noun in _nouns(prop)):
+                props.append(prop)
+        filled.append(shot if props == shot.props else shot.model_copy(update={"props": props}))
+    return filled
+
+
+def grounded(props: list[str], text: str) -> list[str]:
+    """The writer's props that the story is really about: an object word of the prop (the last content word of each
+    part split at "with/of/on…": "bowl" and "eggs" in "a bowl of eggs") must be said in the brief, a line or the
+    shot's action — an invented vase never gets drawn."""
+    said = {word[:5] for word in re.findall(r"[a-z]{3,}", text.lower())}
+    kept, seen = [], set()
+    for prop in props[:4]:
+        if len(kept) == 2:
+            break
+        clean = re.sub(r"\s+", " ", re.sub(r"[*_`#\"]+", "", prop)).strip(" .,")[:60]
+        if any(noun[:5] in said for noun in _nouns(clean)) and clean.lower() not in seen:
+            kept.append(clean)
+            seen.add(clean.lower())
+    return kept
+
+
 def build(raw: dict, ids: list[str], *, two_shots: bool | None = None, look: str | None = None,
-          pause: float = TURN_PAUSE) -> dict:
+          pause: float = TURN_PAUSE, brief: str = "") -> dict:
     """Validate and repair Gemma's story (pure: tested without a model). two_shots: keep shots with two humans
     (visuals' per-face identity pass); default = when the face adapter is installed."""
     if two_shots is None:
@@ -165,6 +216,7 @@ def build(raw: dict, ids: list[str], *, two_shots: bool | None = None, look: str
     except ValidationError as error:
         raise RuntimeError("Gemma returned an invalid story. Try again.") from error
     allowed = set(ids)
+    brief_text = brief
     lines, speakers, moods, first_index = [], [], [], []
     for line in story.lines:
         if line.speaker not in allowed:
@@ -211,14 +263,15 @@ def build(raw: dict, ids: list[str], *, two_shots: bool | None = None, look: str
         if look and len(visible) == 1:  # talk-to-camera formats (POV, explainer)
             eyeline = look
         planned.setdefault(start, Shot(kind=kind, cast=visible, speaker=speaker, look=eyeline,
-                                       location=shot.location.strip(), action=shot.action.strip(), render="pan_zoom"))
+                                       location=shot.location.strip(), action=shot.action.strip(), render="pan_zoom",
+                                       props=grounded(shot.props, " ".join([brief_text, *lines, shot.action]))))
     if 0 not in planned:  # the first line always opens a shot: its speaker
         planned[0] = Shot(kind="close_up", cast=[speakers[0]], speaker=speakers[0],
                           look=look or sides.get(speakers[0]),
                           render="pan_zoom",
                           location=next((s.location for s in planned.values() if s.location), ""))
     starts = sorted(planned)[:6]
-    plan = [planned[start] for start in starts]
+    plan = fill_props([planned[start] for start in starts])
     voices = {index: cast.get(ident).voice for index, ident in enumerate(speakers) if cast.get(ident).voice}
     pauses = {index: pause for index in range(1, len(lines)) if speakers[index] != speakers[index - 1]}
     opens_wide = plan[0].kind in ("two_shot", "wide", "establishing") and plan[0].speaker is None
@@ -307,7 +360,7 @@ def write(brief: str, ids: list[str], llm: LLM, *, template: dict | None = None,
     if not 1 <= len(ids) <= 4 or len(set(ids)) != len(ids):
         raise ValueError("Choose one to four different characters")
     members = [cast.get(ident) for ident in ids]
-    shape = {"look": (template or {}).get("look"), "pause": (template or {}).get("pause", TURN_PAUSE)}
+    shape = {"look": (template or {}).get("look"), "pause": (template or {}).get("pause", TURN_PAUSE), "brief": brief}
     target = target_seconds(brief, seconds)
     prompt = _prompt(brief, members, template, previously, target)
     lines_wanted, _ = budget(target, len(members), shape["pause"])

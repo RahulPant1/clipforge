@@ -342,6 +342,10 @@ Needs the Images and animation install. Also under **Stories** in the rail.
 - **Time estimate:** under **Make the story**, the form shows how long it will take on this laptop for the chosen
   length, characters and talking mode, and what the quick painted mouth would take instead. It starts from
   stories measured with WSL at 12 GB and learns from each new story's own timings.
+- **Props in the stills:** objects the story is about (a bowl of eggs, a blanket) are drawn once per story and
+  placed into every shot that uses them: at the characters' feet in wide shots, in the foreground of close-ups.
+  An object counts only if the brief, a line or the shot's action mentions it. In the shot editor, **Re-frame** has
+  a Props box (up to two, comma-separated) to add, change or clear them for that shot.
 - **Edit one part of a story:** re-record or ✕ remove a line, regenerate a shot's image or motion, re-frame, cut, delete or
   add a shot, change a character's face, or switch an action sound. Only what the change touches is re-made.
   If an edit fails, the story stays as it was.

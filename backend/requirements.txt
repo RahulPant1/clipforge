@@ -4,6 +4,7 @@ pydantic>=2.7
 pydantic-settings>=2.3
 python-multipart>=0.0.9
 requests>=2.32
+websockets>=15  # ComfyUI progress (comfy.py); already comes with uvicorn[standard]
 yt-dlp[default]>=2026.11.24.232653.dev0  # Verified with YouTube's updated player; includes yt-dlp-ejs (needs Deno)
 faster-whisper>=1.1
 opencv-python-headless>=4.8

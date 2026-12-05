@@ -32,7 +32,7 @@ from PIL import Image, ImageDraw
 sys.path.insert(0, str(Path.cwd()))
 from app.config import settings  # noqa: E402
 from app.models import Shot  # noqa: E402
-from app.pipeline import cast, shots, visuals  # noqa: E402
+from app.pipeline import cast, comfy, shots, visuals  # noqa: E402
 
 SHOTS = {
     "street": dict(kind="wide", action="walking along a busy city street at dusk, full body in frame"),
@@ -71,21 +71,8 @@ def graph(prompt: str, seed: int, image: str | None, adapter: str | None, weight
     return nodes
 
 
-def run(session, base, nodes) -> Image.Image:
-    response = session.post(base + "/prompt", json={"prompt": nodes}, timeout=30)
-    if response.status_code != 200:
-        raise RuntimeError(response.text[:1500])
-    job = response.json()["prompt_id"]
-    deadline = time.monotonic() + 300
-    while time.monotonic() < deadline:
-        record = session.get(base + f"/history/{job}", timeout=10).json().get(job)
-        if record:
-            if not record["status"]["completed"]:
-                raise visuals._execution_error(record["status"])
-            image = record["outputs"]["7"]["images"][0]
-            return Image.open(BytesIO(session.get(base + "/view", params=image, timeout=30).content)).convert("RGB")
-        time.sleep(0.3)
-    raise TimeoutError("image timed out")
+def run(client, nodes) -> Image.Image:
+    return Image.open(BytesIO(client.run(comfy.Graph.from_prompt(nodes, "7"), timeout=300))).convert("RGB")
 
 
 class FaceID:
@@ -148,12 +135,10 @@ def main():
     memory.start()
     started = time.monotonic()
     results = []
-    with visuals._server(custom_nodes=True) as (session, base):
+    with comfy.server(custom_nodes=True) as client:
         for member in members:
             portrait_path = visuals.image_path(member.images[0])
-            stored = session.post(base + "/upload/image", timeout=30, files={
-                "image": (f"{member.id}.png", portrait_path.read_bytes(), "image/png")}).json()
-            uploaded = "/".join(part for part in (stored.get("subfolder"), stored["name"]) if part)
+            uploaded = client.upload(f"{member.id}.png", portrait_path.read_bytes())
             with Image.open(portrait_path) as portrait:
                 reference, _ = faces.feature(portrait.convert("RGB"))
             conditions = ["text", "face", "plus"] if member.kind == "human" else ["text", "plus"]
@@ -170,7 +155,7 @@ def main():
                     adapter = None if condition == "text" else condition
                     weight = args.face_weight if condition == "face" else args.plus_weight
                     begun = time.monotonic()
-                    image = run(session, base, graph(prompt, seed, uploaded, adapter, weight, args.start_at))
+                    image = run(client, graph(prompt, seed, uploaded, adapter, weight, args.start_at))
                     seconds = round(time.monotonic() - begun, 2)
                     name = f"{member.id}-{shot_name}-{condition}.png"
                     image.save(args.out / name)

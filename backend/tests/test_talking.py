@@ -11,16 +11,22 @@ from app.pipeline import story_job, talking
 
 def test_graph_uses_the_distill_lora_at_cfg_1_and_the_voice():
     graph = talking.graph("still.png", "voice.wav", "Zara talks", seed=5, frames=29, size=(480, 832), steps=8)
-    assert graph["12"]["inputs"]["steps"] == 8 and graph["12"]["inputs"]["cfg"] == 1.0
-    assert graph["16"]["class_type"] == "LoraLoaderModelOnly" and graph["11"]["inputs"]["model"] == ["16", 0]
-    assert graph["10"]["inputs"]["audio_encoder_output"] == ["6", 0] and graph["5"]["inputs"]["audio"] == "voice.wav"
-    assert (graph["10"]["inputs"]["width"], graph["10"]["inputs"]["height"]) == (480, 832)
+    sampler = graph.of("KSampler")[0]
+    assert sampler["inputs"]["steps"] == 8 and sampler["inputs"]["cfg"] == 1.0
+    shift = graph.feeds(sampler, "model")
+    assert graph.feeds(shift, "model")["class_type"] == "LoraLoaderModelOnly"
+    video = graph.of("WanSoundImageToVideo")[0]
+    voice = graph.feeds(video, "audio_encoder_output")
+    assert graph.feeds(voice, "audio")["inputs"]["audio"] == "voice.wav"
+    assert (video["inputs"]["width"], video["inputs"]["height"]) == (480, 832)
 
 
 def test_without_a_lora_it_runs_the_full_20_step_recipe(monkeypatch):
     monkeypatch.setattr(settings, "s2v_lora", "")
     graph = talking.graph("s.png", "v.wav", "x", seed=1, frames=29, size=(480, 832), steps=20)
-    assert "16" not in graph and graph["11"]["inputs"]["model"] == ["1", 0] and graph["12"]["inputs"]["cfg"] == 6.0
+    sampler = graph.of("KSampler")[0]
+    assert not graph.of("LoraLoaderModelOnly") and sampler["inputs"]["cfg"] == 6.0
+    assert graph.feeds(graph.feeds(sampler, "model"), "model")["class_type"] == "UnetLoaderGGUF"
 
 
 def test_frames_follow_the_scene_at_16_fps_and_are_capped():
@@ -106,31 +112,20 @@ def test_the_smaller_text_encoder_is_used_when_present(monkeypatch, tmp_path):
     (folder / settings.s2v_text_encoder).write_bytes(b"x")
     assert talking.text_encoder() == settings.s2v_text_encoder
     graph = talking.graph("s.png", "v.wav", "x", 1, 29, (480, 832))
-    assert graph["2"]["inputs"]["clip_name"] == settings.s2v_text_encoder
+    assert graph.of("CLIPLoaderGGUF")[0]["inputs"]["clip_name"] == settings.s2v_text_encoder
 
 
-def test_a_take_with_invented_text_is_rendered_again(monkeypatch, tmp_path):
+def test_a_take_with_invented_text_is_rendered_again(monkeypatch, tmp_path, fake_comfy):
     """S2V drew fake subtitles under Tiko in Cake Chaos: a second take is made and the cleaner one kept."""
-    from contextlib import contextmanager
-
     from app.pipeline import animate, visuals
 
     monkeypatch.setattr(talking, "setup", lambda: None)
-
-    @contextmanager
-    def server(**kwargs):
-        yield None, "http://comfy"
-
-    monkeypatch.setattr(visuals, "_server", server)
     monkeypatch.setattr(visuals, "image_path", lambda ident: tmp_path / "still.png")
     from PIL import Image
 
     Image.new("RGB", (64, 96)).save(tmp_path / "still.png")
-    monkeypatch.setattr(animate, "_upload", lambda *a: "still.png")
-    monkeypatch.setattr(talking, "_upload_audio", lambda *a: "voice.wav")
     seeds = []
-    monkeypatch.setattr(visuals, "_run_graph", lambda s, b, graph, **k: seeds.append(graph["12"]["inputs"]["seed"])
-                        or b"video")
+    fake_comfy.reply = lambda graph, **k: seeds.append(graph.of("KSampler")[0]["inputs"]["seed"]) or b"video"
     monkeypatch.setattr(animate, "_save", lambda video, image_id, engine, size, variant=0, take=0: {
         "asset": f"{take:024d}", "name": f"Generated/take{take}.mp4"})
     texts = {"Generated/take0.mp4": 0.005, "Generated/take1.mp4": 0.0}

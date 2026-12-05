@@ -21,12 +21,18 @@ def test_frame_counts_follow_each_engine():
 
 def test_graphs_start_from_the_still_and_save_video():
     ltx = animate.ltx_graph("still.png", "Asha speaking", 7, 65, (256, 448))
-    assert ltx["7"]["inputs"]["image"] == ["6", 0] and ltx["6"]["inputs"]["image"] == "still.png"
-    assert ltx["16"]["inputs"]["strength"] == animate.END_GUIDE and ltx["13"]["class_type"] == "SaveVideo"
-    assert ltx["7"]["inputs"]["width"] == 256 and ltx["7"]["inputs"]["length"] == 65
+    start = ltx.of("LTXVImgToVideo")[0]
+    assert ltx.feeds(start, "image")["inputs"]["image"] == "still.png"
+    assert [guide["inputs"]["strength"] for guide in ltx.of("LTXVAddGuide")] == [animate.END_GUIDE] * 2
+    assert ltx.saved["class_type"] == "SaveVideo" and len(ltx.of("SamplerCustom")) == 2  # first pass + refine
+    assert start["inputs"]["width"] == 256 and start["inputs"]["length"] == 65
+    assert len(animate.ltx_graph("s.png", "x", 7, 65, (256, 448), refine=False).of("SamplerCustom")) == 1
+    assert not animate.ltx_graph("s.png", "x", 7, 65, (256, 448), upscale=False).of("LTXVLatentUpsampler")
     wan = animate.wan_graph("still.png", "Asha speaking", 7, 69, (480, 832))
-    assert wan["7"]["class_type"] == "Wan22ImageToVideoLatent" and wan["7"]["inputs"]["start_image"] == ["6", 0]
-    assert wan["1"]["inputs"]["unet_name"] == animate.WAN_FILES["unet"] and wan["13"]["class_type"] == "SaveVideo"
+    latent = wan.of("Wan22ImageToVideoLatent")[0]
+    assert wan.feeds(latent, "start_image")["inputs"]["image"] == "still.png"
+    assert wan.of("UnetLoaderGGUF")[0]["inputs"]["unet_name"] == animate.WAN_FILES["unet"]
+    assert wan.saved["class_type"] == "SaveVideo"
     assert "keep the exact same person" in animate.motion_prompt("Asha at a table.")
 
 
@@ -71,22 +77,20 @@ def test_api_routes_ai_motion_to_animate(monkeypatch, tmp_path):
     assert client.post(f"/api/script-shorts/images/{ident}/broll", json={"motion": "ai-motion"}).status_code == 502
 
 
-def test_a_clip_that_loses_the_face_is_rendered_again(monkeypatch, tmp_path):
-    from contextlib import nullcontext
-
+def test_a_clip_that_loses_the_face_is_rendered_again(monkeypatch, tmp_path, fake_comfy):
     monkeypatch.setattr(settings, "data_dir", tmp_path)
     monkeypatch.setattr(settings, "broll_dir", tmp_path / "broll")
     visuals._root().mkdir(parents=True)
     ident = uuid.uuid4().hex
     Image.new("RGB", (768, 1024), "teal").save(visuals._root() / f"{ident}.png")
     monkeypatch.setattr(animate, "setup", lambda engine: None)
-    monkeypatch.setattr(visuals, "_server", lambda **kw: nullcontext((None, "")))
-    monkeypatch.setattr(animate, "_upload", lambda *a: "still.png")
     seeds = []
 
-    def run_graph(session, base, graph, **kw):
-        seeds.append(graph["10"]["inputs"]["noise_seed"])
+    def run_graph(graph, **kw):
+        seeds.append(graph.of("SamplerCustom")[0]["inputs"]["noise_seed"])
         return b"video"
+
+    fake_comfy.reply = run_graph
 
     def save(video, image_id, engine, size, take=0, variant=0):
         name = f"Generated/clip {take}.mp4"
@@ -95,7 +99,6 @@ def test_a_clip_that_loses_the_face_is_rendered_again(monkeypatch, tmp_path):
         return {"asset": f"{take:024d}", "name": name}
 
     verdicts = iter([({"asha": 0.46}, False), ({"asha": 0.61}, True)])
-    monkeypatch.setattr(visuals, "_run_graph", run_graph)
     monkeypatch.setattr(animate, "_save", save)
     monkeypatch.setattr(animate, "_cast_check", lambda name, frames, expected: next(verdicts))
     result = animate.animate_many([(ident, "Asha", 3.0)], seed=10, attempts=3, portraits=[{"asha": tmp_path}])[0]

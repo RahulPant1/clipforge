@@ -19,7 +19,7 @@ import numpy as np  # noqa: E402
 from PIL import Image  # noqa: E402
 
 from app.models import Shot  # noqa: E402
-from app.pipeline import animate, composite, identity, visuals  # noqa: E402
+from app.pipeline import animate, comfy, composite, identity, visuals  # noqa: E402
 
 SETUPS = {  # name → (first-pass size, upscale, refine)
     "current_256_up_refine": ((256, 448), True, True),
@@ -71,13 +71,13 @@ def main() -> int:
               "gestures, head turns, blinking; keep the exact same characters, clothes and place")
     frames = animate.frames_for(args.seconds, "ltx")
     report = {}
-    with visuals._server(video=True) as (session, base):
-        upload = animate._upload(session, base, still, "wide-still.png")
+    with comfy.server(video=True) as client:
+        upload = client.upload_image(still, "wide-still.png")
         for name, (size, upscale, refine) in SETUPS.items():
             began = time.monotonic()
             graph = animate.ltx_graph(upload, animate.motion_prompt(prompt), args.seed, frames, size,
                                       upscale=upscale, refine=refine)
-            video = visuals._run_graph(session, base, graph, output="13", timeout=1800, limit=200 * 2**20)
+            video = client.run(graph, timeout=1800, limit=200 * 2**20)
             path = args.out / f"{name}.mp4"
             path.write_bytes(video)
             report[name] = {"seconds": round(time.monotonic() - began, 1), "motion": motion(path),

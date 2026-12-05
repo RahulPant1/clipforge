@@ -85,6 +85,62 @@ def _offline_defaults(monkeypatch, tmp_path):
 
     monkeypatch.setattr(emoji, "_download", _no_download)
     monkeypatch.setattr(emoji, "SYSTEM_FONTS", [])
+    # never start the real ComfyUI (GPU) in tests: an installed one made building a design character run the real
+    # 2x upscaler. Setup checks see an empty install, as in CI; a test that needs a client asks for fake_comfy
+    monkeypatch.setattr(settings, "comfyui_dir", tmp_path / "no-comfyui")
+    from app.pipeline import comfy
+
+    def _no_comfyui(**kwargs):
+        raise RuntimeError("tests never start ComfyUI: use the fake_comfy fixture")
+
+    monkeypatch.setattr(comfy, "server", _no_comfyui)
+
+
+class FakeComfy:
+    """Stands in for comfy.Comfy: uploads keep their bytes under their own name, run(graph) records the graph and
+    returns reply(graph, **kwargs) (b"" by default). `servers` = the keyword arguments of each comfy.server()."""
+
+    def __init__(self):
+        self.uploads: dict[str, bytes] = {}
+        self.runs: list = []
+        self.servers: list[dict] = []
+        self.reply = lambda graph, **kwargs: b""
+
+    def upload(self, name, data, mime="image/png", timeout=60):
+        self.uploads[name] = data
+        return name
+
+    def upload_image(self, picture, name):
+        from io import BytesIO
+
+        buffer = BytesIO()
+        picture.save(buffer, format="PNG")
+        return self.upload(name, buffer.getvalue())
+
+    def upload_file(self, path, mime="application/octet-stream"):
+        return self.upload(Path(path).name, b"")
+
+    def run(self, graph, **kwargs):
+        self.runs.append(graph)
+        return self.reply(graph, **kwargs)
+
+
+@pytest.fixture
+def fake_comfy(monkeypatch):
+    """comfy.server() yields one FakeComfy instead of starting ComfyUI."""
+    from contextlib import contextmanager
+
+    from app.pipeline import comfy
+
+    client = FakeComfy()
+
+    @contextmanager
+    def server(**kwargs):
+        client.servers.append(kwargs)
+        yield client
+
+    monkeypatch.setattr(comfy, "server", server)
+    return client
 
 
 @pytest.fixture

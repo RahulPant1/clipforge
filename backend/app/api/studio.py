@@ -25,6 +25,7 @@ from ..pipeline import (
     animate,
     broll_plan,
     chatterbox,
+    comfy,
     kokoro,
     music,
     narration_review,
@@ -48,7 +49,7 @@ def router(s: Services) -> APIRouter:
     @router.get("/api/script-shorts")
     def list_script_shorts() -> dict:
         return {"items": script_short.recent(), "assets": script_short.assets(),
-                "max_seconds": script_short.MAX_SECONDS, "image_generation": visuals.status(),
+                "max_seconds": script_short.MAX_SECONDS, "image_generation": comfy.status(),
                 "kokoro_voices": kokoro.voices() + chatterbox.voices(), "music_generation": music.available()}
 
     @router.get("/api/script-shorts/themes")

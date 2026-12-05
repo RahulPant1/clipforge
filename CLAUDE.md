@@ -98,6 +98,16 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         POST /jobs/{id}/script {hinglish} switches either way (marks shorts stale)
     vocabulary.py       names/terms (data/vocabulary.json, all jobs) → faster-whisper `hotwords` for new transcripts
     llm.py              OllamaClient (chat_json with schema, unload, health) + LLM Protocol
+    comfy.py            the ONLY ComfyUI code: Graph (g.add(type, **inputs) → Node, node[i] = output i, g.save() marks
+                        the returned file; numbered for you — tests read graph.of(type) / graph.feeds(node, input),
+                        never node numbers), server(low_memory, custom_nodes, video) → Comfy client (upload_image/
+                        upload_file/run). run() follows the websocket: progress(fraction, "step 4 of 7, pass 1 of 2")
+                        across a graph's sampler passes, execution errors at once (OutOfMemory → low-memory retry),
+                        /history polling as fallback, /interrupt on timeout. check() vs tests/comfy_nodes.json
+                        (`python -m app.pipeline.comfy --snapshot` after a ComfyUI update): test_comfy runs it on
+                        every graph the app builds. animate_many/speak_many step= → Stories "Shot 3 talking · step 2
+                        of 6". Rebuilt 2026-12-05: all 267 graph variants identical to the hand-numbered dicts.
+                        --cache-none (video) kept: two paired LTX runs, models kept vs not, no difference (≈32 s/shot)
     highlights.py       windows → prompt → snap → fit_duration → dedupe  (prompt + keywords live here)
                         snap/fit_duration prefer sentence ends from word punctuation (sentence_bounds, ±SNAP_REACH);
                         Whisper segment edges are only the fallback — they end mid-sentence on real footage
@@ -578,6 +588,8 @@ README.md               short user overview; docs/ = guide (per Projects card), 
   LIVEPORTRAIT_DIR=$E MUSETALK_DIR=$E python -m pytest -q`. A test whose result depends on what is installed
   (Kokoro voices, the face adapter → two-shots, FLUX) must pin it with monkeypatch
 - Lint: `cd backend && ruff check app tests tts` (`--fix` to autofix)
+- After updating ComfyUI or its custom nodes: `cd backend && python -m app.pipeline.comfy --snapshot` then pytest
+  (test_comfy names any graph that no longer fits)
 - CLI: `cd backend && python -m app.cli "<url>" --clips 3`
 - Frontend build check: `cd frontend && npm run build`
 - CI: `.github/workflows/ci.yml` runs ruff + pytest (with ffmpeg/fontconfig, no GPU/Ollama) and the frontend build on push/PR
@@ -1069,7 +1081,7 @@ desktop packaging, video Q&A, Blender and ComfyUI can wait until the narration w
   Live evaluation is deferred while the workflow stays local.
 - [x] **Cast identity trial (IP-Adapter).** backend/benchmarks/ipadapter_trial.py: 6 cast members x 3 shots (wide
   street, speaking close-up, seated side view), text-only vs IP-Adapter plus-face / plus SDXL (Apache-2.0 tag; ComfyUI
-  nodes cubiq/ComfyUI_IPAdapter_plus, GPL-3.0; visuals._server(custom_nodes=True)), human faces scored with OpenCV SFace
+  nodes cubiq/ComfyUI_IPAdapter_plus, GPL-3.0; comfy.server(custom_nodes=True)), human faces scored with OpenCV SFace
   (Apache-2.0; same person ≥ 0.363) plus face height as a framing check. Text only: SFace 0.44, 7/9 same person. Adapter
   from step 0 (0.7 / 0.6): 0.64-0.65, 9/9, but every shot collapses into the frontal portrait (street face height 0.11 →
   0.28-0.40; animated shots copy the grey studio background). Start at 0.25 (face 0.7): 0.57, 9/9, framing kept (street

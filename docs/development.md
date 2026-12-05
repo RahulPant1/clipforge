@@ -17,6 +17,22 @@ two areas need goes into `deps.py`. A new area is a new module plus an entry in 
 `tests/test_api_layout.py` fails if it is not mounted or if a route is shadowed by an earlier router.
 `app.main.app` is built on first access, so importing the module (as tests do) creates nothing.
 
+## ComfyUI graphs
+Image and video models (SDXL, FLUX, LTX, Wan, S2V, Real-ESRGAN) run in ComfyUI's own process and environment;
+`backend/app/pipeline/comfy.py` is the only code that talks to it. Graphs are built in Python with
+`comfy.Graph`: `g.add("KSampler", model=checkpoint, ...)` returns a node, `node[1]` is its second output, and
+`g.save(...)` marks the node whose file comes back. `comfy.server()` starts ComfyUI and yields a client whose
+`run(graph, progress=...)` follows the work over ComfyUI's websocket (per-step progress, errors as they happen)
+and falls back to polling. Tests use the `fake_comfy` fixture instead of a real server.
+
+`tests/test_comfy.py` checks every graph the app builds against ComfyUI's node list in
+`backend/tests/comfy_nodes.json` (node names, inputs, link types, allowed values). After updating ComfyUI or
+its custom nodes, refresh the list and run the tests; any graph that no longer fits is named:
+
+```bash
+cd backend && python -m app.pipeline.comfy --snapshot && python -m pytest -q tests/test_comfy.py
+```
+
 ## Tuning clip selection (prompt eval)
 Every job saves `candidates.json`: each pick Gemma made and what happened to it (kept, too short, invalid,
 lost to an overlapping better pick), plus per-chunk timings. To compare models, prompts or thinking on the

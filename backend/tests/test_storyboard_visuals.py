@@ -26,14 +26,11 @@ def test_storyboard_uses_narration_line_boundaries(starts):
             storyboard.plan(script, 2, Gemma())
 
 
-def test_failed_image_stops_batch_and_preserves_prior_result(monkeypatch, tmp_path):
-    from contextlib import nullcontext
-
+def test_failed_image_stops_batch_and_preserves_prior_result(monkeypatch, tmp_path, fake_comfy):
     monkeypatch.setattr(settings, "data_dir", tmp_path)
-    monkeypatch.setattr(visuals, "_server", lambda **_: nullcontext((None, "")))
     calls = []
 
-    def generate(_session, _base, item):
+    def generate(_client, item):
         calls.append(item.prompt)
         if item.prompt == "second":
             raise TimeoutError("Image generation timed out")
@@ -69,22 +66,19 @@ def test_save_generated_visual_as_broll(monkeypatch, tmp_path):
         assert info.strip() == "720,1280,192"
 
 
-def test_gpu_memory_retry_resumes_after_saved_images(monkeypatch, tmp_path):
-    from contextlib import nullcontext
+def test_gpu_memory_retry_resumes_after_saved_images(monkeypatch, tmp_path, fake_comfy):
+    from app.pipeline import comfy
 
     monkeypatch.setattr(settings, "data_dir", tmp_path)
     attempts = []
 
-    def server(low_memory=False, custom_nodes=False):
-        return nullcontext((low_memory, ""))
-
-    def generate(low_memory, _base, item):
+    def generate(client, item):
+        low_memory = client.servers[-1].get("low_memory", False)
         attempts.append((item.prompt, low_memory))
         if item.prompt == "second" and not low_memory:
-            raise visuals.ImageMemoryError("GPU memory is full")
+            raise comfy.OutOfMemory("GPU memory is full")
         return {"id": item.prompt}
 
-    monkeypatch.setattr(visuals, "_server", server)
     monkeypatch.setattr(visuals, "_generate", generate)
     assert visuals.generate([VisualPrompt(prompt=name) for name in ("first", "second", "third")]) == [
         {"id": "first"}, {"id": "second"}, {"id": "third"},
@@ -187,55 +181,49 @@ def test_theme_matching_reuses_assets_and_leaves_misses(monkeypatch, tmp_path):
 
 def test_reference_workflow_conditions_landscape_pixels():
     plain = visuals._workflow("A plant", 42, landscape=True)
-    assert plain["4"]["inputs"]["width"] == visuals.HEIGHT
+    assert plain.of("EmptyLatentImage")[0]["inputs"]["width"] == visuals.HEIGHT
     anchored = visuals._workflow("Water the plant", 42, reference="reference.png")
-    assert anchored["4"]["inputs"]["image"] == "reference.png"
-    assert anchored["5"]["inputs"]["latent_image"] == ["8", 0]
-    assert anchored["5"]["inputs"]["denoise"] < 1
+    sampler = anchored.of("KSampler")[0]
+    encoded = anchored.feeds(sampler, "latent_image")
+    assert encoded["class_type"] == "VAEEncode" and anchored.feeds(encoded, "pixels")["inputs"]["image"] == \
+        "reference.png"
+    assert sampler["inputs"]["denoise"] < 1 and not anchored.of("EmptyLatentImage")
 
 
-def test_cast_identity_adds_the_face_adapter_or_falls_back(monkeypatch, tmp_path):
-    from contextlib import nullcontext
-
+def test_cast_identity_adds_the_face_adapter_or_falls_back(monkeypatch, tmp_path, fake_comfy):
     monkeypatch.setattr(settings, "cast_outfit_weight", 0.0)  # face adapter alone (the outfit chain has its own test)
     graph = visuals._workflow("a woman in a kitchen", 7, identity="asha.png")
-    assert graph["13"]["class_type"] == "IPAdapterAdvanced" and graph["5"]["inputs"]["model"] == ["13", 0]
-    assert graph["13"]["inputs"]["start_at"] == settings.cast_identity_start and graph["12"]["inputs"]["image"] == \
-        "asha.png"
-    assert "13" not in visuals._workflow("a street", 7)
+    adapter = graph.feeds(graph.of("KSampler")[0], "model")
+    assert adapter["class_type"] == "IPAdapterAdvanced" and len(graph.of("IPAdapterAdvanced")) == 1
+    assert adapter["inputs"]["start_at"] == settings.cast_identity_start
+    assert graph.feeds(adapter, "image")["inputs"]["image"] == "asha.png"
+    assert not visuals._workflow("a street", 7).of("IPAdapterAdvanced")
 
     monkeypatch.setattr(settings, "data_dir", tmp_path)
-    servers, seen = [], []
+    seen = []
 
-    def server(low_memory=False, custom_nodes=False):
-        servers.append(custom_nodes)
-        return nullcontext((None, ""))
-
-    def generate(_session, _base, item):
+    def generate(_client, item):
         seen.append(item.identity_image)
         return {"id": item.prompt}
 
-    monkeypatch.setattr(visuals, "_server", server)
     monkeypatch.setattr(visuals, "_generate", generate)
     portrait = "a" * 32
     monkeypatch.setattr(visuals, "identity_setup", lambda: None)
     visuals.generate([VisualPrompt(prompt="one", identity_image=portrait), VisualPrompt(prompt="two")])
-    assert servers == [True] and seen == [portrait, None]  # custom nodes only load when a shot needs them
+    servers = lambda: [kw["custom_nodes"] for kw in fake_comfy.servers]  # noqa: E731
+    assert servers() == [True] and seen == [portrait, None]  # custom nodes only load when a shot needs them
     monkeypatch.setattr(visuals, "identity_setup", lambda: "Cast identity needs the IPAdapter nodes")
     visuals.generate([VisualPrompt(prompt="one", identity_image=portrait)])
-    assert servers == [True, False] and seen[-1] is None  # missing setup: prompt only, never a failed shot
+    assert servers() == [True, False] and seen[-1] is None  # missing setup: prompt only, never a failed shot
     visuals.generate([VisualPrompt(prompt="plain")])
-    assert servers[-1] is False
+    assert servers()[-1] is False
 
 
-def test_best_of_n_retries_with_new_seeds_and_keeps_the_best(monkeypatch, tmp_path):
-    from contextlib import nullcontext
-
+def test_best_of_n_retries_with_new_seeds_and_keeps_the_best(monkeypatch, tmp_path, fake_comfy):
     monkeypatch.setattr(settings, "data_dir", tmp_path)
-    monkeypatch.setattr(visuals, "_server", lambda **_: nullcontext((None, "")))
     seeds = []
 
-    def generate(_session, _base, item):
+    def generate(_client, item):
         seeds.append(item.seed)
         return {"id": f"{item.prompt}-{len(seeds)}", "seed": item.seed}
 
@@ -253,23 +241,25 @@ def test_best_of_n_retries_with_new_seeds_and_keeps_the_best(monkeypatch, tmp_pa
     assert sorted(discarded) == ["a-1", "b-4", "b-5"]  # only the chosen takes stay on disk
 
 
-def test_flux_and_upscale_workflows_and_fallbacks(monkeypatch, tmp_path):
-    from contextlib import nullcontext
-
+def test_flux_and_upscale_workflows_and_fallbacks(monkeypatch, tmp_path, fake_comfy):
     flux = visuals._workflow("a lighthouse", 3, model="flux", upscale=True)
-    assert flux["1"]["class_type"] == "UnetLoaderGGUF" and flux["1c"]["inputs"]["type"] == "flux"
-    assert flux["4"]["class_type"] == "EmptySD3LatentImage" and flux["6"]["inputs"]["vae"] == ["1v", 0]
-    assert flux["5"]["inputs"]["scheduler"] == "simple" and flux["7"]["inputs"]["images"] == ["22", 0]
-    assert flux["22"]["inputs"]["scale_by"] == 0.5
+    sampler = flux.of("KSampler")[0]
+    assert flux.feeds(sampler, "model")["class_type"] == "UnetLoaderGGUF"
+    assert flux.of("DualCLIPLoader")[0]["inputs"]["type"] == "flux" and not flux.of("CheckpointLoaderSimple")
+    assert flux.feeds(sampler, "latent_image")["class_type"] == "EmptySD3LatentImage"
+    assert flux.feeds(flux.of("VAEDecode")[0], "vae")["inputs"]["vae_name"] == "ae.safetensors"
+    assert sampler["inputs"]["scheduler"] == "simple"
+    scaled = flux.feeds(flux.saved, "images")
+    assert scaled["class_type"] == "ImageScaleBy" and scaled["inputs"]["scale_by"] == 0.5
     with_face = visuals._workflow("Asha", 3, model="flux", identity="asha.png")
-    assert with_face["1"]["class_type"] == "CheckpointLoaderSimple"  # the face adapter is SDXL-only
+    assert with_face.of("CheckpointLoaderSimple") and not with_face.of("UnetLoaderGGUF")  # face adapter: SDXL-only
     img2img = visuals._workflow("x", 3, model="flux", reference="ref.png")
-    assert img2img["4"]["class_type"] == "LoadImage" and img2img["8"]["inputs"]["vae"] == ["1v", 0]
+    encoded = img2img.of("VAEEncode")[0]
+    assert img2img.feeds(encoded, "vae")["class_type"] == "VAELoader" and img2img.of("LoadImage")
 
     monkeypatch.setattr(settings, "data_dir", tmp_path)
-    servers, seen = [], []
-    monkeypatch.setattr(visuals, "_server", lambda **kw: servers.append(kw) or nullcontext((None, "")))
-    monkeypatch.setattr(visuals, "_generate", lambda s, b, item: seen.append((item.model, item.upscale)) or {"id": "x"})
+    servers, seen = fake_comfy.servers, []
+    monkeypatch.setattr(visuals, "_generate", lambda c, item: seen.append((item.model, item.upscale)) or {"id": "x"})
     monkeypatch.setattr(visuals, "flux_setup", lambda: "FLUX needs ae.safetensors")
     monkeypatch.setattr(visuals, "upscale_setup", lambda: "Upscaling needs RealESRGAN_x4plus.pth")
     visuals.generate([VisualPrompt(prompt="a", model="flux", upscale=True)])
@@ -290,7 +280,7 @@ def test_discard_removes_only_generated_stills(monkeypatch, tmp_path):
     assert not any(visuals._root().iterdir())
 
 
-def test_face_pass_repaints_each_face_from_its_own_portrait(monkeypatch, tmp_path):
+def test_face_pass_repaints_each_face_from_its_own_portrait(monkeypatch, tmp_path, fake_comfy):
     from io import BytesIO
 
     from PIL import Image
@@ -308,34 +298,19 @@ def test_face_pass_repaints_each_face_from_its_own_portrait(monkeypatch, tmp_pat
     shot = Image.new("RGB", (768, 1024), "grey")
     monkeypatch.setattr(face_id, "boxes", lambda picture: [(520, 300, 120, 150), (130, 320, 110, 140)])
     monkeypatch.setattr(face_id, "assign", lambda picture, found, portraits: [1, 0])  # first portrait = left face
-    uploaded = []
-
-    class Session:
-        def post(self, url, files=None, **kwargs):
-            name, data, _ = files["image"]
-            uploaded.append((name, data))
-
-            class Response:
-                def raise_for_status(self):
-                    pass
-
-                def json(self):
-                    return {"name": name}
-            return Response()
-
-    def run_graph(session, base, graph, output="7"):  # "repaint" the crop in its identity's colour
-        identity = next(data for name, data in uploaded if name == graph["12"]["inputs"]["image"])
+    def run_graph(graph, **kwargs):  # "repaint" the crop in its identity's colour
+        identity = fake_comfy.uploads[graph.of("LoadImage")[1]["inputs"]["image"]]
         colour = Image.open(BytesIO(identity)).getpixel((0, 0))
         return visuals._png(Image.new("RGB", (visuals.FACE_CROP, visuals.FACE_CROP), colour))
 
-    monkeypatch.setattr(visuals, "_run_graph", run_graph)
+    fake_comfy.reply = run_graph
     refs = [FaceRef(portrait=portraits[0], prompt="a"), FaceRef(portrait=portraits[1], prompt="b")]
-    result = Image.open(BytesIO(visuals._refine_faces(Session(), "", visuals._png(shot), refs, 7)))
+    result = Image.open(BytesIO(visuals._refine_faces(fake_comfy, visuals._png(shot), refs, 7)))
     assert result.getpixel((185, 390))[0] > 200  # left face (x 130-240) → the first portrait (red)
     assert result.getpixel((580, 375))[2] > 200  # right face → the second (blue)
     assert result.getpixel((10, 10)) == (128, 128, 128) and result.getpixel((384, 900)) == (128, 128, 128)
     monkeypatch.setattr(face_id, "boxes", lambda picture: [(520, 300, 120, 150)])
-    assert visuals._refine_faces(Session(), "", visuals._png(shot), refs, 7) == visuals._png(shot)  # one face
+    assert visuals._refine_faces(fake_comfy, visuals._png(shot), refs, 7) == visuals._png(shot)  # one face
 
 
 def test_faces_are_matched_to_characters_by_clothing_not_screen_side(tmp_path):
@@ -362,12 +337,16 @@ def test_outfit_adapter_chains_after_the_face_adapter(monkeypatch, tmp_path):
     folder.mkdir(parents=True)
     monkeypatch.setattr(settings, "comfyui_dir", tmp_path)
     monkeypatch.setattr(settings, "cast_outfit_weight", 0.8)
-    assert "15" not in visuals._workflow("Asha", 1, identity="asha.png")  # no outfit model: face adapter only
+    adapters = len(visuals._workflow("Asha", 1, identity="asha.png").of("IPAdapterAdvanced"))
+    assert adapters == 1  # no outfit model: face adapter only
     (folder / visuals.OUTFIT_ADAPTER).write_bytes(b"x")
     graph = visuals._workflow("Asha", 1, identity="asha.png")
-    assert graph["15"]["inputs"]["model"] == ["13", 0] and graph["5"]["inputs"]["model"] == ["15", 0]
-    assert graph["15"]["inputs"]["weight"] == 0.8 and graph["15"]["inputs"]["image"] == ["12", 0]
+    outfit = graph.feeds(graph.of("KSampler")[0], "model")
+    face = graph.feeds(outfit, "model")
+    assert face["class_type"] == outfit["class_type"] == "IPAdapterAdvanced"  # face first, then the whole look
+    assert outfit["inputs"]["weight"] == 0.8 and outfit["inputs"]["image"] == face["inputs"]["image"]
     cut = visuals._workflow("Asha", 1, identity="asha.png", outfit="asha-outfit.png")
-    assert cut["15"]["inputs"]["image"] == ["16", 0] and cut["16"]["inputs"]["image"] == "asha-outfit.png"
+    outfit = cut.feeds(cut.of("KSampler")[0], "model")
+    assert cut.feeds(outfit, "image")["inputs"]["image"] == "asha-outfit.png"
     monkeypatch.setattr(settings, "cast_outfit_weight", 0.0)
-    assert "15" not in visuals._workflow("Asha", 1, identity="asha.png")
+    assert len(visuals._workflow("Asha", 1, identity="asha.png").of("IPAdapterAdvanced")) == 1

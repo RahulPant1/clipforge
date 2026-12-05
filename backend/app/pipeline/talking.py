@@ -26,7 +26,7 @@ import numpy as np
 from PIL import Image
 
 from ..config import settings
-from . import animate, visuals
+from . import animate, comfy, visuals
 
 log = logging.getLogger(__name__)
 
@@ -86,35 +86,27 @@ def frames_for(seconds: float) -> int:
 
 
 def graph(image: str, audio: str, prompt: str, seed: int, frames: int, size: tuple[int, int],
-          steps: int | None = None) -> dict:
+          steps: int | None = None) -> comfy.Graph:
     width, height = size
     steps = steps or settings.s2v_steps
     lora = settings.s2v_lora or None
-    nodes = {
-        "1": ("UnetLoaderGGUF", {"unet_name": settings.s2v_unet}),
-        "2": ("CLIPLoaderGGUF", {"clip_name": text_encoder(), "type": "wan"}),
-        "3": ("VAELoader", {"vae_name": VAE}),
-        "4": ("AudioEncoderLoader", {"audio_encoder_name": AUDIO_ENCODER}),
-        "5": ("LoadAudio", {"audio": audio}),
-        "6": ("AudioEncoderEncode", {"audio_encoder": ["4", 0], "audio": ["5", 0]}),
-        "7": ("LoadImage", {"image": image}),
-        "8": ("CLIPTextEncode", {"clip": ["2", 0], "text": prompt}),
-        "9": ("CLIPTextEncode", {"clip": ["2", 0], "text": NEGATIVE}),
-        "10": ("WanSoundImageToVideo", {"positive": ["8", 0], "negative": ["9", 0], "vae": ["3", 0], "width": width,
-                                        "height": height, "length": frames, "batch_size": 1,
-                                        "audio_encoder_output": ["6", 0], "ref_image": ["7", 0]}),
-        "11": ("ModelSamplingSD3", {"model": ["16", 0] if lora else ["1", 0], "shift": 8.0}),
-        "12": ("KSampler", {"model": ["11", 0], "positive": ["10", 0], "negative": ["10", 1],
-                            "latent_image": ["10", 2], "seed": seed, "steps": steps, "cfg": 1.0 if lora else 6.0,
-                            "sampler_name": "uni_pc", "scheduler": "simple", "denoise": 1.0}),
-        "13": ("VAEDecode", {"samples": ["12", 0], "vae": ["3", 0]}),
-        "14": ("CreateVideo", {"images": ["13", 0], "fps": FPS}),
-        "15": ("SaveVideo", {"video": ["14", 0], "filename_prefix": "clipforge-s2v", "format": "mp4",
-                             "codec": "h264"}),
-    }
-    if lora:
-        nodes["16"] = ("LoraLoaderModelOnly", {"model": ["1", 0], "lora_name": lora, "strength_model": 1.0})
-    return {key: {"class_type": node, "inputs": inputs} for key, (node, inputs) in nodes.items()}
+    g = comfy.Graph()
+    unet = g.add("UnetLoaderGGUF", unet_name=settings.s2v_unet)
+    text = g.add("CLIPLoaderGGUF", clip_name=text_encoder(), type="wan")
+    vae = g.add("VAELoader", vae_name=VAE)
+    voice = g.add("AudioEncoderEncode", audio_encoder=g.add("AudioEncoderLoader", audio_encoder_name=AUDIO_ENCODER),
+                  audio=g.add("LoadAudio", audio=audio))
+    still = g.add("LoadImage", image=image)
+    video = g.add("WanSoundImageToVideo", positive=g.add("CLIPTextEncode", clip=text, text=prompt),
+                  negative=g.add("CLIPTextEncode", clip=text, text=NEGATIVE), vae=vae, width=width, height=height,
+                  length=frames, batch_size=1, audio_encoder_output=voice, ref_image=still)
+    model = g.add("LoraLoaderModelOnly", model=unet, lora_name=lora, strength_model=1.0) if lora else unet
+    sampled = g.add("KSampler", model=g.add("ModelSamplingSD3", model=model, shift=8.0), positive=video[0],
+                    negative=video[1], latent_image=video[2], seed=seed, steps=steps, cfg=1.0 if lora else 6.0,
+                    sampler_name="uni_pc", scheduler="simple", denoise=1.0)
+    g.save("SaveVideo", video=g.add("CreateVideo", images=g.add("VAEDecode", samples=sampled, vae=vae), fps=FPS),
+           filename_prefix="clipforge-s2v", format="mp4", codec="h264")
+    return g
 
 
 def voice_for(narration: Path, start: float, end: float, keep: list[tuple[float, float]], out: Path,
@@ -152,38 +144,31 @@ def _invented_text(name: str, image_id: str) -> float:
         return 0.0
 
 
-def _upload_audio(session, base, path: Path) -> str:
-    stored = session.post(base + "/upload/image", timeout=60,
-                          files={"image": (path.name, path.read_bytes(), "application/octet-stream")})
-    stored.raise_for_status()
-    result = stored.json()
-    return "/".join(part for part in (result.get("subfolder"), result["name"]) if part)
-
-
 def speak_many(items: list[tuple[str, str, Path, float]], *, aspect: str = "portrait", seed: int = 0,
-               variant: int = 0, progress=None) -> list[dict]:
+               variant: int = 0, progress=None, step=None) -> list[dict]:
     """items = [(still image id, shot prompt, voice wav, seconds)] → [{"asset", "name", "seconds", "frames"} or
-    {"error"}] in one ComfyUI session (one model load)."""
+    {"error"}] in one ComfyUI session (one model load). progress(index, result) after each shot; step(index,
+    fraction of that shot, text) while it renders (an S2V shot takes minutes)."""
     problem = setup()
     if problem:
         raise ValueError(problem)
     size = (480, 832) if aspect == "portrait" else (832, 480)
     out_size = (720, 1280) if aspect == "portrait" else (1280, 720)
     results = []
-    with visuals._server(custom_nodes=True, video=True) as (session, base):
+    with comfy.server(custom_nodes=True, video=True) as client:
         for index, (image_id, prompt, wav, seconds) in enumerate(items):
             began = time.monotonic()
             try:
                 with Image.open(visuals.image_path(image_id)) as still:
-                    upload = animate._upload(session, base, animate._fit(still, size), f"s2v-{index}.png")
-                sound = _upload_audio(session, base, wav)
+                    upload = client.upload_image(animate._fit(still, size), f"s2v-{index}.png")
+                sound = client.upload_file(wav)
                 frames = frames_for(seconds)
                 best = None
                 for take in range(1 + TEXT_RETRIES):  # S2V can draw fake subtitles: a new take when it does
-                    video = visuals._run_graph(
-                        session, base, graph(upload, sound, f"{prompt.rstrip('. ')}. {STYLE}",
-                                             seed + index + take * visuals.RETRY_SEED_STEP, frames, size),
-                        output="15", timeout=5400, limit=300 * 2**20)
+                    video = client.run(
+                        graph(upload, sound, f"{prompt.rstrip('. ')}. {STYLE}",
+                              seed + index + take * visuals.RETRY_SEED_STEP, frames, size),
+                        timeout=5400, limit=300 * 2**20, progress=animate._step(step, index, take, 1 + TEXT_RETRIES))
                     saved = animate._save(video, image_id, "s2v", out_size, variant=variant, take=take)
                     text = _invented_text(saved["name"], image_id)
                     if best is None or text < best["text"]:

@@ -1,7 +1,7 @@
 """Trial: Wan 2.2 S2V (speech-to-video, 14B GGUF) on a story still + its voice line.
 
 The voice drives the whole frame (lips, head, expressions, gestures) instead of a painted mouth on silent motion.
-Runs through ClipForge's ComfyUI session (visuals._server), one shot per audio file:
+Runs through ClipForge's ComfyUI session (comfy.server), one shot per audio file:
 
     python benchmarks/s2v_trial.py --still zara.png --audio zara.wav --prompt "..." --out zara-s2v.mp4
 
@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from PIL import Image  # noqa: E402
 
-from app.pipeline import animate, visuals  # noqa: E402
+from app.pipeline import animate, comfy  # noqa: E402
 
 UNET = "Wan2.2-S2V-14B-Q3_K_S.gguf"
 AUDIO_ENCODER = "wav2vec2_large_english_fp16.safetensors"
@@ -60,15 +60,6 @@ def graph(image: str, audio: str, prompt: str, seed: int, frames: int, size: tup
     return {key: {"class_type": node, "inputs": inputs} for key, (node, inputs) in nodes.items()}
 
 
-def _upload_file(session, base, path: Path) -> str:
-    with path.open("rb") as handle:
-        stored = session.post(base + "/upload/image", timeout=60,
-                              files={"image": (path.name, handle.read(), "application/octet-stream")})
-    stored.raise_for_status()
-    result = stored.json()
-    return "/".join(part for part in (result.get("subfolder"), result["name"]) if part)
-
-
 def _peak_gpu(stop: threading.Event, peak: list) -> None:
     while not stop.is_set():
         used = subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
@@ -94,19 +85,17 @@ def main() -> int:
     stop, peak = threading.Event(), [0]
     threading.Thread(target=_peak_gpu, args=(stop, peak), daemon=True).start()
     began = time.monotonic()
-    with visuals._server(custom_nodes=True, video=True) as (session, base):
+    with comfy.server(custom_nodes=True, video=True) as client:
         print(f"ComfyUI up in {time.monotonic() - began:.0f} s", flush=True)
         for still, audio, prompt, out in zip(args.still, args.audio, args.prompt, args.out, strict=True):
             seconds = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of",
                                             "csv=p=0", str(audio)], capture_output=True, text=True).stdout)
             frames = (math.ceil(seconds * FPS) + 3) // 4 * 4 + 1
-            image = animate._upload(session, base, animate._fit(Image.open(still), size), f"s2v-{still.stem}.png")
-            sound = _upload_file(session, base, audio)
+            image = client.upload_image(animate._fit(Image.open(still), size), f"s2v-{still.stem}.png")
+            sound = client.upload_file(audio)
             shot = time.monotonic()
-            video = visuals._run_graph(session, base, graph(image, sound, prompt, args.seed, frames, size,
-                                                            args.steps, args.cfg, args.lora), output="15",
-                                       timeout=5400,
-                                       limit=300 * 2**20)
+            workflow = graph(image, sound, prompt, args.seed, frames, size, args.steps, args.cfg, args.lora)
+            video = client.run(comfy.Graph.from_prompt(workflow, "15"), timeout=5400, limit=300 * 2**20)
             out.write_bytes(video)
             print(f"{out.name}: {frames} frames ({seconds:.2f} s audio) in {time.monotonic() - shot:.0f} s, "
                   f"peak GPU {peak[0]} MiB", flush=True)

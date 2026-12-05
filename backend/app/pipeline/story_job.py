@@ -356,7 +356,9 @@ def _motion(planned: dict, plan, indices: list[int], meta: dict, options: StoryO
             portraits=[shots.portraits(plan[i]) for i in indices],
             variant=max(planned["revisions"][i] for i in indices),
             progress=lambda k, r: report("motion", 0.45 + 0.3 * (k + 1) / len(indices),
-                                         f"Shot {indices[k] + 1} moving"))
+                                         f"Shot {indices[k] + 1} moving"),
+            step=lambda k, f, text: report("motion", 0.45 + 0.3 * (k + f) / len(indices),
+                                           f"Shot {indices[k] + 1} moving · {text}"))
         failed = [item["error"] for item in moved if "error" in item]
         if failed:
             raise RuntimeError(f"{options.motion} motion failed: {failed[0]}")
@@ -442,7 +444,9 @@ def _speak(planned: dict, plan, indices: list[int], meta: dict, edges: list[floa
         made = talking.speak_many(items, seed=planned["seed"] + 1000 * max(planned["revisions"][i] for i in indices),
                                   variant=max(planned["revisions"][i] for i in indices),
                                   progress=lambda k, r: report("motion", 0.45 + 0.3 * (k + 1) / len(indices),
-                                                               f"Shot {indices[k] + 1} talking"))
+                                                               f"Shot {indices[k] + 1} talking"),
+                                  step=lambda k, f, text: report("motion", 0.45 + 0.3 * (k + f) / len(indices),
+                                                                 f"Shot {indices[k] + 1} talking · {text}"))
     planned["s2v_timing"] = {"s2v_s": round(time.monotonic() - began, 1),  # history for estimate()
                              "s2v_footage_s": round(sum(item[3] for item in items), 2),
                              "s2v_steps": settings.s2v_steps, "ram_gb": _ram_gb()}

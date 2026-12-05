@@ -56,7 +56,15 @@ YouTube URL / file
 ```
 
 A job moves through three tabs: **Review source** (Source · Transcript · Pick clips) → **Edit shorts** →
-**Deliver** (Posts · Publish tracker). Choose *Review each step* (default) or *Fully automatic* when you start.
+**Deliver** (Posts · Publish tracker). Choose *Review before rendering* (default) or *Autopilot* when you start.
+
+**Autopilot** makes the shorts without stopping, and checks its own work:
+- it looks at twice as many moments as you asked for and keeps only **complete** ones (the clip judge's verdict);
+  a cut-off start or end is trimmed to whole sentences. If fewer are complete it makes fewer shorts, and if none
+  are, the job waits in *Pick clips* for you instead of rendering cut-off clips;
+- after rendering, every short is checked: sound level, clipping, and whether the captions cover a face. Captions
+  are moved to the other position when that one is clear of faces;
+- a banner on the job says what it chose, trimmed and fixed; anything left appears in **Activity → Needs you**.
 
 | Tab | What you do |
 |---|---|
@@ -132,6 +140,8 @@ A job moves through three tabs: **Review source** (Source · Transcript · Pick 
 
 ### Edit shorts
 - Finished shorts appear as they render. Posts and covers follow automatically.
+- **Even sound:** every short is levelled to the same loudness (−14 LUFS, what YouTube and Instagram play at),
+  so a quiet interview and a loud vlog sound alike in the feed; the picture is not re-encoded
 - Vertical 1080×1920 render + thumbnails + `.srt` export for YouTube upload
 - **Face tracking:** crop follows the speaker like a camera operator — steady when they're still,
   smooth pans when they move, instant snap on camera cuts; leaves room in the direction they look.

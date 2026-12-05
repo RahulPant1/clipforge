@@ -183,6 +183,7 @@ class Settings(BaseSettings):
     script_loudness_lufs: float | None = -14.0
     script_captions_avoid_faces: bool = True  # Script → Short: move a scene's captions off faces
     script_room_tone: bool = True  # story shorts (with shot specs): a quiet per-scene ambience bed
+    shorts_loudness_lufs: float | None = -14.0  # every rendered short levelled to this (levels.py); empty = off
     music_lufs: float = -30.0  # every track is loudness-normalised to this (speech sits ~-16), then ducked ~7-10 dB
                                # under speech — the file's own loudness doesn't matter
     # Colour emoji (emoji.py, Noto Color Emoji downloaded once to data/emoji): one above a caption line when a word

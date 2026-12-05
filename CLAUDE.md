@@ -536,7 +536,20 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         face samples cached so detection runs once), captions/hook/end card/logo get height= (PlayResY,
                         margins scaled, text_scale √(h/1920)). A failed feed version never fails the short: left out
                         of clip.formats + render_error. Export pack feed/, library "(4x5)", Publish links, Shorts tabs
-    orchestrator.py     prepare() → [review in UI] → produce(); render_one(); run_pipeline() = auto mode.
+    autopilot.py        auto mode = the autopilot (run_pipeline): prepare asks 2×N candidates → choose() approves the best
+                        N COMPLETE (judge ready/trim, trims applied; needs_context/reject never) → fewer when fewer
+                        are complete; none → NeedsReview (Worker: job → review, clips kept, not failed) → produce →
+                        check_and_fix(): per rendered short loudness/true peak + captions over a face (faces at 2 fps,
+                        BOTH positions scored from one scan) → one re-render with the captions moved only when the
+                        other position is clear (kept if not worse, else the first version re-rendered) → clip.checks,
+                        autopilot.json → Job.autopilot {asked, approved, trimmed, fixed, needs_you} → Workspace banner
+                        + Activity "Needs you". No verdicts (judge off / no-speech) → prepare's top N as before.
+                        Library shorts (27): bottom captions covered 11 % of a face on 3, middle worse on all 3
+    levels.py           every rendered short (render._encode, feed versions + previews too) → SHORTS_LOUDNESS_LUFS
+                        -14: EBU R128 measure, then volume=<gain>dB + alimiter (-2.5 dBFS ≈ -1.5 dBTP after AAC) on
+                        the AUDIO only (video stream copied, bit-identical), boost ≤ MAX_BOOST 12 dB, left alone
+                        within 0.7 dB with safe peaks. Library shorts were -26 to -7 LUFS, peaks to +0.6 dBTP
+    orchestrator.py     prepare() → [review in UI] → produce(); render_one(); run_pipeline() = auto mode (autopilot).
                         `Steps` dataclass makes phases injectable (tests use fakes)
   tests/                pytest; FakeLLM in conftest; real-ffmpeg render test
 frontend/               React 18 + Vite (JSX, no TS). /api proxied to :8000

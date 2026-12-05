@@ -202,7 +202,8 @@ export default function NewJob({ onCreated, onOpen, purpose = 'create' }) {
               </label>
               <label className={`mode ${mode === 'auto' ? 'on' : ''}`}>
                 <input type="radio" name="mode" checked={mode === 'auto'} onChange={() => setMode('auto')} />
-                <div><b>Render automatically</b><p>Render suggested clips. You can edit them afterward.</p></div>
+                <div><b>Autopilot</b><p>Picks only complete moments, trims cut-off starts and ends, renders, checks
+                  every short and fixes what it can. What's left shows in Activity → Needs you.</p></div>
               </label>
             </div>}
           </div>

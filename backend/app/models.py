@@ -238,6 +238,7 @@ class Clip(BaseModel):
     formats: list[str] = []  # feed versions rendered with it: "4:5" → short_N.45.mp4, "1:1" → short_N.11.mp4
     version: int = 0  # bumps on every render (cache-busting in the UI)
     render_error: str | None = None
+    checks: dict | None = None  # autopilot checks of the rendered short (autopilot.check_short); None = not checked
 
     @property
     def duration(self) -> float:
@@ -392,6 +393,7 @@ class Job(BaseModel):
     download_failure: Literal["rate_limit", "access", "downloader", "network"] | None = None
     clips: list[Clip] = []
     narration: NarrationBatch | None = None
+    autopilot: dict | None = None  # auto mode: what it chose, trimmed, fixed and left for you (autopilot.json)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 

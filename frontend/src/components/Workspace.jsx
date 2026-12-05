@@ -133,6 +133,7 @@ export default function Workspace({ job, onChanged }) {
         </div>
       )}
       {job.error && !busy && <div className="banner error">⚠ {job.error}</div>}
+      {!busy && <AutopilotBanner summary={job.autopilot} />}
       {job.narration && (
         <details className="card" aria-label="Narration queue">
           <summary>Narration queue · {Object.values(job.narration.items).filter((item) => item.status === 'ready').length}
@@ -183,6 +184,22 @@ export default function Workspace({ job, onChanged }) {
         {step === 'learn' && <LearnStep {...props} />}
       </div>
       </div>
+    </div>
+  )
+}
+
+// Auto mode = the autopilot (backend autopilot.py): what it chose, trimmed and fixed, and what is left for you.
+function AutopilotBanner({ summary }) {
+  if (!summary) return null
+  const made = summary.approved?.length || 0
+  const parts = [`${made} of ${summary.asked} short${summary.asked === 1 ? '' : 's'} chosen`]
+  if (summary.trimmed?.length) parts.push(`${summary.trimmed.length} trimmed to whole sentences`)
+  if (summary.fixed?.length) parts.push(`captions moved off a face on ${summary.fixed.length}`)
+  const left = summary.needs_you || []
+  return (
+    <div className={`banner ${left.length ? 'needs-you' : ''}`}>
+      <b>Autopilot:</b> {parts.join(' · ')}{left.length ? '' : ' · every check passed'}.
+      {left.length > 0 && <ul>{left.map((item) => <li key={item.text}>{item.text}</li>)}</ul>}
     </div>
   )
 }

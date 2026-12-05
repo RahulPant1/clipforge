@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 
 from .models import Stage
+from .pipeline.autopilot import NeedsReview
 from .pipeline.orchestrator import run_pipeline
 
 
@@ -31,11 +32,16 @@ def main() -> None:
         print(f"\r  {progress * 100:5.1f}%  {message:<60}", end="", flush=True)
 
     out = Path(a.out)
-    clips = run_pipeline(a.source, out, a.clips, report, topic=a.topic, whisper_model=a.whisper_model)
+    try:
+        clips = run_pipeline(a.source, out, a.clips, report, topic=a.topic, whisper_model=a.whisper_model)
+    except NeedsReview as stop:  # the autopilot found nothing complete: candidates are in candidates.json
+        print(f"\n{stop} (see {out}/candidates.json)")
+        raise SystemExit(2) from None
     print()
     for c in clips:
         print(f"  ✓ {c.file}  [{c.score}/10]  {c.duration:4.1f}s  {c.title}")
-    (out / "clips.json").write_text(json.dumps([c.model_dump() for c in clips], indent=2, ensure_ascii=False))
+    (out / "clips.json").write_text(json.dumps([c.model_dump(mode="json") for c in clips], indent=2,
+                                               ensure_ascii=False))
     print(f"\nDone → {out}/")
 
 

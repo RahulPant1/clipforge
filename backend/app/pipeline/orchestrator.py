@@ -293,14 +293,27 @@ def render_one(job_dir: Path, clip: Clip) -> Clip:
 def run_pipeline(source: str, job_dir: Path, num_clips: int, report: Reporter,
                  llm: LLM | None = None, topic: str = "", romanize: bool = False, *,
                  on_clip: Callable[[Clip], None] | None = None, whisper_model: str | None = None) -> list[Clip]:
-    """Auto mode: everything end to end."""
+    """Auto mode = the autopilot (autopilot.py): 2×N candidates → the best N complete ones (judge trims applied) →
+    render + posts → every short checked, captions moved off a face where the other position is clear →
+    autopilot.json (what it chose, fixed and left for you). Nothing complete → NeedsReview (the job waits in
+    review instead of rendering cut-off clips)."""
+    from . import autopilot
+
     llm = llm or OllamaClient()
-    clips = prepare(source, job_dir, num_clips, report, llm, topic=topic, romanize=romanize,
-                    **({"whisper_model": whisper_model} if whisper_model else {}))
-    apply_fixes(clips)  # no review step in auto mode: the judge's trims are taken as they are
+    clips = prepare(source, job_dir, num_clips, report, llm, candidates=num_clips * CANDIDATE_FACTOR, topic=topic,
+                    romanize=romanize, **({"whisper_model": whisper_model} if whisper_model else {}))
+    summary = autopilot.choose(clips, num_clips)
+    if not summary["approved"]:
+        summary["needs_you"] = [{"index": None, "text": "No complete moment found: pick the clips yourself"}]
+        autopilot.write(job_dir, summary)
+        raise autopilot.NeedsReview("Autopilot found no complete moment to render — pick the clips yourself", clips)
     clips = produce(job_dir, clips, report, llm, on_clip=on_clip)
     if not any(c.file for c in clips):
         raise RuntimeError("All renders failed: " + "; ".join(c.render_error or "" for c in clips)[:300])
+    summary["fixed"] = autopilot.check_and_fix(job_dir, clips, render_one,
+                                               lambda p, m: report(Stage.rendering, p, m))
+    summary["needs_you"] = autopilot.needs_you(summary, clips)
+    autopilot.write(job_dir, summary)
     return clips
 
 

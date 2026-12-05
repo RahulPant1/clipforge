@@ -8,7 +8,7 @@ from pathlib import Path
 from ..config import settings
 from ..files import atomic_output
 from ..models import BrandKit, Clip, RenderOptions, Segment
-from . import ambience, brand, broll, dub, emoji, insert_render, inserts, sfx
+from . import ambience, brand, broll, dub, emoji, insert_render, inserts, levels, sfx
 from .captions import _text as caption_text
 from .captions import build_ass, build_hook_ass, build_srt, chunk_words, text_scale
 from .fonts import font_for, fontsdir_option
@@ -135,6 +135,7 @@ def render_clip(video: Path, clip: Clip, segs: list[Segment], job_dir: Path, *, 
     clip.brand_rev = kit.rev if brand.in_use(kit) else -1
     clip.version += 1
     clip.stale = False
+    clip.checks = None  # about the previous file (autopilot checks again after its own renders)
     clip.render_error = "; ".join(dict.fromkeys(errors))[:500] or None
     return f"{name}.mp4"
 
@@ -334,6 +335,7 @@ def _encode(video: Path, clip: Clip, plan: CutPlan, job_dir: Path, name: str, si
         res = subprocess.run([*cmd, str(staged.relative_to(job_dir))], cwd=job_dir, capture_output=True, text=True)
         if res.returncode != 0:
             raise RuntimeError(f"ffmpeg failed for {name}: {res.stderr.strip()[-500:]}")
+        levels.level(staged)  # one loudness for every short (SHORTS_LOUDNESS_LUFS); audio only, video copied
     return rf
 
 

@@ -113,9 +113,17 @@ def attention(jobs, stories: list[dict], explainers: list[dict], dismissed: set[
             checked = judge.validate(job.clips, job.num_clips)  # the clip judge's verdicts, no model call
             verdict = (f" The clip judge: {len(checked['ready'])} complete, {len(checked['trim'])} complete after a"
                        f" one-click trim." if checked else "")
+            stopped = f"{job.message}. " if job.autopilot and job.message else ""
             items.append({"kind": "video", "id": job.id, "label": label, "open": target,
-                          "text": f"{len(job.clips)} moments ready: approve the ones to make into shorts.{verdict}",
+                          "text": f"{stopped}{len(job.clips)} moments ready: approve the ones to make into "
+                                  f"shorts.{verdict}",
                           "key": _key("video", job.id, "review", len(job.clips))})
+        left = (job.autopilot or {}).get("needs_you") or []
+        if status == "done" and left:
+            more = f" (+{len(left) - 1} more)" if len(left) > 1 else ""
+            items.append({"kind": "video", "id": job.id, "label": label, "open": target,
+                          "text": f"Autopilot: {left[0]['text']}{more}",
+                          "key": _key("video", job.id, "autopilot", [item["text"] for item in left])})
         broken = [clip.index for clip in job.clips if clip.render_error]
         if status == "done" and broken:
             items.append({"kind": "video", "id": job.id, "label": label, "open": target,

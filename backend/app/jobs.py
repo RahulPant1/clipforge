@@ -370,10 +370,18 @@ class Worker:
                     self.store.update(job_id, status=done, stage=Stage.done, progress=1.0, learn=True,
                                       source_archived=False, message="Study notes ready")
                 elif kind == "run" and job.mode == JobMode.auto:
+                    from .pipeline.autopilot import NeedsReview
+
                     if self.steps.run is run_pipeline:
                         steer["on_clip"] = publish
-                    clips = self.steps.run(source, d, job.num_clips, report, **steer)
-                    self.store.update(job_id, status=JobStatus.done, stage=Stage.done, progress=1.0, clips=clips)
+                    try:
+                        clips = self.steps.run(source, d, job.num_clips, report, **steer)
+                    except NeedsReview as stop:  # nothing it should render alone: you pick (clips kept)
+                        self.store.update(job_id, status=JobStatus.review, stage=Stage.selecting, progress=1.0,
+                                          clips=stop.clips, message=str(stop), autopilot=_autopilot(d))
+                    else:
+                        self.store.update(job_id, status=JobStatus.done, stage=Stage.done, progress=1.0,
+                                          clips=clips, autopilot=_autopilot(d))
                 elif kind == "run":
                     from .pipeline.orchestrator import CANDIDATE_FACTOR
 
@@ -422,6 +430,14 @@ class Worker:
                 self.store.update(job_id, status=JobStatus.failed, error=str(e), download_failure=kind)
             else:  # keep the job reviewable — nothing you edited is lost
                 self.store.update(job_id, status=before or JobStatus.review, error=str(e), message="")
+
+
+def _autopilot(job_dir: Path) -> dict | None:
+    """autopilot.json of an auto-mode run (None when the run step wrote none, e.g. a test's fake)."""
+    try:
+        return json.loads((job_dir / "autopilot.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
 
 
 def default_store() -> JobStore:

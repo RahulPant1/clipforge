@@ -73,6 +73,7 @@ Tuning knobs. The defaults come from measurements on real footage; change one on
 | `REFRAME_NO_FACE` | `fit` | Shots without a face: `fit` (whole frame over a blurred copy) or `crop` (centre crop) |
 | `CAPTION_STYLE` | `karaoke` | `karaoke` (word-by-word highlight), `simple` (whole line) or `none` |
 | `CAPTION_POSITION` | `bottom` | `bottom` or `middle` (two-speaker stacks always use the seam) |
+| `SHORTS_LOUDNESS_LUFS` | `-14` | Every short levelled to this loudness (peaks kept under about −1.5 dBTP); empty = keep the source's level |
 | `CAPTION_EMOJI` | `false` | Colour emoji above caption lines (per-short toggle in the UI) |
 | `SFX_DEFAULT` | `false` | Whoosh on cuts + pop on keywords for new shorts |
 | `COVER_STYLE` | `cutout` | Reel cover: `cutout` (speaker cut out) or `frame` |

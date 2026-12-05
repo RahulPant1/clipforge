@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
+import ReportProblem from './ReportProblem.jsx'
 
 // Hand-drawn whiteboard explainer: topic → editable narration draft → a real-looking hand draws each beat
 // (handwritten heading, icons outlined then coloured, code), narrated in the chosen voice.
@@ -156,7 +157,8 @@ export default function ExplainerStudio({ seed = null }) {
         <span className="muted">{item.status === 'failed' ? `Failed: ${item.error}`
           : item.status === 'done' ? `${item.result?.seconds} s` : `${STAGES[item.stage] || item.stage} · ${Math.round((item.progress || 0) * 100)}%`}</span></div>
       {item.edit_error && item.status === 'done' && <p className="banner error">That edit did not work:
-        {' '}{item.edit_error}</p>}
+        {' '}{item.edit_error} <ReportProblem kind="explainer" id={item.id} /></p>}
+      {item.status === 'failed' && <ReportProblem kind="explainer" id={item.id} />}
       {['done', 'editing'].includes(item.status) && item.result && <>
         <video controls className={item.landscape ? 'explainer-video' : 'explainer-video portrait'}
           src={`${api.explainerVideo(item.id)}?v=${item.edits || 0}`} />

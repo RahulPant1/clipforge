@@ -394,6 +394,9 @@ Needs the Images and animation install. Also under **Stories** in the rail.
   fix them with edits (seconds on a draft). Then press **Make the final version**: only the motion is rendered again
   (LTX and S2V, as chosen on the form). Script, voices, stills, faces, sounds and music are kept, and the draft stays
   watchable beside the final short. The draft already has the final version's shots, so nothing moves.
+- **If an edit stops** (out of memory, ComfyUI crashed, ClipForge restarted), the story stays as it was and the editor
+  offers **Try again**. Every shot that edit had already rendered is kept, so a final render that stopped after 5 of
+  8 talking shots only renders the last 3.
 - **Time estimate:** under **Make the story**, the form shows how long it will take on this laptop for the chosen
   length, characters and talking mode, and what the quick painted mouth would take instead. With a quick draft it
   shows the draft's time and the final version's time separately. It starts from
@@ -492,6 +495,10 @@ Setup and recording tips: [setup.md](setup.md#voice-cloning-voice-library).
   come only from the clip
 
 ## Housekeeping
+- **Report a problem:** failed jobs, stories, edits, explainers, recordings and character steps show a **Report a
+  problem** link (stories always have one). It downloads a small zip: the item's settings, progress, errors and
+  timings, the log lines about it, and this machine's GPU, memory, disk and versions. No video, audio, photos or
+  transcripts go in it, and passwords and cookie paths are blanked. The full log is in `backend/data/logs/`.
 - **Model registry:** `python -m app.model_registry --check` lists every model and tool with its licence.
   It names the ones not yet checked for monetized use.
 - **Free disk space:** `python -m app.pipeline.source_archive --apply` drops the source video of finished

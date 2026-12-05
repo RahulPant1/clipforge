@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
+import ReportProblem from './ReportProblem.jsx'
 
 // Character Studio: make animated design characters without making a story — from a description or from photos of a
 // person who agreed (consent recorded), and a talking test clip per character.
@@ -232,7 +233,8 @@ export default function CharacterStudio() {
       character is drawn once and reused pixel for pixel, so far and near shots stay the same character.</p>
     {error && <div className="banner error">{error}</div>}
     {running.map((task) => <div key={task.id} className="banner">{TASK_NAMES[task.kind]} for {task.target}…</div>)}
-    {failed.map((task) => <div key={task.id} className="banner error">{TASK_NAMES[task.kind]} for {task.target} failed: {task.error}</div>)}
+    {failed.map((task) => <div key={task.id} className="banner error">{TASK_NAMES[task.kind]} for {task.target} failed: {task.error}
+      {' '}<ReportProblem kind="character" id={task.target} /></div>)}
 
     <section className="card form">
       <h3>Create a character</h3>

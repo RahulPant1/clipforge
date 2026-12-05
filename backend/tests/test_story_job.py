@@ -9,6 +9,8 @@ from app.config import settings
 from app.models import Shot
 from app.pipeline import story_job
 
+REAL_MOTION = story_job._motion  # the story_folder fixture fakes it
+
 
 def fake_make(brief, cast_ids, out, options, progress):
     progress("writing", 0.1, "Writing")
@@ -471,3 +473,101 @@ def test_known_faces_go_through_the_cover_crop(monkeypatch, tmp_path):
     x0, y0, x1, y1 = known[0][0]
     assert y0 == pytest.approx(0.4) and y1 == pytest.approx(0.8) and x0 < 0.25 and x1 > 0.75  # wider in the crop
     assert story_job.known_faces({"images": ["s"], "faces": [None]}, 1) is None
+
+
+def test_a_failed_final_render_keeps_its_finished_shots_for_the_retry(story_folder, monkeypatch, tmp_path):
+    """The final render dies after the S2V shots and one LTX shot: the retry renders only what was missing."""
+    from app.pipeline import animate, broll, script_short, talking
+
+    folder, calls = story_folder
+    library = tmp_path / "broll"
+    library.mkdir()
+    monkeypatch.setattr(settings, "broll_dir", library)
+    monkeypatch.setattr(story_job, "_motion", REAL_MOTION)
+    monkeypatch.setattr(story_job, "_check_identity", lambda *a: None)
+    monkeypatch.setattr(story_job, "talking_mode", lambda options: ("s2v", None))
+    monkeypatch.setattr(script_short, "preview_file", lambda ident: tmp_path / "narration.wav")
+    monkeypatch.setattr(talking, "voice_for", lambda narration, a, b, gates, wav: wav)
+    rendered = {"s2v": [], "ltx": []}
+    crash = {"ltx": True}
+
+    def clip(kind, image):
+        name = f"{kind}-{image}-{len(rendered[kind])}.mp4"
+        (library / name).write_bytes(b"clip")
+        rendered[kind].append(image)
+        return {"asset": name, "name": name, "seconds": 1.0, "frames": 9}
+
+    def speak_many(items, progress=None, **kw):
+        made = []
+        for k, (image, *_rest) in enumerate(items):
+            made.append(clip("s2v", image))
+            progress(k, made[-1])
+        return made
+
+    def animate_many(items, progress=None, **kw):
+        made = []
+        for k, (image, *_rest) in enumerate(items):
+            if crash["ltx"] and made:
+                raise RuntimeError("ComfyUI went away")  # the second LTX shot never finishes
+            made.append(clip("ltx", image))
+            progress(k, made[-1])
+        return made
+
+    monkeypatch.setattr(talking, "speak_many", speak_many)
+    monkeypatch.setattr(animate, "animate_many", animate_many)
+    data = saved(folder)
+    data.update(options={"motion": "parallax", "talking": "mouth", "draft": True}, talking="mouth",
+                draft={"motion": "ltx", "talking": "s2v"},
+                shots=data["shots"] + [{"kind": "wide", "cast": ["zara", "tiko"]}],
+                scene_starts=[0, 2, 3, 4], images=data["images"] + ["d"], motion=data["motion"] + [{"asset": "md"}],
+                assets=data["assets"] + ["D"], talk=data["talk"] + [None], prompts=data["prompts"] + ["pd"],
+                revisions=[0, 0, 0, 0])
+    _write_json(folder / "story.json", data)
+    with pytest.raises(RuntimeError, match="went away"):
+        story_job.edit(folder, {"op": "final"})
+    assert saved(folder)["revisions"] == [0, 0, 0, 0]  # nothing landed
+    assert rendered == {"s2v": ["b", "c"], "ltx": ["a"]} and story_job.resumable(folder) == 3
+
+    crash["ltx"] = False
+    story_job.edit(folder, {"op": "final"})
+    assert rendered == {"s2v": ["b", "c"], "ltx": ["a", "d"]}  # only the missing shot was rendered
+    after = saved(folder)
+    assert [m["name"] for m in after["motion"]] == ["ltx-a-0.mp4", "s2v-b-0.mp4", "s2v-c-1.mp4", "ltx-d-1.mp4"]
+    assert after["motion"][1]["engine"] == "s2v" and not (folder / story_job.RESUME).exists()
+    assert broll.library_root() == library.resolve()
+
+    # a different take of a shot (new revision) is never mistaken for a finished one
+    story_job.edit(folder, {"op": "regenerate", "shot": 1, "what": "motion"})
+    assert rendered["s2v"] == ["b", "c", "b"]
+
+
+def test_retry_runs_the_last_edit_again(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    seen = []
+
+    def fake_edit(out, change, progress):
+        seen.append(change)
+        if len(seen) == 1:
+            (out / story_job.RESUME).write_text(json.dumps({"k1": {"name": "x"}, "k2": {"name": "y"}}))
+            raise RuntimeError("out of memory")
+        return {"title": "Final", "seconds": 14.0}
+
+    jobs = story_job.StoryJobs(make_fn=fake_make, edit_fn=fake_edit)
+    ident = jobs.submit("a kitchen", ["asha"], story_job.StoryOptions(), lambda fn: fn())["id"]
+    wait(jobs, ident, "done")
+    with pytest.raises(RuntimeError, match="no unfinished edit"):
+        jobs.retry_edit(ident, lambda fn: fn())
+    jobs.edit(ident, {"op": "final"}, lambda fn: fn())
+    for _ in range(200):
+        if jobs.get(ident).get("edit_error"):
+            break
+        time.sleep(0.01)
+    record = jobs.get(ident)
+    assert record["last_edit"] == {"op": "final"} and record["resumable"] == 2
+    jobs.retry_edit(ident, lambda fn: fn())
+    for _ in range(200):
+        if jobs.get(ident).get("edits"):
+            break
+        time.sleep(0.01)
+    record = jobs.get(ident)
+    assert seen == [{"op": "final"}] * 2 and record["last_edit"] is None and record["result"]["title"] == "Final"

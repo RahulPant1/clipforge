@@ -62,6 +62,11 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         remembers what was taken (a changed file is taken again). Never moves/deletes your files
   app/files.py          atomic_output(dest): write to a temp dir beside dest, rename on success → a failed write/encode
                         never replaces the previous file (job.json, short_N.mp4/.srt, library links)
+  app/diagnostics.py    "Report a problem" (ReportProblem.jsx on failures + every story): GET /api/diagnostics/{kind}/{id}
+                        (job|story|explainer|revoice|character|person|system) → zip: the record's own *.json (no
+                        transcript/waveform/signals, no media or photos), log lines naming it + tracebacks, the latest
+                        log, machine.json (commit, GPU, RAM/swap, disk, ffmpeg, features, settings with secrets
+                        blanked). create_app → install_log(): data/logs/clipforge.log (rotating 2 MB × 3)
   app/cli.py            `python -m app.cli <url|file> --clips N`
   app/eval.py           `python -m app.eval <job> --model A --model B --prompt f.txt --think on/off` → data/evals/
                         (compares selection variants on one transcript; summarize() is pure + tested)
@@ -440,6 +445,11 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         progress; status "editing" during an edit (restart → done + edit_error); a restart mid-make →
                         failed. API /api/stories (POST 202, GET list/one, POST {id}/edit 202, files/{name});
                         StoryStudio.jsx + StoryEditor.jsx ("Stories" in the rail). benchmarks/story_e2e.py = thin CLI
+                        RESUME: edit() journals every finished S2V / LTX shot in resume.json (key = still, revision,
+                        prompt, voice span / length, steps; the clip must still be on disk) as it lands; the same edit
+                        run again (record last_edit → POST {id}/edit/retry, "Try again" in StoryEditor) renders only
+                        the missing shots. "final" revisions are deterministic (story.json unchanged on failure), so a
+                        retry hits the journal; a new revision never matches. Cleared when the edit lands
     coverage.py         shot coverage: an AI clip is ≤ ~3 s (frames_for caps) and a longer scene held its last frame
                         ("Tiny Wings" froze 6 s). cover() splits scenes over footage_seconds(motion) at line starts:
                         speaker changes → close-up of the new speaker; same speaker continues → listener reaction,

@@ -867,3 +867,5 @@ main.rail-collapsed > aside { display: none; }
 .create-path.on { border-color: var(--accent); }
 .idea-start .create-paths { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 760px) { .idea-start .create-paths { grid-template-columns: 1fr; } }
+
+.report-problem { white-space: nowrap; text-decoration: underline; color: inherit; opacity: 0.85; }

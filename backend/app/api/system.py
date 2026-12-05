@@ -1,8 +1,9 @@
 """Health, sound and caption-preset lists, the library (history folders, lookup, spreadsheet)."""
 
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
+from .. import diagnostics
 from ..config import settings
 from ..library import XLSX, windows_path
 from ..models import RenderOptions
@@ -11,7 +12,7 @@ from ..pipeline.ingest_cache import source_cache_usage
 from ..pipeline.llm import OllamaClient
 from ..pipeline.presets import POSITIONS, all_presets
 from ..pipeline.render import FEED, extra_aspects
-from .deps import Services
+from .deps import SAFE_NAME, Services
 
 
 def router(s: Services) -> APIRouter:
@@ -26,6 +27,20 @@ def router(s: Services) -> APIRouter:
             llm = {"ok": False, "error": str(e)}
         return {"api": "ok", "ollama": llm, "whisper": settings.whisper_model,
                 "encoder": settings.encoder}
+
+    @router.get("/api/diagnostics/{kind}/{ident}")
+    def problem_report(kind: str, ident: str) -> Response:
+        """"Report a problem": a zip of the record's JSON, its log lines and the machine — no media (diagnostics.py).
+        kind = job | story | explainer | revoice | character | person | system (ident "-")."""
+        if kind not in diagnostics.KINDS or not SAFE_NAME.match(ident) or ident in (".", ".."):
+            raise HTTPException(404, "Nothing to report on")
+        try:
+            data = diagnostics.bundle(kind, ident)
+        except KeyError:
+            raise HTTPException(404, "Nothing to report on") from None
+        name = f"clipforge-report-{kind}-{ident}.zip" if kind != "system" else "clipforge-report.zip"
+        return Response(data, media_type="application/zip",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
     @router.get("/api/sounds")
     def sounds() -> dict:

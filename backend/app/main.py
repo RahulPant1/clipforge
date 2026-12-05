@@ -12,6 +12,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from . import diagnostics
 from .activity import Queue
 from .api import (
     activity,
@@ -52,6 +53,7 @@ AREAS = (system, brand, voices, activity, studio, stories, explainers, character
 
 
 def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClient, steps=None) -> FastAPI:
+    diagnostics.install_log()  # data/logs/clipforge.log: what "Report a problem" packs
     store = JobStore(settings.data_dir)
     worker = Worker(store, pipeline, steps, llm_factory=llm_factory)
     library = Library(store, fetch_meta=settings.library_fetch_meta)

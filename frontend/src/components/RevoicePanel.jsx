@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
+import ReportProblem from './ReportProblem.jsx'
 import { Line } from './DubEditor.jsx'
 import AudioRecorder from './AudioRecorder.jsx'
 import VideoCapture from './VideoCapture.jsx'
@@ -74,7 +75,7 @@ export default function RevoicePanel({ onVoiceLibrary }) {
       {voiceList && !voices.some((voice) => voice.builds?.some((build) => build.prompt)) &&
         <p className="muted small">To re-voice a recording, <button type="button" className="btn sm ghost"
           onClick={onVoiceLibrary}>set up a voice in Voice Library</button>.</p>}
-      {err && <p className="err small">{err}</p>}
+      {err && <p className="err small">{err}{item && <> <ReportProblem kind="revoice" id={item.id} /></>}</p>}
       {item && s && (
         <>
           <div className="row-btns">

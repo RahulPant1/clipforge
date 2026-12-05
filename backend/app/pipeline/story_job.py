@@ -11,12 +11,14 @@ each job's progress in job.json, so it survives the browser closing; a server re
 """
 from __future__ import annotations  # StoryJobs.list() would shadow the builtin in annotations
 
+import hashlib
 import json
 import logging
 import os
 import re
 import subprocess
 import time
+from contextvars import ContextVar
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from threading import Lock
@@ -332,6 +334,40 @@ def _link_stills(out: Path, planned: dict) -> None:
             os.link(visuals.image_path(ident), out / f"shot-{index + 1}.png")
 
 
+RESUME = "resume.json"  # AI shots an edit already finished, kept until the edit lands (an S2V shot takes minutes)
+_resume: ContextVar[Path | None] = ContextVar("story_resume", default=None)
+
+
+def _shot_key(*parts) -> str:
+    """What makes a shot's clip: the same key = the same still, prompt, voice span and revision → reusable."""
+    return hashlib.sha1(json.dumps(parts, default=str).encode()).hexdigest()[:20]
+
+
+def _resumed(keys: dict[int, str]) -> dict[int, dict]:
+    """Shots an interrupted or failed run of this same edit already rendered, whose clip is still on disk."""
+    from . import broll
+
+    path = _resume.get()
+    done = _read(path, {}) if path else {}
+    return {i: done[key] for i, key in keys.items() if key in done and done[key].get("name")
+            and (broll.library_root() / done[key]["name"]).is_file()}
+
+
+def _journal(key: str, entry: dict) -> None:
+    """Remember one finished shot at once, so a later failure (or a restart) does not render it again."""
+    path = _resume.get()
+    if path is None:
+        return
+    done = _read(path, {})
+    done[key] = entry
+    _write(path, done)
+
+
+def resumable(out: Path) -> int:
+    """How many rendered shots a retry of the last edit would keep."""
+    return len(_read(out / RESUME, {}))
+
+
 def _motion(planned: dict, plan, indices: list[int], meta: dict, options: StoryOptions, report) -> None:
     """Footage for `indices` → planned["motion"][i] = {"asset", "name"} (the clip before any mouth/lip-sync)."""
     from . import animate, shots, visuals
@@ -354,23 +390,35 @@ def _motion(planned: dict, plan, indices: list[int], meta: dict, options: StoryO
     if not indices:
         return
     if options.motion in animate.ENGINES:
+        prompts = {i: _with_faces(planned["prompts"][i], plan[i]) for i in indices}
+        keys = {i: _shot_key("motion", options.motion, planned["images"][i], planned["revisions"][i], prompts[i],
+                             lengths[i], options.attempts) for i in indices}
+        done = _resumed(keys)
+        for i, entry in done.items():  # rendered before an interruption: kept
+            planned["motion"][i] = entry
+        indices = [i for i in indices if i not in done]
+        if not indices:
+            return
         report("motion", 0.45, f"Animating {len(indices)} shots ({options.motion.upper()})")
+
+        def finished(k, item):
+            if "error" not in item:
+                _journal(keys[indices[k]], _motion_entry(item))
+            report("motion", 0.45 + 0.3 * (k + 1) / len(indices), f"Shot {indices[k] + 1} moving")
+
         moved = animate.animate_many(
-            [(planned["images"][i], _with_faces(planned["prompts"][i], plan[i]), lengths[i]) for i in indices],
+            [(planned["images"][i], prompts[i], lengths[i]) for i in indices],
             engine=options.motion,
             seed=planned["seed"] + 1000 * max(planned["revisions"][i] for i in indices), attempts=options.attempts,
             portraits=[shots.portraits(plan[i]) for i in indices],
-            variant=max(planned["revisions"][i] for i in indices),
-            progress=lambda k, r: report("motion", 0.45 + 0.3 * (k + 1) / len(indices),
-                                         f"Shot {indices[k] + 1} moving"),
+            variant=max(planned["revisions"][i] for i in indices), progress=finished,
             step=lambda k, f, text: report("motion", 0.45 + 0.3 * (k + f) / len(indices),
                                            f"Shot {indices[k] + 1} moving · {text}"))
         failed = [item["error"] for item in moved if "error" in item]
         if failed:
             raise RuntimeError(f"{options.motion} motion failed: {failed[0]}")
         for i, item in zip(indices, moved, strict=True):
-            planned["motion"][i] = {k: item.get(k) for k in ("asset", "name", "seconds", "frames", "cast", "passed",
-                                                             "tries")}
+            planned["motion"][i] = _motion_entry(item)
     else:
         report("motion", 0.45, "Adding camera moves")
         for i in indices:
@@ -378,6 +426,10 @@ def _motion(planned: dict, plan, indices: list[int], meta: dict, options: StoryO
                 "pan-zoom" if plan[i].kind in ("wide", "establishing") else "push")
             saved = visuals.save(planned["images"][i], move)  # the file is kept: a draft's mouths are painted on it
             planned["motion"][i] = {"asset": saved["id"], "name": saved["name"], "engine": "camera"}
+
+
+def _motion_entry(item: dict) -> dict:
+    return {k: item.get(k) for k in ("asset", "name", "seconds", "frames", "cast", "passed", "tries")}
 
 
 def camera_only(shot, talking: str | None = None) -> bool:
@@ -435,22 +487,37 @@ def _speak(planned: dict, plan, indices: list[int], meta: dict, edges: list[floa
     from . import cast, script_short, talking
 
     narration = script_short.preview_file(planned["preview_id"])
-    report("motion", 0.45, f"Voice-driven talking shots: {len(indices)} (Wan S2V, a few minutes each)")
+    prompts, keys, gates = {}, {}, {}
+    for i in indices:
+        gates[i] = speaker_gates(meta["lines"], planned["speakers"], planned["scene_starts"], i, plan[i].speaker,
+                                 edges)
+        animated = cast.get(plan[i].speaker).kind == "animated"  # hold the cartoon look (no freckles, pores)
+        prompt = _with_faces(planned["prompts"][i], plan[i])
+        prompts[i] = f"{prompt.rstrip('. ')}. {talking.CARTOON}" if animated else prompt
+        keys[i] = _shot_key("s2v", planned["images"][i], planned["revisions"][i], prompts[i], planned["preview_id"],
+                            edges[i], edges[i + 1], gates[i], settings.s2v_steps)
+    done = _resumed(keys)
+    for i, entry in done.items():  # rendered before an interruption: kept
+        planned["motion"][i] = entry
+    indices = [i for i in indices if i not in done]
+    if not indices:
+        return []
+    report("motion", 0.45, f"Voice-driven talking shots: {len(indices)} (Wan S2V, a few minutes each)"
+           + (f"; {len(done)} kept from before" if done else ""))
+
+    def finished(k, item):
+        if "error" not in item:
+            _journal(keys[indices[k]], _s2v_entry(item))
+        report("motion", 0.45 + 0.3 * (k + 1) / len(indices), f"Shot {indices[k] + 1} talking")
+
     with tempfile.TemporaryDirectory(prefix="clipforge-s2v-") as folder:
         items = []
         for i in indices:
-            gates = speaker_gates(meta["lines"], planned["speakers"], planned["scene_starts"], i, plan[i].speaker,
-                                  edges)
-            wav = talking.voice_for(narration, edges[i], edges[i + 1], gates, Path(folder) / f"voice-{i}.wav")
-            animated = cast.get(plan[i].speaker).kind == "animated"  # hold the cartoon look (no freckles, pores)
-            prompt = _with_faces(planned["prompts"][i], plan[i])
-            prompt = f"{prompt.rstrip('. ')}. {talking.CARTOON}" if animated else prompt
-            items.append((planned["images"][i], prompt, wav, edges[i + 1] - edges[i]))
+            wav = talking.voice_for(narration, edges[i], edges[i + 1], gates[i], Path(folder) / f"voice-{i}.wav")
+            items.append((planned["images"][i], prompts[i], wav, edges[i + 1] - edges[i]))
         began = time.monotonic()
         made = talking.speak_many(items, seed=planned["seed"] + 1000 * max(planned["revisions"][i] for i in indices),
-                                  variant=max(planned["revisions"][i] for i in indices),
-                                  progress=lambda k, r: report("motion", 0.45 + 0.3 * (k + 1) / len(indices),
-                                                               f"Shot {indices[k] + 1} talking"),
+                                  variant=max(planned["revisions"][i] for i in indices), progress=finished,
                                   step=lambda k, f, text: report("motion", 0.45 + 0.3 * (k + f) / len(indices),
                                                                  f"Shot {indices[k] + 1} talking · {text}"))
     planned["s2v_timing"] = {"s2v_s": round(time.monotonic() - began, 1),  # history for estimate()
@@ -462,9 +529,13 @@ def _speak(planned: dict, plan, indices: list[int], meta: dict, edges: list[floa
             log.warning("S2V failed on shot %s (%s): ordinary motion instead", i + 1, item["error"])
             failed.append(i)
         else:
-            planned["motion"][i] = {"asset": item["asset"], "name": item["name"], "seconds": item["seconds"],
-                                    "frames": item["frames"], "engine": "s2v"}
+            planned["motion"][i] = _s2v_entry(item)
     return failed
+
+
+def _s2v_entry(item: dict) -> dict:
+    return {"asset": item["asset"], "name": item["name"], "seconds": item["seconds"], "frames": item["frames"],
+            "engine": "s2v"}
 
 
 def _ram_gb() -> float | None:
@@ -737,6 +808,18 @@ PER_SHOT = ("images", "motion", "assets", "talk", "revisions", "prompts", "mouth
 
 
 def edit(out: Path, change: dict, progress=None) -> dict:
+    """_edit() with a journal of the AI shots it renders (RESUME): when the edit fails or ClipForge restarts, running
+    the same edit again keeps every shot that was finished (an S2V shot takes minutes). Cleared once it lands."""
+    token = _resume.set(out / RESUME)
+    try:
+        result = _edit(out, change, progress)
+    finally:
+        _resume.reset(token)
+    (out / RESUME).unlink(missing_ok=True)
+    return result
+
+
+def _edit(out: Path, change: dict, progress=None) -> dict:
     """Change one thing in a finished story and re-make only what it touches, then re-cut and re-check.
       line        {line, text}: re-record that line (other takes reused), mouths re-timed
       remove_line {line}: drop the line (other takes reused); a shot left with no line goes, turn pauses re-set
@@ -1101,7 +1184,8 @@ class StoryJobs:
     def _recover(self) -> None:
         for record in self.list():
             if record.get("status") == "editing":  # the story itself is intact: an edit only lands at the end
-                record.update(status="done", stage="done", edit_error="ClipForge restarted during this edit.")
+                record.update(status="done", stage="done", edit_error="ClipForge restarted during this edit.",
+                              resumable=resumable(self.folder(record["id"])))
                 self._save(record["id"], record)
             elif record.get("status") in ("queued", "running"):
                 record.update(status="failed", error="ClipForge restarted while this story was being made.")
@@ -1131,12 +1215,19 @@ class StoryJobs:
             if record.get("status") != "done":
                 raise RuntimeError("Wait until this story is finished before editing it.")
             record.update(status="editing", stage="queued", progress=0.0, message="Waiting for the GPU",
-                          edit_error=None)
+                          edit_error=None, last_edit=change, resumable=0)
             self._save(ident, record)
         title = (record.get("result") or {}).get("title") or record["brief"][:60]
         self._queue.submit(self._process_edit, ident, change, run, kind="story_edit", ident=ident,
                            label=f"{title}: {change.get('op')}")
         return record
+
+    def retry_edit(self, ident: str, run) -> dict:
+        """Run the edit that failed (or was cut off by a restart) again: shots it already rendered are kept."""
+        change = self.get(ident).get("last_edit")
+        if not change:
+            raise RuntimeError("There is no unfinished edit to try again.")
+        return self.edit(ident, change, run)
 
     def _process_edit(self, ident: str, change: dict, run) -> None:
         record = self.get(ident)
@@ -1148,10 +1239,11 @@ class StoryJobs:
         try:
             result = run(lambda: self._fixed(self._edit(self.folder(ident), change, progress), ident, progress)
                          if change.get("op") == "final" else self._edit(self.folder(ident), change, progress))
-            record.update(result=result, edits=record.get("edits", 0) + 1, message="Edit done")
-        except Exception as error:  # the story stays as it was
+            record.update(result=result, edits=record.get("edits", 0) + 1, message="Edit done", last_edit=None)
+        except Exception as error:  # the story stays as it was; finished shots wait in the journal for a retry
             log.exception("Editing story %s failed", ident)
-            record.update(edit_error=getattr(error, "detail", None) or str(error)[:400])
+            record.update(edit_error=getattr(error, "detail", None) or str(error)[:400],
+                          resumable=resumable(self.folder(ident)))
         record.update(status="done", stage="done", progress=1.0)
         self._save(ident, record)
 

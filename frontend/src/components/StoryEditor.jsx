@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
+import ReportProblem from './ReportProblem.jsx'
 
 // Shot-by-shot editing of a finished story (backend story_job.edit): each change re-makes only what it touches,
 // then the short is re-cut and re-checked. The current short stays until an edit succeeds.
@@ -247,6 +248,14 @@ export default function StoryEditor({ story, cast, sounds, faces, looks, s2vProb
       .then(setPlan).catch((e) => setError(e.message))
   }, [story.id, version])
 
+  const retry = async () => {
+    setError('')
+    try {
+      await api.retryStoryEdit(story.id)
+      onChanged()
+    } catch (e) { setError(e.message) }
+  }
+
   const edit = async (change) => {
     setError('')
     try {
@@ -269,7 +278,15 @@ export default function StoryEditor({ story, cast, sounds, faces, looks, s2vProb
         <p><strong>{story.message}</strong></p>
         <progress value={story.progress || 0} max={1} style={{ width: '100%' }} />
       </div>}
-      {story.edit_error && <p className="banner error">That edit did not work: {story.edit_error}</p>}
+      {story.edit_error && <div className="banner error">
+        <p>That edit did not work: {story.edit_error} <ReportProblem kind="story" id={story.id} /></p>
+        {story.last_edit && !busy && <p>
+          <button onClick={retry}>Try again</button>
+          {' '}{story.resumable > 0
+            ? `${story.resumable} shot${story.resumable === 1 ? ' is' : 's are'} already rendered and will be kept.`
+            : 'Runs the same edit again.'}
+        </p>}
+      </div>}
       {error && <p className="banner error">{error}</p>}
       <NeedsYou items={story.result?.needs_you} autofixed={story.result?.autofixed} busy={busy} edit={edit} />
       <DraftBar story={story} plan={plan} busy={busy} s2vProblem={s2vProblem} edit={edit} />

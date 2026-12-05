@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
+import ReportProblem from './ReportProblem.jsx'
 import SourceArchived from './SourceArchived.jsx'
 import { defaultStep, isBusy, overallProgress, stepStates, timingLines } from '../util.js'
 import ExportPreview from './ExportPreview.jsx'
@@ -132,7 +133,7 @@ export default function Workspace({ job, onChanged }) {
           </div>
         </div>
       )}
-      {job.error && !busy && <div className="banner error">⚠ {job.error}</div>}
+      {job.error && !busy && <div className="banner error">⚠ {job.error} <ReportProblem kind="job" id={job.id} /></div>}
       {!busy && <AutopilotBanner summary={job.autopilot} />}
       {!busy && <JobTimings timings={job.timings} />}
       {job.narration && (

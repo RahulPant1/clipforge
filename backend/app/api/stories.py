@@ -146,6 +146,16 @@ def router(s: Services) -> APIRouter:
         except RuntimeError as error:
             raise HTTPException(409, str(error)) from None
 
+    @router.post("/api/stories/{ident}/edit/retry", status_code=202)
+    def retry_story_edit(ident: str) -> dict:
+        """The last edit again after it failed or a restart cut it off; shots it finished are not rendered again."""
+        try:
+            return story_jobs.retry_edit(ident, lambda fn: gpu_work(fn, wait=True))
+        except KeyError:
+            raise HTTPException(404, "Story not found") from None
+        except RuntimeError as error:
+            raise HTTPException(409, str(error)) from None
+
     @router.get("/api/stories/{ident}/files/{name}")
     def story_file(ident: str, name: str) -> FileResponse:
         if not re.fullmatch(r"[\w.\-]+", name):

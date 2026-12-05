@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
+import ReportProblem from './ReportProblem.jsx'
 import StoryEditor from './StoryEditor.jsx'
 
 // Brief + cast → a checked vertical short, made in the background (backend story_job.py).
@@ -228,11 +229,13 @@ export default function StoryStudio({ openId = null, seed = null }) {
           <progress value={current.progress || 0} max={1} style={{ width: '100%' }} />
           <p className="muted">You can leave this page; the story keeps going.</p>
         </div>}
-        {current.status === 'failed' && <p className="banner error">This story stopped: {current.error}</p>}
+        {current.status === 'failed' && <p className="banner error">This story stopped: {current.error}
+          {' '}<ReportProblem kind="story" id={current.id} /></p>}
         {['done', 'editing'].includes(current.status) && current.result && <>
           <Result story={current} />
           <StoryEditor story={current} cast={cast} sounds={sounds} faces={faces} looks={looks} s2vProblem={s2vProblem}
             onChanged={refresh} />
+          <p className="muted small">Something looks wrong? <ReportProblem kind="story" id={current.id} /></p>
         </>}
       </section>}
 

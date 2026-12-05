@@ -55,7 +55,8 @@ export default function RevoicePanel({ onVoiceLibrary }) {
     <div className="card vl-step revoice">
       <h2>Re-voice a recording</h2>
       <p className="muted small">Record or import audio or video up to {Math.round((list?.max_seconds || 180) / 60)} minutes.
-        Re-voice the whole recording, or edit one sentence and choose Replace only this sentence to keep the rest of the original audio.</p>
+        Re-voice the whole recording, or edit one sentence and choose Replace only this sentence to keep the rest of the original audio.
+        Keep my delivery changes only the voice: your words, timing and intonation stay.</p>
       <div className="row-btns">
         <AudioRecorder disabled={!!busy} onDone={upload} />
         <button className="btn ghost" disabled={!!busy} onClick={() => fileRef.current?.click()}>⬆ Import narration</button>
@@ -99,6 +100,13 @@ export default function RevoicePanel({ onVoiceLibrary }) {
                       && run(() => api.deleteRevoice(item.id), 'Deleting…').then(() => setSel(null))}>Delete</button>
           </div>
           {s.voice && <div className="row-btns">
+            <button className="btn" disabled={!!busy || !!item.convert_problem}
+              title={item.convert_problem || 'Your words, timing and intonation; only the voice changes. Sentence edits do not apply.'}
+              onClick={() => run(() => api.convertRevoice(item.id, s.voice, s.version ?? null),
+                `Converting your recording… (~${Math.max(10, Math.round(item.duration / 2))} s)`)}>
+              🎭 Keep my delivery
+            </button>
+            {item.convert_problem && <span className="muted small">{item.convert_problem}</span>}
             {pickups === null ? <button className="btn ghost" disabled={!!busy} onClick={() => setPickups([])}>
               Select sentences for pickups
             </button> : <>
@@ -141,6 +149,17 @@ export default function RevoicePanel({ onVoiceLibrary }) {
                   ? <video controls preload="metadata" src={api.revoiceFile(item.id, item.output, s.track_version)} />
                   : <audio controls src={api.revoiceFile(item.id, item.output, s.track_version)} />}
                 <a className="btn sm" href={api.revoiceFile(item.id, item.output, s.track_version)} download={`${item.name}-revoiced${item.has_video ? '.mp4' : '.wav'}`}>Download full recording</a>
+              </>
+            )}
+            {item.convert_output && (
+              <>
+                <span className="muted small">🎭 Your delivery · {voices.find((x) => x.id === item.convert_voice)?.name
+                  || item.convert_voice}</span>
+                {item.has_video
+                  ? <video controls preload="metadata" src={api.revoiceFile(item.id, item.convert_output, item.convert_updated)} />
+                  : <audio controls src={api.revoiceFile(item.id, item.convert_output, item.convert_updated)} />}
+                <a className="btn sm" href={api.revoiceFile(item.id, item.convert_output, item.convert_updated)}
+                  download={`${item.name}-converted${item.has_video ? '.mp4' : '.wav'}`}>Download converted recording</a>
               </>
             )}
             {item.pickup_output && (

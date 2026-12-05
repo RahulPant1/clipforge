@@ -145,6 +145,7 @@ export const api = {
   reviewRevoiceTake: (id, line) => req(`/revoice/${id}/lines/${line}/review-take`, { method: 'POST' }),
   pickupRevoice: (id, line, text) => req(`/revoice/${id}/lines/${line}/pickup`, json('POST', { expected_text: text })),
   pickupRevoiceBatch: (id, texts) => req(`/revoice/${id}/pickups`, json('POST', { expected_texts: texts })),
+  convertRevoice: (id, voice, version) => req(`/revoice/${id}/convert`, json('POST', { voice, version })),
   deleteRevoice: (id) => req(`/revoice/${id}`, { method: 'DELETE' }),
   revoiceFile: (id, name, v) => `/api/revoice/${id}/files/${name}${v ? `?v=${v}` : ''}`,
   removeLogo: () => req('/brand-kit/logo', { method: 'DELETE' }),

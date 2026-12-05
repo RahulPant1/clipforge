@@ -277,7 +277,24 @@ def test_dub_api(tmp_path, monkeypatch):
         assert c.get(f"{url}/lines/99/source-audio").status_code == 404
         monkeypatch.setattr(api_dub, "visible_speaker_turns", lambda *args: [(0, 0, 1.7)])
         suggestion = c.post(f"{url}/speaker-suggestions").json()
-        assert suggestion["speakers"] == {"0": "Left speaker"}
+        assert suggestion["speakers"] == {"0": "Left speaker"} and suggestion["sources"] == {"0": "face"}
+        asked = {}
+
+        def by_voice(source, lines, face):  # the voice fills the lines the faces could not tell
+            asked["lines"] = [ident for ident, _, _ in lines]
+            return {**face, **{ident: "Speaker 1" for ident, _, _ in lines if ident not in face}}, {
+                **{ident: "face" for ident in face}, **{ident: "voice" for ident, _, _ in lines if ident not in face}}
+
+        monkeypatch.setattr(api_dub.speakers, "available", lambda: True)
+        monkeypatch.setattr(api_dub.speakers, "suggest", by_voice)
+        voiced = c.post(f"{url}/speaker-suggestions").json()
+        assert voiced["speakers"]["0"] == "Left speaker" and voiced["sources"]["0"] == "face"
+        assert len(asked["lines"]) >= 2 and all(voiced["sources"][str(i)] == "voice" for i in asked["lines"][1:])
+        monkeypatch.setattr(api_dub, "visible_speaker_turns", lambda *args: (_ for _ in ()).throw(RuntimeError()))
+        assert c.post(f"{url}/speaker-suggestions").status_code == 200  # no faces to read: the voice alone
+        monkeypatch.setattr(api_dub.speakers, "available", lambda: False)
+        assert c.post(f"{url}/speaker-suggestions").status_code == 422
+        monkeypatch.setattr(api_dub, "visible_speaker_turns", lambda *args: [(0, 0, 1.7)])
         assert c.put(url, json={"speakers": {"0": "Host"}}).status_code == 200
         payload = {**suggestion, "expected_speakers": {"0": ""}}
         assert c.put(url, json=payload).status_code == 409

@@ -1,4 +1,6 @@
 """Replace voice per short (dub.py), batch narration, export previews and local B-roll placements."""
+import logging
+import subprocess
 import uuid
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -23,12 +25,14 @@ from ..models import (
     NarrationOptions,
     NarrationQueue,
 )
-from ..pipeline import broll, dub, scenes, tts
+from ..pipeline import broll, dub, scenes, speakers, tts
 from ..pipeline.ambience import available as ambience_available
 from ..pipeline.content import clip_text
 from ..pipeline.reframe import visible_speaker_turns
 from ..pipeline.render import render_clip
 from .deps import Services, voice_or_404
+
+log = logging.getLogger(__name__)
 
 
 def router(s: Services) -> APIRouter:
@@ -296,9 +300,20 @@ def router(s: Services) -> APIRouter:
         try:
             turns = visible_speaker_turns(source, clip.start, clip.end)
         except (OSError, ImportError, RuntimeError, ValueError) as error:
-            raise HTTPException(422, "Could not analyze visible speakers for this clip") from error
-        speakers = dub.suggest_speakers(script, clip.start, clip.end, turns)
-        return {"speakers": speakers, "expected_texts": {ln.i: ln.text for ln in script.lines if ln.i in speakers}}
+            if not speakers.available():
+                raise HTTPException(422, "Could not analyze visible speakers for this clip") from error
+            turns = []  # off-camera / no faces: the voice alone
+        face = dub.suggest_speakers(script, clip.start, clip.end, turns)
+        found, sources = face, {i: "face" for i in face}
+        if speakers.available():  # who speaks, by voice: off-camera dialogue, cuts between people
+            lines = [(ln.i, ln.start, min(ln.end, clip.end)) for ln in script.lines
+                     if not ln.speaker and ln.text.strip() and clip.start <= ln.start < clip.end]
+            try:
+                found, sources = speakers.suggest(source, lines, face)
+            except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+                log.warning("Voice-based speaker suggestions failed: %s", error)
+        return {"speakers": found, "sources": sources,
+                "expected_texts": {ln.i: ln.text for ln in script.lines if ln.i in found}}
 
     @router.post("/api/jobs/{job_id}/clips/{index}/dub/lines/{line_id}/review-take")
     def suggest_dub_take(job_id: str, index: int, line_id: int) -> dict:

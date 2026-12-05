@@ -99,6 +99,8 @@ function Person({ person, voices, start, busy, onDeleted, setError }) {
       <label>Description (edit before making takes)
         <textarea rows={3} maxLength={350} value={description} onChange={(event) => setDescription(event.target.value)}
           onBlur={saveDescription} /></label>
+      {person.holding && <p className="warn small">They hold {person.holding} in a photo: it can come along into the
+        takes. A photo with empty hands works better.</p>}
       <div className="row-btns">
         <button className="btn" disabled={busy} onClick={() => start(api.describePerson(person.id))}>Describe from the photos</button>
         <button className="btn primary" disabled={busy || description.trim().length < 10}
@@ -108,7 +110,8 @@ function Person({ person, voices, start, busy, onDeleted, setError }) {
         <p className="muted">Closer to the photo ↔ cuter. Pick the one that is clearly them.</p>
         <div className="row-btns">{person.variants.map((variant, index) => <button key={variant.id}
           className={`card variant ${pick === index ? 'on' : ''}`} onClick={() => setPick(index)}>
-          <img src={api.scriptImage(variant.id)} alt="" /><span>{variant.label}</span></button>)}</div>
+          <img src={api.scriptImage(variant.id)} alt="" /><span>{variant.label}</span>
+          {variant.likeness && <Likeness value={variant.likeness} />}</button>)}</div>
         {pick !== null && <div className="row-btns">
           <label>Character name<input value={name} maxLength={40} onChange={(event) => setName(event.target.value)} /></label>
           <VoicePicker voices={voices} value={voice} onChange={setVoice} />
@@ -119,6 +122,18 @@ function Person({ person, voices, start, busy, onDeleted, setError }) {
       </>}
     </>}
   </section>
+}
+
+// How much of the photo a take keeps (characters.likeness): face look + colour distances. Measures for comparing the
+// three takes, not a verdict: a take can be them with a lower number (the cute style changes the face).
+const COLOUR_NAMES = { skin: 'skin', hair: 'hair', top: 'top' }
+function Likeness({ value }) {
+  const off = Object.entries(value.colours || {}).filter(([, delta]) => delta > 30).map(([part]) => COLOUR_NAMES[part])
+  return <small className="muted likeness" title={`Face look ${value.look ?? '–'} · colour differences ${
+    Object.entries(value.colours || {}).map(([part, delta]) => `${part} ${delta}`).join(', ') || '–'}`}>
+    {value.look != null && <>face {Math.round(value.look * 100)}%</>}
+    {off.length > 0 ? <> · {off.join(', ')} differ</> : <> · colours match</>}
+  </small>
 }
 
 const STRENGTHS = [[0.7, 'Gentle'], [1, 'Normal'], [1.3, 'Strong']]

@@ -219,3 +219,84 @@ def test_talking_test_clip_carries_the_spoken_line(monkeypatch, tmp_path):
     assert streams == ["video", "audio"]
     character_studio.forget("zed")
     assert not character_studio.test_file("zed").exists()
+
+
+SKIN, HAIR, TOP = (205, 160, 125), (70, 45, 30), (40, 90, 200)
+
+
+def toon(top):
+    sheet = Image.new("RGB", (768, 1024), composite.SHEET)
+    from PIL import ImageDraw
+
+    draw = ImageDraw.Draw(sheet)
+    draw.rectangle((300, 90, 468, 150), fill=HAIR)
+    draw.rectangle((300, 150, 468, 330), fill=SKIN)
+    draw.rectangle((250, 330, 518, 950), fill=top)
+    return sheet
+
+
+def test_likeness_reads_skin_hair_and_top_colours(monkeypatch):
+    from PIL import ImageDraw
+
+    from app.pipeline import identity
+
+    monkeypatch.setattr(characters, "_faces", lambda image: [])  # cartoon face not found: the head square is used
+    monkeypatch.setattr(identity, "similarity", lambda a, b: 0.5)
+    photo = Image.new("RGB", (600, 800), (230, 230, 225))
+    draw = ImageDraw.Draw(photo)
+    draw.rectangle((190, 130, 410, 205), fill=HAIR)
+    draw.rectangle((200, 200, 400, 440), fill=SKIN)
+    draw.rectangle((150, 440, 450, 800), fill=TOP)
+    same = characters.likeness(photo, (200, 200, 200, 240), toon(TOP))
+    other = characters.likeness(photo, (200, 200, 200, 240), toon((60, 160, 70)))
+    assert same["look"] == 0.5 and same["face"] is None  # no SFace on faces it cannot find
+    assert set(same["colours"]) == {"skin", "hair", "top"} and max(same["colours"].values()) < 5
+    assert other["colours"]["top"] > 40 and other["colours"]["skin"] < 5
+    blank = characters.likeness(photo, (200, 200, 200, 240), Image.new("RGB", (768, 1024), composite.SHEET))
+    assert blank == {"look": None, "face": None, "colours": {}}
+
+
+def test_describe_records_what_the_person_holds(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    fake_face(monkeypatch, share=0.3)
+    person = characters.create_person("P", [("a.jpg", photo_bytes())], consent=True)
+
+    class Vision:
+        def __init__(self, holding):
+            self.holding = holding
+
+        def chat_json(self, prompt, schema, **kwargs):
+            assert "holding" in schema["properties"] and kwargs["images"]
+            return {"description": "woman in her 30s, slim build, light tan skin, a red jacket",
+                    "holding": self.holding}
+
+    characters.describe(person, Vision("a wine glass."))
+    assert characters.get(person["id"])["holding"] == "a wine glass"
+    characters.describe(characters.get(person["id"]), Vision("none"))
+    assert characters.get(person["id"])["holding"] == ""
+
+
+def test_takes_get_a_likeness_and_a_failed_measure_never_fails_them(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    fake_face(monkeypatch, share=0.3)
+    person = characters.create_person("P", [("a.jpg", photo_bytes())], consent=True)
+    person = characters._write({**person, "description": "a man in his 40s, short black hair, a blue shirt"})
+    made = iter(range(100))
+
+    def generate(prompts, **kwargs):
+        out = []
+        for _ in prompts:
+            ident = uuid.uuid4().hex
+            visuals._root().mkdir(parents=True, exist_ok=True)
+            toon(TOP).save(visuals._root() / f"{ident}.png")
+            out.append({"id": ident, "n": next(made)})
+        return out
+
+    monkeypatch.setattr(visuals, "generate", generate)
+    monkeypatch.setattr(characters, "sheet_source", lambda person: None)
+    monkeypatch.setattr(characters, "_face_crop", lambda person: "f" * 32)
+    monkeypatch.setattr(characters, "likeness", lambda photo, box, take: {"look": 0.6, "face": None, "colours": {}})
+    takes = characters.variants(person["id"], seed=1)["variants"]
+    assert [take["likeness"]["look"] for take in takes] == [0.6, 0.6, 0.6]
+    monkeypatch.setattr(characters, "likeness", lambda *args: (_ for _ in ()).throw(RuntimeError("no model")))
+    assert all(take["likeness"] is None for take in characters.variants(person["id"], seed=2)["variants"])

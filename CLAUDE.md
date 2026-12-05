@@ -167,6 +167,29 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         libx264) or revoiced.wav. Keeps timing/pauses, NOT intonation. Measured on a synthetic
                         narration: all lines fit at 1.0x, result vs target voice 0.987, vs the original narrator
                         0.942 (≈ the two-different-voices level). API /api/revoice…, RevoicePanel.jsx in Voice Library
+                        convert() = "🎭 Keep my delivery": convert.py voice conversion of the whole recording →
+                        converted.wav (+ converted.mp4, picture copied); words/sentence edits do not apply
+    convert.py          voice conversion (31b): ChatterboxVC (MIT, PerTh watermark) in the Chatterbox env via
+                        workers/convert_worker.py — weights already cached for Chatterbox TTS, NO download. Target =
+                        a Voice Library version's best take (target_reference; ≤ 10 s used) or a Kokoro preset's
+                        cached reading. chunks() ≤ CHUNK_MAX 20 s cut in the middle of the latest pause ≥ GOOD_GAP
+                        between Whisper words (seams in silence); each chunk returned at its exact length → joined →
+                        level matched to the recording (±, alimiter) → 48 kHz mono. available() = env + s3gen weights
+                        (409 with the reason otherwise). Trial (synthetic voices only: expressive Chatterbox lines →
+                        two Kokoro voices): Whisper read 6/6 lines back word for word, lengths identical, pitch
+                        contour r 0.93-0.96 on 5/6 lines but range narrower (~4.7 → 2-3.7 st), similarity to the
+                        target 0.83-0.92 vs 0.57-0.77 before; 0.9 s per 3-4 s line, 3.2 GB VRAM, 3 s load. Through
+                        the app: 52 s video in 24 s (3 chunks, 7 s load), 160/160 words matched, word starts median
+                        0 ms / p90 40 ms from the original. Not tested on a real person's voice yet
+    speakers.py         who said each dub line, BY VOICE (Chatterbox VoiceEncoder 256-d, workers/speaker_worker.py,
+                        CPU, ve.safetensors already cached): embed(source, spans) → cluster() (average linkage, merge
+                        ≥ SAME 0.81; lines < MIN_SECONDS 1 s join a group only ≥ SHORT_SAME 0.86) → name_voices()
+                        (the face label most of a group's lines got, else "Speaker N") → suggest() merges with the face
+                        turns (a face label wins on its line). Calibrated on 5 Kokoro voices + Chatterbox × 6 lines:
+                        same voice median 0.88 / different 0.61; lines ≥ 1 s separated 96.5 % (balanced), all 84 %.
+                        A synthetic 3-voice conversation: 9/9 lines ≥ 1 s right, the two "Yes." lines left out, 6 s.
+                        POST /clips/{i}/dub/speaker-suggestions returns sources {line: face|voice}; without faces it
+                        no longer 422s when the voice analysis is available. Real rooms (noise, crosstalk) not tested
     learn.py            learning mode (Job.purpose "learn", or POST /jobs/{id}/learn on any job with a video → worker
                         kind "learn", status restored): ingest() (shared with prepare) → scene index → map over
                         selection windows (notes + concepts at snapped line starts) → reduce by NUMBERS (P/N/C refs):
@@ -523,6 +546,17 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         describe (vision Gemma), variants = FLUX design_draft → SDXL img2img at DIAL + face/outfit
                         adapters, choose → clean_sheet (rembg) → composite.finish_designs; from_description; delete
                         removes photos, takes and the character. character_studio.py: talking test clip (S2V) +
+                        likeness(photo, face_box, take) per take (variants → variant["likeness"]; CharacterStudio shows
+                        "face N% · hair differ"): "look" = DINOv2 of the two face crops (take: matte on grey, YuNet face
+                        else the head square's face part), "face" = SFace (often None on cartoons), colours = ΔE (Lab
+                        median) of skin / hair band / top under the chin (sheet pixels skipped). Stand-in trial
+                        (2026-12-05; cast portraits Vikram/Mei/Daniel + the Asha stand-in as "photos", generated people,
+                        never a real photo; ~3 min per person): every photo's OWN takes ranked first on look (own
+                        0.57-0.78, best other person 0.37-0.61: Mei vs asha-toon 0.61, Vikram vs Daniel's bearded takes
+                        0.49), the "most like the photo" take scored highest every time, own colours mostly ΔE < 25
+                        (UI flags > 30; asha-toon's top 70 = the known outfit drift). Absolute look is not comparable
+                        between people: it compares one person's takes. describe() also returns "holding" (what the
+                        photo's hands hold) → person["holding"] → a warning in the studio (the object is not masked)
                         Tasks (background queue, data/characters/tasks). API /api/characters…, /api/people…
     expressions.py      character expressions (Character Studio panel): LivePortrait (MIT code + weights, LIVEPORTRAIT_DIR,
                         scripts/setup_liveportrait.sh) WARPS the design portrait's own pixels from edited face keypoints
@@ -993,16 +1027,18 @@ For a later discussion (not planned yet):
       placements, scene anchor, ranged preview, square export, captions, and ZIP passed in a temporary job.
 - [ ] **Broader reference coverage:** add independent checks for proper names and word alignment against
       human timings. Evaluate full `large-v3` only if Turbo keeps missing important words.
-- [ ] **Audio-based speaker suggestions:** evaluate speaker labeling on off-camera dialogue and interviews
-      with frequent cuts. Keep manual review before applying labels.
+- [x] **Audio-based speaker suggestions (2026-12-05, speakers.py):** Chatterbox's VoiceEncoder groups lines by
+      voice; face turns name the groups. Calibrated on synthetic voices only (96.5 % for lines ≥ 1 s).
+      [ ] Check on a real interview / off-camera dialogue (noise, crosstalk) and tune SAME if needed.
 - [x] **Batch narration review filters:** jump to unlabeled lines, flagged script lines, and shorts over duration.
 - [ ] **Compare timing versions.** Compare automatic and manual anchors around the same output range.
 - [ ] **Other voice ideas.** Spoken hook intros, stills and template cards for Script → Short, lip-sync,
       jump cuts on dubbed clips, and re-voicing longer source videos.
-- [ ] **31b. Voice conversion that preserves delivery.** Evaluate the existing OpenVoice V2 and Seed-VC
-      candidates for keeping the source rhythm and intonation. The earlier review listed OpenVoice V2's
-      tone-colour converter with a MeloTTS setup dependency and a community ONNX build, and Seed-VC as a
-      zero-shot alternative. Verify model fit, runtime and licensing before choosing one.
+- [x] **31b. Voice conversion that preserves delivery (2026-12-05, convert.py).** ChatterboxVC was already on the
+      machine (MIT, same weights as Chatterbox TTS), so OpenVoice V2 / Seed-VC were not needed: Re-voice → 🎭 Keep
+      my delivery. Words and timing exact, intonation shape kept with a narrower range (measurements in convert.py).
+      [ ] Try it on a real voice (yours, with consent) and on dub clips (needs a clean voice stem: background music
+      would be converted too).
 
 For narration, use the quality baseline to pick the next change. Local B-roll can cover mismatched mouth
 movements and give the voice room to breathe. Visual indexing (item 19) can follow when file names are too
@@ -1391,7 +1427,7 @@ Gemma (cast --describe), and the whole design-character pipeline (composite.py, 
   FLUX has no face adapter: use it only if the SDXL result is too weak (measure first).
 - [ ] **5. Likeness dial + review.** 3 variants per person (closer to the photo ↔ cuter), shown side by side with the
   photo; the user picks one, which becomes the design (seed + settings stored so a rebuild reproduces it).
-- [ ] **6. Similarity measurement.** SFace (face_id) is calibrated on real faces and weak on cartoons; score each
+- [x] **6. Similarity measurement** (2026-12-05: characters.likeness, stand-in calibration above). SFace (face_id) is calibrated on real faces and weak on cartoons; score each
   variant with SFace photo↔cartoon face AND identity.py (DINOv2) on the head crop, plus colour distance of hair/skin/
   outfit regions; calibrate on the trial (what score a "recognisable" variant gets) before using it as a gate.
 - [ ] **7. Becomes a design character.** CastMember(design=True, kind "animated", style animated3d, height from the

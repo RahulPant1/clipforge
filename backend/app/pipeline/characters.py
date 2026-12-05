@@ -15,7 +15,8 @@ From photos (roadmap "Characters from photos"):
                     a generated stand-in: photo img2img + face adapter in ONE pass stayed a photograph at 0.5-0.7
   choose()          the picked take becomes the design sheet → composite.finish_designs (portrait from its head crop,
                     2x sheet, mouth mark by YuNet when found) → a design character every feature can use
-Not done here (roadmap): masking a held object (a glass, a phone) — the photo check WARNS and asks for another photo.
+A held object (a glass, a phone) is not masked: describe() asks the vision model what they hold (person["holding"])
+and the studio warns, since the outfit adapter sees the body cut-out with it.
 """
 import json
 import logging
@@ -217,14 +218,19 @@ def describe(person: dict, llm) -> str:
         "skin tone (\"light tan skin\"), hair (\"short curly grey hair\"), glasses / facial hair / jewellery "
         "only if present, then each visible garment with its colour (\"green denim jacket over a white t-shirt\"). "
         "Never write a bare value or \"none\". Only what is visible; no name, no guesses about who they are; "
-        "ignore anything they hold and other people. The examples only show the format: describe THIS person.",
-        {"type": "object", "required": ["description"],
-         "properties": {"description": {"type": "string", "minLength": 20, "maxLength": 350}}},
+        "ignore anything they hold and other people. The examples only show the format: describe THIS person. "
+        "holding = what they hold in their hands or arms (\"a wine glass\", \"a phone\"), \"\" if their hands "
+        "are empty or not visible.",
+        {"type": "object", "required": ["description", "holding"],
+         "properties": {"description": {"type": "string", "minLength": 20, "maxLength": 350},
+                        "holding": {"type": "string", "maxLength": 60}}},
         temperature=0.2, think=False, images=images)
     text = result.get("description", "").strip() if isinstance(result, dict) else ""
     if len(text) < 20:
         raise RuntimeError("No usable description from these photos")
+    holding = str(result.get("holding") or "").strip(" .\"'")[:60]
     person["description"] = text[:350]
+    person["holding"] = "" if holding.lower() in ("", "none", "nothing", "n/a", "no") else holding
     _write(person)
     return person["description"]
 
@@ -307,10 +313,21 @@ def variants(ident: str, seed: int | None = None) -> dict:
     if failed:
         visuals.discard(drafted["id"])
         raise RuntimeError(f"Character variants failed: {failed[0]}")
-    person["variants"] = [{"id": item["id"], "label": label, "seed": seed}
+    person["variants"] = [{"id": item["id"], "label": label, "seed": seed, "likeness": _likeness_of(person, item["id"])}
                           for item, label in zip(made, LABELS, strict=True)]
     person.update(draft=drafted["id"], from_body_photo=outfit is not None)
     return _write(person)
+
+
+def _likeness_of(person: dict, image_id: str) -> dict | None:
+    """likeness() of a take against the person's face photo; None when it cannot be measured (never fails takes)."""
+    try:
+        entry = face_photo(person)
+        with Image.open(visuals.image_path(image_id)) as take:
+            return likeness(_photo(person, entry), tuple(entry["face_box"]), take.convert("RGB"))
+    except Exception as error:  # a measurement, not a step
+        log.warning("Likeness of take %s not measured: %s", image_id, error)
+        return None
 
 
 def clean_sheet(image_id: str) -> str:
@@ -378,3 +395,88 @@ def from_description(name: str, description: str, voice: str = "kokoro:af_heart"
                         description=description.strip()[:350], voice=voice, design=True, height=height,
                         seed=seed if seed is not None else int(time.time()) % 100000)
     return composite.build_designs([member])[0]
+
+
+# --- likeness: how much of the person a take keeps -------------------------------------------------------------------
+REGIONS = {  # (x0, y0, x1, y1) as shares of the face box: where each colour is read
+    "skin": (0.3, 0.45, 0.7, 0.7),  # cheeks and nose, under the eyes
+    "hair": (0.25, -0.22, 0.75, -0.04),  # just above the forehead
+    "top": (0.2, 1.35, 0.8, 1.9),  # the garment under the chin
+}
+
+
+def _face_of(picture: Image.Image) -> tuple[int, int, int, int] | None:
+    """(x, y, w, h) of the largest face YuNet finds, None when none (or no model)."""
+    faces = _faces(picture)
+    if not faces:
+        return None
+    face = max(faces, key=lambda item: item[2] * item[3])
+    return tuple(int(v) for v in face[:4])
+
+
+def take_face(take: Image.Image) -> tuple[Image.Image, tuple[int, int, int, int]] | None:
+    """The take on grey (its sheet cut out) and its face box: YuNet's, else the face part of the head square (big
+    cartoon eyes are not always a face to YuNet)."""
+    cut = composite.matte(take)
+    board = Image.new("RGB", cut.size, composite.SHEET)
+    board.paste(cut, (0, 0), cut)
+    found = _face_of(board)
+    if found:
+        return board, found
+    head = composite._head_box(cut)
+    if head is None:
+        return None
+    left, top, side = head
+    return board, (int(left + 0.2 * side), int(top + 0.2 * side), int(0.6 * side), int(0.62 * side))
+
+
+def _colour(picture: Image.Image, face: tuple[int, int, int, int], region: str) -> np.ndarray | None:
+    import cv2
+
+    x, y, w, h = face
+    rx0, ry0, rx1, ry1 = REGIONS[region]
+    box = (int(x + rx0 * w), int(y + ry0 * h), int(x + rx1 * w), int(y + ry1 * h))
+    box = (max(0, box[0]), max(0, box[1]), min(picture.width, box[2]), min(picture.height, box[3]))
+    if box[2] - box[0] < 3 or box[3] - box[1] < 3:
+        return None
+    lab = cv2.cvtColor(np.asarray(picture.convert("RGB").crop(box)), cv2.COLOR_RGB2LAB).reshape(-1, 3).astype(float)
+    grey = np.array([composite.SHEET[0], composite.SHEET[1], composite.SHEET[2]], np.uint8).reshape(1, 1, 3)
+    sheet = cv2.cvtColor(grey, cv2.COLOR_RGB2LAB).reshape(3).astype(float)
+    lab = lab[np.linalg.norm(lab - sheet, axis=1) > 6]  # not the sheet showing through
+    if len(lab) < 10:
+        return None
+    return np.median(lab, axis=0) * np.array([100 / 255, 1, 1]) - np.array([0, 128, 128])  # → L 0-100, a, b
+
+
+def _face_square(picture: Image.Image, face: tuple[int, int, int, int], pad: float = 0.35) -> Image.Image:
+    x, y, w, h = face
+    side = int(max(w, h) * (1 + 2 * pad))
+    cx, cy = x + w / 2, y + h / 2
+    return picture.convert("RGB").crop((int(cx - side / 2), int(cy - side / 2), int(cx + side / 2),
+                                        int(cy + side / 2)))
+
+
+def likeness(photo: Image.Image, photo_face: tuple[int, int, int, int], take: Image.Image) -> dict:
+    """How much of the person a take keeps: "look" (DINOv2 similarity of the two face crops), "face" (SFace, None
+    when a face is not found in both — cartoon faces often are not), and colour distances (ΔE, Lab) of skin, hair and
+    top. Measures, not a verdict: see LIKENESS in CLAUDE.md for what the stand-in trial showed."""
+    from . import face_id, identity
+
+    found = take_face(take)
+    if found is None:
+        return {"look": None, "face": None, "colours": {}}
+    board, face = found
+    a, b = _face_square(photo, photo_face), _face_square(board, face)
+    out = {"look": round(identity.similarity(a, b), 3), "face": None, "colours": {}}
+    if face_id.available():
+        import cv2
+
+        first = face_id.features(cv2.cvtColor(np.asarray(a), cv2.COLOR_RGB2BGR))
+        second = face_id.features(cv2.cvtColor(np.asarray(b), cv2.COLOR_RGB2BGR))
+        if first and second:
+            out["face"] = round(face_id.similarity(first[0], second[0]), 3)
+    for region in REGIONS:
+        p, t = _colour(photo, photo_face, region), _colour(board, face, region)
+        if p is not None and t is not None:
+            out["colours"][region] = round(float(np.linalg.norm(p - t)), 1)
+    return out

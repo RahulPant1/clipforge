@@ -400,12 +400,13 @@ export default function DubEditor({ job, clip, busy, act, setOpt, fixedVoice = f
               onClick={async () => {
                 setSpeakerSuggestions(null)
                 setExcludedSpeakers([])
-                const result = await run(() => api.suggestDubSpeakers(job.id, clip.index), 'Checking visible speakers…')
+                const result = await run(() => api.suggestDubSpeakers(job.id, clip.index), 'Checking who speaks (faces and voices)…')
                 if (result) setSpeakerSuggestions(result)
               }}>Suggest speaker labels</button>
             {speakerSuggestions && <>
               <p className="muted small">{Object.keys(speakerSuggestions.speakers).length
-                ? 'Review labels based on visible mouth movement.' : 'No clear left/right speaker turns were found.'}</p>
+                ? 'Review these labels before applying them: 👄 from visible mouth movement, 🎙 from the voice (short lines are left out).'
+                : 'No clear speakers were found: label the lines by hand.'}</p>
               {Object.entries(speakerSuggestions.speakers).map(([id, label]) => (
                 <label key={id} className="row-btns small">
                   <input type="checkbox" checked={!excludedSpeakers.includes(id)} disabled={busy || !!working}
@@ -413,6 +414,8 @@ export default function DubEditor({ job, clip, busy, act, setOpt, fixedVoice = f
                       const checked = e.target.checked
                       setExcludedSpeakers((previous) => checked ? previous.filter((item) => item !== id) : [...previous, id])
                     }} />
+                  <span title={speakerSuggestions.sources?.[id] === 'voice' ? 'From the voice' : 'From visible mouth movement'}>
+                    {speakerSuggestions.sources?.[id] === 'voice' ? '🎙' : '👄'}</span>
                   {label} · {s.lines.find((line) => line.i === Number(id))?.text}
                 </label>
               ))}

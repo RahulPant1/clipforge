@@ -2,8 +2,8 @@
 Voice Library voice at your timing → the same recording with the new voice (video kept, audio replaced).
 
 Keeps your timing and pauses (every sentence starts where you said it — dub.layout); does NOT keep your intonation:
-the voice model reads the words in its own delivery. True voice conversion (your delivery, another timbre) needs a
-voice-conversion model (OpenVoice V2 / Seed-VC class) — not added; see CLAUDE.md roadmap.
+the voice model reads the words in its own delivery. convert() is the other way: voice conversion (convert.py,
+ChatterboxVC) keeps your words, timing AND intonation and changes only the timbre — no editing of the words.
 
 data/revoice/<id>/
   meta.json      name, created, source file, has_video, duration, output
@@ -12,6 +12,7 @@ data/revoice/<id>/
   dub_1.json     the DubScript (lines = your sentences; edit them before generating) — the same as a clip's
   dub_1_*.wav    generated lines;  dub_1.wav  the laid-out track (dub.assemble on 0 → duration)
   revoiced.mp4 / revoiced.wav   the result
+  converted.wav (+ converted.mp4 for video)   voice conversion: your delivery in another voice
 GPU work (Whisper, the voice worker) runs under GPU_LOCK in the API (gpu_work).
 """
 import json
@@ -151,14 +152,34 @@ def generate(rid: str, only: list[int] | None = None) -> dict:
     return _save_meta(d, m)
 
 
+def convert(rid: str, voice: str, version: int | None = None, progress=None) -> dict:
+    """Your recording in `voice` with YOUR delivery (convert.py; GPU: hold GPU_LOCK) → converted.mp4 / converted
+    audio. Independent of the sentence script: edits to the words do not apply here."""
+    from . import convert as conversion
+
+    d, m = folder(rid), meta(rid)
+    words = [Word.model_validate(w) for w in json.loads((d / "words.json").read_text(encoding="utf-8"))]
+    track = d / "converted.wav"
+    info = conversion.convert(d / m["source"], words, float(m["duration"]), voice, version, track, progress)
+    out = render_track(d, m, track, "converted")
+    m.update(convert_output=out.name, convert_voice=voice, convert_version=version, convert_updated=time.time(),
+             convert_info={key: info.get(key) for key in ("chunks", "gain_db", "target", "load_seconds",
+                                                          "peak_vram_mib")})
+    return _save_meta(d, m)
+
+
 def render(d: Path, m: dict, s: DubScript) -> Path:
     """Video → same picture (copied, no re-encode) + the new voice; audio → the voice track."""
-    track = d / s.track
+    return render_track(d, m, d / s.track, "revoiced")
+
+
+def render_track(d: Path, m: dict, track: Path, stem: str) -> Path:
     if not m["has_video"]:
-        out = d / "revoiced.wav"
-        shutil.copyfile(track, out)
+        out = d / f"{stem}.wav"
+        if out != track:
+            shutil.copyfile(track, out)
         return out
-    out = d / "revoiced.mp4"
+    out = d / f"{stem}.mp4"
     r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(d / m["source"]), "-i", str(track),
                         "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k",
                         "-t", f"{m['duration']:.3f}", "-movflags", "+faststart", str(out)],

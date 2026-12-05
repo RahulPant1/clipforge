@@ -94,6 +94,17 @@ def _offline_defaults(monkeypatch, tmp_path):
         raise RuntimeError("tests never start ComfyUI: use the fake_comfy fixture")
 
     monkeypatch.setattr(comfy, "server", _no_comfyui)
+    from app.pipeline import convert, speakers
+
+    # never run the Chatterbox env's voice workers in tests (installed on the dev machine, absent in CI)
+    monkeypatch.setattr(speakers, "available", lambda: False)
+    monkeypatch.setattr(convert, "available", lambda: "Voice conversion is off in tests")
+    from app.pipeline import identity
+
+    def _no_dinov2():  # never download DINOv2 in tests (test_identity fakes the session)
+        raise RuntimeError("no DINOv2 in tests")
+
+    monkeypatch.setattr(identity, "_load", _no_dinov2)
 
 
 class FakeComfy:

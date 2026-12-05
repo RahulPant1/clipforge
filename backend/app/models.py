@@ -589,6 +589,12 @@ class DubGenerate(BaseModel):
     activate: bool = False
 
 
+class VoiceConvert(BaseModel):
+    """Re-voice by voice conversion: a Voice Library voice (+ version) or a Kokoro preset ("kokoro:af_heart")."""
+    voice: str = Field(min_length=1, max_length=80)
+    version: int | None = Field(None, ge=1)
+
+
 class SentencePickup(BaseModel):
     expected_text: str = Field(min_length=1, max_length=2000)
 

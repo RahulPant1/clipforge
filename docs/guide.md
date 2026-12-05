@@ -229,8 +229,10 @@ job folder's `timings.json`.
 - **Narration line review:** expand **Compare source and generated audio** beside a flagged or generated
   line to replay **A · Original** and **B · Generated take** from the same line start. The panel shows the
   assigned voice, raw take length, and fitted playback speed when available. Source excerpts are capped at 30 seconds.
-  **Suggest speaker labels** proposes left/right labels from clear mouth movement in two-person shots.
-  Select the suggestions you want to apply. Ambiguous and off-camera speech can be labeled manually.
+  **Suggest speaker labels** proposes labels from clear mouth movement in two-person shots (👄 left/right) and, when
+  Chatterbox is installed, from the voices themselves (🎙 Speaker 1, Speaker 2…), so off-camera dialogue and edits that
+  cut between people get labels too. Voices are named after the faces when both agree. Lines under a second are left
+  for you. Select the suggestions you want to apply.
 - **Preview export:** choose a start and up to 10 seconds on the output timeline to review current captions,
   narration and audio mix at lower resolution. Find the preview next to ready narration or on the Shorts step.
 - **Manual scene anchors:** under **Edit shorts → Replace voice → Scene-aware pacing**, pair a point in the source
@@ -259,6 +261,10 @@ Needs the Voice install.
 - **🔁 Re-voice a recording:** under **Re-voice a recording** (Projects home), record or import your narration (audio or video, up to 3 min)
   and have it spoken again in any library voice — every sentence starts where you said it, so the timing and pauses
   stay (your intonation doesn't: the voice reads the words its own way). A video keeps its picture
+- **🎭 Keep my delivery:** with a voice chosen, this converts the recording itself instead of re-speaking it: your
+  words, timing, pauses and intonation stay and only the voice changes (Chatterbox voice conversion, runs locally,
+  about half a second per second of audio). Sentence edits don't apply to it; the result is listed as "Your delivery".
+  Chatterbox adds an inaudible watermark to what it makes.
 - **Sentence pickup:** in **Re-voice a recording**, choose a voice, edit the sentence, then
   select **Replace only this sentence**. The download uses the original recording and replaces only that
   sentence's audio window. To combine fixes, use **Select sentences for pickups** and export up to 20
@@ -431,7 +437,9 @@ Needs the Images and animation install. Also under **Characters** in the rail.
   - **From a description:** a new design character in about 1–2 minutes.
   - **From photos:** 1–5 photos of a real person who agreed (a consent tick is required). The photos are
     checked, a vision model writes an editable description, and you pick one of three takes, from more
-    cartoon to closer to the photo.
+    cartoon to closer to the photo. Each take shows how close its face looks to the photo (as a percentage, for
+    comparing the three takes with each other) and whether its skin, hair or top colour differs. If the person is
+    holding something in a photo (a glass, a phone), the studio warns: it can come along into the takes.
   - **Talking test clip:** a line spoken in the character's voice, to try a character before using it.
   - Deleting a person removes their photos, takes and character.
 - **😀 Expressions** (Character Studio panel): happy, laugh, surprised, wink, look left/right, sad and angry, at a

@@ -3,8 +3,8 @@
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
-from ..models import DubEdit, DubGenerate, SentencePickup, SentencePickups
-from ..pipeline import dub, revoice
+from ..models import DubEdit, DubGenerate, SentencePickup, SentencePickups, VoiceConvert
+from ..pipeline import convert, dub, revoice
 from .deps import SAFE_NAME, Services
 
 
@@ -18,7 +18,7 @@ def router(s: Services) -> APIRouter:
             m, sc = revoice.meta(rid), revoice.script(rid)
         except (KeyError, ValueError):
             raise HTTPException(404, "recording not found") from None
-        return {**m, "script": sc.model_dump(mode="json"),
+        return {**m, "script": sc.model_dump(mode="json"), "convert_problem": convert.available(),
                 "stale": [ln.i for ln in sc.lines if dub.stale(sc, ln)] if sc.voice else [],
                 "max_rate": dub.MAX_RATE, "take_issues": dub.take_issues(sc, dub.pronunciation_dictionary())}
 
@@ -56,6 +56,16 @@ def router(s: Services) -> APIRouter:
         if not sc["voice"]:
             raise HTTPException(400, "choose a voice first")
         gpu_work(lambda: revoice.generate(rid, body.lines if body else None))
+        return revoice_view(rid)
+
+    @router.post("/api/revoice/{rid}/convert")
+    def convert_revoice(rid: str, body: VoiceConvert) -> dict:
+        """Your recording in another voice keeping YOUR delivery (words, timing, intonation) → converted.mp4/.wav."""
+        revoice_view(rid)
+        problem = convert.available()
+        if problem:
+            raise HTTPException(409, problem)
+        gpu_work(lambda: revoice.convert(rid, body.voice, body.version))  # unknown voice → 404, none usable → 400
         return revoice_view(rid)
 
     @router.post("/api/revoice/{rid}/lines/{line_id}/review-take")

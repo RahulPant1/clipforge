@@ -47,6 +47,22 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         fail (story_fix.needs_you), failed edits. Key = kind:id:hash(what is wrong) → POST
                         /api/activity/dismiss hides it until the problem changes (data/attention_dismissed.json);
                         amber rail badge
+  app/cancel.py         Stop: cancel.scope(kind:id) around each task (activity.Queue run(), Worker._run); request() flags it;
+                        checkpoint() in every progress callback (Worker report/_narrate, StoryJobs, ExplainerJobs) and
+                        comfy._follow (→ /interrupt) raises Cancelled — a BaseException ON PURPOSE (like asyncio's) so the
+                        pipelines' `except Exception` fallbacks (S2V → LTX…) don't swallow it; runners catch it explicitly.
+                        Queue.submit(on_cancel=) = stoppable: cancel() of a waiting entry skips it + on_cancel records it at
+                        once; Worker.stop(): waiting item marked skip (run → failed, else status restored). Records get
+                        stopped=True (error/edit_error "Stopped by you."); attention() leaves them out; a stopped story
+                        edit keeps last_edit + resume journal (Try again). POST /api/activity/stop {kind, id} → removed |
+                        stopping. UI: StopButton (Activity.jsx) in Activity rows, Workspace, StoryStudio/Editor, Explainers.
+                        useFinishNotifications(): opt-in browser Notification when an item seen ≥ 60 s leaves Activity
+                        (needs you = an attention item with its id), only while the tab is hidden/unfocused
+  app/readiness.py      "Ready to run?": checks(busy) → [{id, area machine|video|voice|story, label, state ok|warn|fail|off,
+                        detail, fix}] from nvidia-smi, /proc/meminfo, disk, ffmpeg, Ollama /api/tags (gemma + story model),
+                        kokoro/chatterbox/tts env, comfy/LTX/S2V/parallax/LivePortrait setup — files only, ~0.7 s, a broken
+                        check reports warn. GET /api/system/check → Ready.jsx (rail) + ReadyNotice(areas) above the
+                        Stories / explainer / New job forms
   app/events.py         SSE: job_events() → snapshot, then job/deleted events (coalesced, MIN_GAP), : ping
                         (GET /api/events = all jobs, /api/jobs/{id}/events = one). App.jsx: EventSource;
                         polls only while the stream is down

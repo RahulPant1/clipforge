@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
 import ReportProblem from './ReportProblem.jsx'
+import { StopButton } from './Activity.jsx'
+import { ReadyNotice } from './Ready.jsx'
 import StoryEditor from './StoryEditor.jsx'
 
 // Brief + cast → a checked vertical short, made in the background (backend story_job.py).
@@ -140,6 +142,7 @@ export default function StoryStudio({ openId = null, seed = null }) {
 
   return (
     <div className="story-studio">
+      <ReadyNotice areas={['machine', 'video', 'story', 'voice']} />
       <section className="card">
         <h2>Story</h2>
         <p className="muted">Describe a moment, pick the characters, and ClipForge writes the dialogue, plans the shots,
@@ -227,10 +230,12 @@ export default function StoryStudio({ openId = null, seed = null }) {
         {['queued', 'running'].includes(current.status) && <div>
           <p><strong>{current.message}</strong></p>
           <progress value={current.progress || 0} max={1} style={{ width: '100%' }} />
-          <p className="muted">You can leave this page; the story keeps going.</p>
+          <p className="muted">You can leave this page; the story keeps going.{' '}
+            <StopButton kind="story" id={current.id} running={current.status === 'running'} /></p>
         </div>}
-        {current.status === 'failed' && <p className="banner error">This story stopped: {current.error}
-          {' '}<ReportProblem kind="story" id={current.id} /></p>}
+        {current.status === 'failed' && (current.stopped ? <p className="banner">You stopped this story.</p>
+          : <p className="banner error">This story stopped: {current.error}
+          {' '}<ReportProblem kind="story" id={current.id} /></p>)}
         {['done', 'editing'].includes(current.status) && current.result && <>
           <Result story={current} />
           <StoryEditor story={current} cast={cast} sounds={sounds} faces={faces} looks={looks} s2vProblem={s2vProblem}

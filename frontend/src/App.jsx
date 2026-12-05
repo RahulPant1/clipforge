@@ -3,7 +3,8 @@ import { api } from './api.js'
 import History from './components/History.jsx'
 import BrandKit from './components/BrandKit.jsx'
 import BrandVoice from './components/BrandVoice.jsx'
-import Activity, { useActivity } from './components/Activity.jsx'
+import Activity, { useActivity, useFinishNotifications } from './components/Activity.jsx'
+import Ready from './components/Ready.jsx'
 import IdeaStart from './components/IdeaStart.jsx'
 import StoryStudio from './components/StoryStudio.jsx'
 import CharacterStudio from './components/CharacterStudio.jsx'
@@ -28,6 +29,7 @@ const STORY = 'story'
 const CHARACTERS = 'characters'
 const EXPLAINER = 'explainer'
 const ACTIVITY = 'activity'
+const READY = 'ready'
 const IDEA = 'idea'
 const LEARN_VIDEO = 'learn-video'
 const creationPages = [null, VIDEO_SHORTS, REVOICE, SCRIPT_SHORT, LEARN_VIDEO, EXPLAINER, IDEA]
@@ -206,6 +208,8 @@ export default function App() {
     else if (target.screen === 'draft') { navigate(SCRIPT_SHORT); setOpenDraftId(target.id) }
   }
 
+  useFinishNotifications(activity, openActivity)
+
   const onDelete = async (id) => {
     try {
       await api.deleteJob(id)
@@ -248,6 +252,7 @@ export default function App() {
           <button className={`voicebtn ${selectedId === CHARACTERS ? 'on' : ''}`} onClick={() => navigate(CHARACTERS)}>Characters</button>
           <button className={`voicebtn ${selectedId === SPEECH ? 'on' : ''}`} onClick={() => navigate(SPEECH)}>Voice Library</button>
           <button className={`voicebtn ${[VOICE, KIT].includes(selectedId) ? 'on' : ''}`} onClick={() => navigate(KIT)}>Brand</button>
+          <button className={`voicebtn ${selectedId === READY ? 'on' : ''}`} onClick={() => navigate(READY)}>Ready to run?</button>
           {selectedId !== null && <JobList jobs={jobs} selectedId={selectedId} onSelect={navigate} onDelete={onDelete} />}
           <button className="newjob" onClick={() => { navigate(null); setShowCreate(true) }}>+ New project</button>
         </aside>
@@ -265,7 +270,9 @@ export default function App() {
               setSeed({ ...start, at: Date.now() })
             }} />
           ) : selectedId === ACTIVITY ? (
-            <Activity data={activity} onOpen={openActivity} onDismissed={reloadActivity} />
+            <Activity data={activity} onOpen={openActivity} onDismissed={reloadActivity} onChanged={reloadActivity} />
+          ) : selectedId === READY ? (
+            <Ready />
           ) : selectedId === STORY ? (
             <StoryStudio openId={openStoryId} seed={seed?.format === 'story' ? seed : null} />
           ) : selectedId === CHARACTERS ? (

@@ -28,6 +28,16 @@ def router(s: Services) -> APIRouter:
         return {"api": "ok", "ollama": llm, "whisper": settings.whisper_model,
                 "encoder": settings.encoder}
 
+    @router.get("/api/system/check")
+    def ready_check() -> dict:
+        """Ready to run? (readiness.py): GPU, memory, disk, FFmpeg, Ollama + models, voices, ComfyUI / motion /
+        talking shots — each ok | warn | fail | off with what to do."""
+        from ..jobs import GPU_LOCK
+        from ..readiness import checks, summary
+
+        items = checks(busy=GPU_LOCK.locked())
+        return {"checks": items, **summary(items)}
+
     @router.get("/api/diagnostics/{kind}/{ident}")
     def problem_report(kind: str, ident: str) -> Response:
         """"Report a problem": a zip of the record's JSON, its log lines and the machine — no media (diagnostics.py).

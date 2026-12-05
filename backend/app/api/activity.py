@@ -74,6 +74,22 @@ def router(s: Services) -> APIRouter:
         return {**activity(background, jobs, details), "gpu_busy": GPU_LOCK.locked(),
                 "attention": attention(jobs, story_jobs.list(), explainer_jobs.list(), set(dismissed()))}
 
+    @router.post("/api/activity/stop")
+    def stop_work(body: dict = Body(...)) -> dict:
+        """Stop one queued or running item {kind, id}: "removed" = it had not started (put back where it was),
+        "stopping" = it stops at its next safe point (seconds during image/video generation; a long encode or
+        voice step finishes its current piece first). Story edits keep their finished shots for "Try again"."""
+        kind, ident = body.get("kind"), body.get("id")
+        if not isinstance(kind, str) or not isinstance(ident, str) or not re.fullmatch(r"[\w-]{1,64}", ident):
+            raise HTTPException(400, "Unknown item")
+        try:
+            state = s.worker.stop(ident) if kind == "video" else background.cancel(kind, ident)
+        except KeyError:
+            raise HTTPException(409, "That is no longer waiting or running.") from None
+        except ValueError as error:
+            raise HTTPException(409, str(error)) from None
+        return {"state": state}
+
     @router.post("/api/activity/dismiss")
     def dismiss_attention(body: dict = Body(...)) -> dict:
         """Hide one "needs you" item until what is wrong changes (its key names the problem)."""

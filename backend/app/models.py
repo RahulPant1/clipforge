@@ -391,6 +391,7 @@ class Job(BaseModel):
     progress: float = 0.0  # 0..1 within the current stage
     message: str = ""
     error: str | None = None
+    stopped: bool = False  # the last task was stopped by you (Stop): error says so, nothing needs fixing
     download_failure: Literal["rate_limit", "access", "downloader", "network"] | None = None
     clips: list[Clip] = []
     narration: NarrationBatch | None = None

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
 import BatchList from './BatchList.jsx'
+import { ReadyNotice } from './Ready.jsx'
 import FindVideos from './FindVideos.jsx'
 import VideoCapture from './VideoCapture.jsx'
 
@@ -105,6 +106,7 @@ export default function NewJob({ onCreated, onOpen, purpose = 'create' }) {
   return (
     <div className="newjob-wrap">
       <h2>{purpose === 'learn' ? 'Learn from a video' : 'Make shorts from a video'}</h2>
+      <ReadyNotice areas={['machine', 'video']} />
       <form className="card form big source-form" onSubmit={submit}>
         <div className="tabs" role="group" aria-label="Video source">
           {[['url', 'YouTube link'], ['file', 'Upload file'], ['record', 'Record video']].map(([key, label]) => (

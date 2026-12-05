@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
 
 // Everything ClipForge is doing, in one place (backend activity.py): video jobs and the one shared background queue
@@ -15,6 +15,79 @@ export function useActivity(intervalMs = 4000) {
     return () => { alive = false; clearInterval(timer) }
   }, [intervalMs, tick])
   return [data, () => setTick((n) => n + 1)]
+}
+
+// Stop one queued or running item (backend POST /api/activity/stop). Waiting work is put back at once; running work
+// stops at its next safe point: seconds during image/video generation, after the current piece for an encode or a
+// voice. A story edit keeps the shots it already rendered for "Try again".
+const stoppedByYou = new Set()  // kind:id — no "finished" notification for work you stopped
+
+export function StopButton({ kind, id, running = true, onStopped, className = 'btn ghost sm' }) {
+  const [state, setState] = useState('')
+  const stop = () => {
+    const what = kind === 'story_edit' ? ' Shots already rendered are kept: "Try again" continues from them.' : ''
+    if (running && !window.confirm(`Stop this?${what} It stops at the next safe point.`)) return
+    setState('stopping')
+    stoppedByYou.add(`${kind}:${id}`)
+    api.stopWork(kind, id)
+      .then((result) => { setState(result.state); onStopped?.(result.state) })
+      .catch((error) => { setState(''); window.alert(error.message) })
+  }
+  return <button type="button" className={className} disabled={state === 'stopping'} onClick={stop}>
+    {state === 'stopping' ? 'Stopping…' : 'Stop'}
+  </button>
+}
+
+// A browser notification when long work finishes or fails while you are in another tab or app. Opt-in (the
+// browser asks once); remembered in localStorage. Work shorter than LONG_MS gets no notification.
+const NOTIFY_KEY = 'clipforge.notify'
+const LONG_MS = 60_000
+const canNotify = () => typeof Notification !== 'undefined'
+
+export function useFinishNotifications(data, onOpen) {
+  const seen = useRef(new Map())  // kind:id → {item, since}
+  const open = useRef(onOpen)
+  open.current = onOpen
+  useEffect(() => {
+    if (!data) return
+    const now = Date.now()
+    const current = new Map()
+    for (const item of data.items || []) {
+      const key = `${item.kind}:${item.id}`
+      current.set(key, { item, since: seen.current.get(key)?.since ?? now })
+    }
+    const enabled = canNotify() && Notification.permission === 'granted' && localStorage.getItem(NOTIFY_KEY) === 'on'
+    for (const [key, { item, since }] of seen.current) {
+      if (current.has(key)) continue
+      if (stoppedByYou.delete(key) || !enabled || item.state === 'stopping' || now - since < LONG_MS) continue
+      if (document.visibilityState === 'visible' && document.hasFocus()) continue  // you are looking at it
+      const problem = (data.attention || []).find((entry) => entry.id === item.id)
+      const title = `${item.kind_label || 'Work'} ${problem ? 'needs you' : 'finished'}`
+      const note = new Notification(title, { body: [item.label, problem?.text].filter(Boolean).join(' · '),
+        tag: key })
+      note.onclick = () => { window.focus(); if (item.open) open.current(item.open); note.close() }
+    }
+    seen.current = current
+  }, [data])
+}
+
+function NotifyToggle() {
+  const [on, setOn] = useState(() => canNotify() && Notification.permission === 'granted'
+    && localStorage.getItem(NOTIFY_KEY) === 'on')
+  if (!canNotify()) return null
+  const toggle = async (event) => {
+    const want = event.target.checked
+    if (want && Notification.permission !== 'granted' && (await Notification.requestPermission()) !== 'granted') {
+      window.alert('The browser blocked notifications for this page: allow them in the site settings first.')
+      return
+    }
+    localStorage.setItem(NOTIFY_KEY, want ? 'on' : 'off')
+    setOn(want)
+  }
+  return <label className="activity-notify small">
+    <input type="checkbox" checked={on} onChange={toggle} />
+    Notify me when long work (over a minute) finishes or fails while I am in another tab
+  </label>
 }
 
 // Finished work that needs a person (backend activity.attention): failed jobs, clips waiting for review, story
@@ -43,7 +116,7 @@ function NeedsYou({ items, onOpen, onDismissed }) {
   )
 }
 
-export default function Activity({ data, onOpen, onDismissed }) {
+export default function Activity({ data, onOpen, onDismissed, onChanged }) {
   if (!data) return <p className="muted">Loading…</p>
   const items = data.items || []
   return (
@@ -53,6 +126,7 @@ export default function Activity({ data, onOpen, onDismissed }) {
       <h2>Activity</h2>
       <p className="muted">Everything running or waiting, in the order it will run. Background work runs one job
         at a time on the GPU; you can leave this page.</p>
+      <NotifyToggle />
       {items.length === 0 && <p>Nothing is running. {data.gpu_busy ? 'The GPU is busy with a quick task.' : ''}</p>}
       <ol className="activity-list">
         {items.map((item) => (
@@ -60,13 +134,18 @@ export default function Activity({ data, onOpen, onDismissed }) {
             <div>
               <strong>{item.kind_label}</strong>{item.label ? ` · ${item.label}` : ''}
               <div className="small muted">
-                {item.state === 'running' ? (item.message || 'Running') : item.kind === 'video' ? 'Waiting (video queue)'
+                {item.state === 'stopping' ? 'Stopping at the next safe point…'
+                  : item.state === 'running' ? (item.message || 'Running') : item.kind === 'video' ? 'Waiting (video queue)'
                   : `Waiting · ${item.position === 1 ? 'next' : `${item.position - 1} ahead`}`}
               </div>
               {item.state === 'running' && item.progress != null &&
                 <progress value={item.progress} max={1} style={{ width: '100%' }} />}
             </div>
-            {item.open && <button type="button" className="btn ghost sm" onClick={() => onOpen(item.open)}>Open</button>}
+            <span>
+              {item.open && <button type="button" className="btn ghost sm" onClick={() => onOpen(item.open)}>Open</button>}
+              {item.stoppable && item.state !== 'stopping' &&
+                <StopButton kind={item.kind} id={item.id} running={item.state === 'running'} onStopped={onChanged} />}
+            </span>
           </li>
         ))}
       </ol>

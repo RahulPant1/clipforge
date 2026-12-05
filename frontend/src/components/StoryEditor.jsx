@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
 import ReportProblem from './ReportProblem.jsx'
+import { StopButton } from './Activity.jsx'
 
 // Shot-by-shot editing of a finished story (backend story_job.edit): each change re-makes only what it touches,
 // then the short is re-cut and re-checked. The current short stays until an edit succeeds.
@@ -277,9 +278,11 @@ export default function StoryEditor({ story, cast, sounds, faces, looks, s2vProb
       {busy && <div>
         <p><strong>{story.message}</strong></p>
         <progress value={story.progress || 0} max={1} style={{ width: '100%' }} />
+        <StopButton kind="story_edit" id={story.id} running={story.stage !== 'queued'} onStopped={onChanged} />
       </div>}
       {story.edit_error && <div className="banner error">
-        <p>That edit did not work: {story.edit_error} <ReportProblem kind="story" id={story.id} /></p>
+        {story.stopped ? <p>You stopped that edit. The story is as it was; shots it already rendered are kept.</p>
+          : <p>That edit did not work: {story.edit_error} <ReportProblem kind="story" id={story.id} /></p>}
         {story.last_edit && !busy && <p>
           <button onClick={retry}>Try again</button>
           {' '}{story.resumable > 0

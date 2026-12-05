@@ -32,6 +32,7 @@ from tempfile import TemporaryDirectory
 
 import requests
 
+from .. import cancel
 from ..config import settings
 
 log = logging.getLogger(__name__)
@@ -323,6 +324,9 @@ class Comfy:
         finished = False
         next_poll = time.monotonic() + (SOCKET_POLL_SECONDS if listener else 0)
         while time.monotonic() < deadline:
+            if cancel.requested():  # Stop pressed: free the GPU now, then let the task record it
+                self.interrupt()
+                raise cancel.Cancelled()
             if listener is not None and not finished:
                 try:
                     message = listener.recv(timeout=min(1.0, max(0.05, deadline - time.monotonic())))

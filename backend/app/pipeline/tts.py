@@ -31,6 +31,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .. import cancel
 from ..config import settings
 
 log = logging.getLogger(__name__)
@@ -94,6 +95,7 @@ def run_worker(job: dict, timeout: float | None = None, *, on_item=None) -> dict
                     reported = 0
                     try:
                         while True:
+                            cancel.checkpoint()  # Stop: the worker is killed below, its VRAM freed
                             remaining = deadline - time.monotonic()
                             if remaining <= 0:
                                 raise subprocess.TimeoutExpired(command, limit)

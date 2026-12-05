@@ -128,9 +128,10 @@ def autofix(out: Path, edit_fn=None, progress=None, budget: int | None = None) -
         except Exception as error:  # one retake must never fail the story
             log.exception("Automatic retake of shot %s failed", index + 1)
             record["error"] = str(error)[:200]
-        if not record["kept"]:
-            _restore(out, keep)
-        shutil.rmtree(keep, ignore_errors=True)
+        finally:  # also when stopped (cancel.Cancelled goes through): the story as it was before this retake
+            if not record["kept"]:
+                _restore(out, keep)
+            shutil.rmtree(keep, ignore_errors=True)
         checked = _read(out / "check.json", checked)
         tried.append(record)
     if tried:

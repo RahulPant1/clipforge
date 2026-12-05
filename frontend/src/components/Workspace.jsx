@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
 import ReportProblem from './ReportProblem.jsx'
+import { StopButton } from './Activity.jsx'
 import SourceArchived from './SourceArchived.jsx'
 import { defaultStep, isBusy, overallProgress, stepStates, timingLines } from '../util.js'
 import ExportPreview from './ExportPreview.jsx'
@@ -127,13 +128,15 @@ export default function Workspace({ job, onChanged }) {
             <span className="spinner" />
             <b>{job.message || job.stage}</b>
             <span className="muted">{Math.round(overallProgress(job) * 100)}%</span>
+            <StopButton kind="video" id={job.id} running={job.status === 'running'} onStopped={onChanged} />
           </div>
           <div className="bar">
             <div style={{ width: `${Math.round(overallProgress(job) * 100)}%` }} />
           </div>
         </div>
       )}
-      {job.error && !busy && <div className="banner error">⚠ {job.error} <ReportProblem kind="job" id={job.id} /></div>}
+      {job.error && !busy && (job.stopped ? <div className="banner">{job.error}</div>
+        : <div className="banner error">⚠ {job.error} <ReportProblem kind="job" id={job.id} /></div>)}
       {!busy && <AutopilotBanner summary={job.autopilot} />}
       {!busy && <JobTimings timings={job.timings} />}
       {job.narration && (

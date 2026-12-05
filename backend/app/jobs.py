@@ -13,6 +13,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
+from . import cancel
 from .config import settings
 from .files import atomic_output
 from .models import Clip, Job, JobMode, JobStatus, NarrationBatch, NarrationItem, Stage, WhisperChoice
@@ -145,7 +146,7 @@ class JobStore:
             if current is None or current.status not in allowed or (expected is not None and current is not expected):
                 raise QueueConflict("Job status changed. Refresh and try again.")
             job = current.model_copy(update={
-                **fields, "status": JobStatus.queued, "error": None,
+                **fields, "status": JobStatus.queued, "error": None, "stopped": False,
                 "download_failure": None, "updated_at": datetime.now(UTC),
             })
             self._save(job)
@@ -197,6 +198,7 @@ class Worker:
         if pipeline is not None:  # legacy/tests: a single callable for auto mode
             self.steps.run = pipeline
         self.q: queue.Queue[tuple[str, str, dict]] = queue.Queue()
+        self._running: str | None = None
         self._thread = threading.Thread(target=self._loop, daemon=True, name="clipforge-worker")
 
     def start(self) -> None:
@@ -252,6 +254,7 @@ class Worker:
             log.debug("Could not unload the language model before narration", exc_info=True)
 
         def progress(index: int, value: float, message: str) -> None:
+            cancel.checkpoint()
             items[index] = NarrationItem(status="running", progress=value, message=message)
             fraction = sum(1 if items[i].status == "failed" else items[i].progress for i in pending) / len(pending)
             self.store.update(job.id, narration=batch.model_copy(update={"items": items.copy()}),
@@ -287,6 +290,33 @@ class Worker:
         self.q.put((kind, job.id, {**kwargs, "restore": prev}))
         return queued
 
+    def stop(self, job_id: str) -> str:
+        """Stop a waiting or running task of this job: "removed" (it had not started: the job goes back to where it
+        was, or failed for a new job), "stopping" (it stops at its next progress report). KeyError: nothing waits
+        or runs for it."""
+        with self.q.mutex:  # the same lock q.get() takes: the worker cannot pick the task up meanwhile
+            if self._running == job_id:
+                cancel.request(cancel.key("video", job_id))
+                return "stopping"
+            waiting = [item for item in self.q.queue if item[1] == job_id and not item[2].get("skip")]
+            if not waiting:
+                raise KeyError(job_id)
+            for item in waiting:
+                item[2]["skip"] = True  # _run passes it by
+        kind, _, kw = waiting[0]
+        job = self.store.get(job_id)
+        if job is None:
+            return "removed"
+        if kind == "run":
+            self.store.update(job_id, status=JobStatus.failed, error=cancel.MESSAGE, message="", stopped=True)
+        elif kind == "narrate" and job.narration:
+            batch = job.narration.fail_pending(cancel.MESSAGE)
+            self.store.update(job_id, status=batch.restore, narration=batch, message=cancel.MESSAGE)
+        else:
+            self.store.update(job_id, status=kw.get("restore") or JobStatus.review, stage=Stage.done,
+                              message=cancel.MESSAGE)
+        return "removed"
+
     def _loop(self) -> None:
         while True:
             kind, job_id, kw = self.q.get()
@@ -298,7 +328,20 @@ class Worker:
                 self.q.task_done()
 
     def _run(self, kind: str, job_id: str, source: str = "", index: int = 0,
-             restore: JobStatus | None = None) -> None:
+             restore: JobStatus | None = None, skip: bool = False) -> None:
+        with self.q.mutex:
+            if skip:  # stopped while it waited (stop() already put the job back)
+                return
+            self._running = job_id
+        try:
+            with cancel.scope(cancel.key("video", job_id)):
+                self._run_task(kind, job_id, source, index, restore)
+        finally:
+            with self.q.mutex:
+                self._running = None
+                cancel.clear(cancel.key("video", job_id))
+
+    def _run_task(self, kind: str, job_id: str, source: str, index: int, restore: JobStatus | None) -> None:
         job = self.store.get(job_id)
         if not job:
             return
@@ -326,6 +369,7 @@ class Worker:
                  before: JobStatus | None) -> bool | None:
         """One task: True = done, False = failed (the job shows the error), None = the job was deleted."""
         def report(stage: Stage, progress: float, message: str) -> None:
+            cancel.checkpoint()
             named = {}
             cur = self.store.get(job_id)
             if cur is not None and not cur.title:  # download just wrote meta.json → the Jobs list shows the title
@@ -431,22 +475,30 @@ class Worker:
                     clips = [clip if c.index == index else c for c in self.store.get(job_id).clips]
                     self.store.update(job_id, status=before or JobStatus.done, stage=Stage.done, progress=1.0,
                                       clips=clips, message=message)
-        except Exception as e:
+        except (Exception, cancel.Cancelled) as e:
             if self.store.get(job_id) is None:  # deleted while running — drop it, don't resurrect its folder
                 log.warning("job %s was deleted during %s; discarding its output", job_id, kind)
                 shutil.rmtree(d, ignore_errors=True)
                 return None
-            log.error("job %s %s failed\n%s", job_id, kind, traceback.format_exc())
+            stopped = isinstance(e, cancel.Cancelled)
+            if stopped:
+                log.info("job %s %s stopped", job_id, kind)
+            else:
+                log.error("job %s %s failed\n%s", job_id, kind, traceback.format_exc())
+            error = cancel.MESSAGE if stopped else str(e)
             if kind == "narrate":
-                batch = self.store.get(job_id).narration.fail_pending(str(e)[:300] or "Narration failed")
-                self.store.update(job_id, status=batch.restore, narration=batch, error=str(e), message="")
+                batch = self.store.get(job_id).narration.fail_pending(error[:300] or "Narration failed")
+                self.store.update(job_id, status=batch.restore, narration=batch, error=error, message="",
+                                  stopped=stopped)
             elif kind == "run":
                 from .pipeline.download import DownloadFailure
 
                 kind = e.kind if isinstance(e, DownloadFailure) else None
-                self.store.update(job_id, status=JobStatus.failed, error=str(e), download_failure=kind)
+                self.store.update(job_id, status=JobStatus.failed, error=error, download_failure=kind,
+                                  stopped=stopped)
             else:  # keep the job reviewable — nothing you edited is lost
-                self.store.update(job_id, status=before or JobStatus.review, error=str(e), message="")
+                self.store.update(job_id, status=before or JobStatus.review, error=error, message="",
+                                  stopped=stopped)
             return False
         return True
 

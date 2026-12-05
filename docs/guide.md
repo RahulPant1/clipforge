@@ -1,7 +1,7 @@
 # ClipForge user guide
 
 This guide follows the app. The rail on the left has **Projects**, **Activity**, **Stories**, **Characters**,
-**Voice Library** and **Brand**. **Projects** (or **+ New project**) starts everything in three groups:
+**Voice Library**, **Brand** and **Ready to run?**. **Projects** (or **+ New project**) starts everything in three groups:
 
 - **Start from a video:** make shorts, learn from a video (study notes), or re-voice a recording.
 - **Start from an idea:** describe the video in a sentence. ClipForge recommends an animated story (characters
@@ -21,6 +21,23 @@ individual options.
 storyboard images, character steps) in the order it will run, with progress and an **Open** button. The badge shows
 how many. Background work runs one job at a time on the GPU, so a story queued behind an explainer starts when that
 finishes.
+
+**Stop** (on each Activity row, and next to the progress bar of a job, story, story edit or explainer) stops that
+work. Waiting work is taken out of the queue at once and goes back to where it was. A video job you had not started
+yet shows Retry. Running work stops at the next safe point. During image or video generation that takes a few
+seconds, because ClipForge also tells ComfyUI to stop. An encode or a voice step first finishes the piece it is on.
+A stopped story edit leaves the story as it was. **Try again** continues the edit, and the shots it already rendered
+are kept. Stopped work does not appear under **Needs you**.
+
+**Notifications:** tick **Notify me when long work finishes** on the Activity page. The browser asks once.
+Afterwards, work that ran for more than a minute shows a desktop notification when it finishes or needs you, while
+you are in another tab or app. Click it to open the item.
+
+**Ready to run?** in the rail checks this machine. It reports free GPU memory, WSL memory and swap, disk space and
+FFmpeg. It checks that Ollama answers and has the language model and story writer. It checks the voices and
+ComfyUI images, AI motion, voice-driven talking shots (including WSL memory), depth camera moves and expressions.
+Each line is ✓ ready, ! runs with a fallback or may be slow, ✕ cannot run, or – optional and not set up, with what
+to do. The Stories, explainer and New job forms show the ! and ✕ lines that matter to them above the form.
 
 Above it, **Needs you** collects finished work that is waiting for you: a job that failed, clips ready to approve
 (with how many the clip judge found complete), a short that did not render completely, a story whose checks still

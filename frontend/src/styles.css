@@ -858,6 +858,20 @@ main.rail-collapsed > aside { display: none; }
 .activity-item.attention > span { display: flex; gap: 0.4rem; }
 .needs-you ul { margin: 0.4rem 0 0; padding-left: 1.1rem; display: grid; gap: 0.35rem; }
 .needs-you button { margin-left: 0.5rem; }
+.activity-item > span { display: flex; gap: 0.4rem; }
+.activity-item.stopping { opacity: 0.6; }
+.activity-notify { display: flex; align-items: center; gap: 0.5rem; margin: 0.2rem 0 0.8rem; }
+
+/* Ready to run? (components/Ready.jsx) */
+.ready-list { list-style: none; padding: 0; margin: 0.3rem 0 0.8rem; display: grid; gap: 0.35rem; }
+.ready-check { display: flex; gap: 0.6rem; align-items: baseline; }
+.ready-mark { flex: 0 0 1.3em; height: 1.3em; border-radius: 50%; text-align: center; font-weight: 700;
+  font-size: 0.85em; line-height: 1.3em; background: var(--panel2); color: var(--muted); }
+.ready-check.ok .ready-mark { background: var(--good); color: var(--bg); }
+.ready-check.warn .ready-mark { background: var(--warn); color: var(--bg); }
+.ready-check.fail .ready-mark { background: var(--bad); color: var(--bg); }
+.banner.ready-notice { border: 1px solid var(--warn); border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; }
+.banner.ready-notice .ready-list { margin-bottom: 0; }
 
 /* Projects home groups + Start from an idea (IdeaStart.jsx) */
 .projects-home .create-group { margin: 8px 0 0; font-size: 14px; color: var(--muted); text-transform: uppercase;

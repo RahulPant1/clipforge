@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
 import ReportProblem from './ReportProblem.jsx'
+import { StopButton } from './Activity.jsx'
+import { ReadyNotice } from './Ready.jsx'
 
 // Hand-drawn whiteboard explainer: topic → editable narration draft → a real-looking hand draws each beat
 // (handwritten heading, icons outlined then coloured, code), narrated in the chosen voice.
@@ -129,6 +131,7 @@ export default function ExplainerStudio({ seed = null }) {
     <p className="muted">A hand draws each idea while the narration plays: handwritten headings, icons outlined then
       coloured, code written out. One beat per sentence, about 45-75 seconds.</p>
     {error && <div className="banner error">{error}</div>}
+    <ReadyNotice areas={['machine', 'video', 'voice']} />
     <section className="card form">
       <label>Topic<div className="row-btns"><input value={topic} maxLength={300} placeholder="What is a database management system?"
         onChange={(event) => setTopic(event.target.value)} />
@@ -155,7 +158,9 @@ export default function ExplainerStudio({ seed = null }) {
     {items.map((item) => <section key={item.id} className="card form">
       <div className="row-btns"><strong>{item.title || 'Explainer'}</strong>
         <span className="muted">{item.status === 'failed' ? `Failed: ${item.error}`
-          : item.status === 'done' ? `${item.result?.seconds} s` : `${STAGES[item.stage] || item.stage} · ${Math.round((item.progress || 0) * 100)}%`}</span></div>
+          : item.status === 'done' ? `${item.result?.seconds} s` : `${STAGES[item.stage] || item.stage} · ${Math.round((item.progress || 0) * 100)}%`}</span>
+        {BUSY.includes(item.status) && <StopButton kind={item.status === 'editing' ? 'explainer_edit' : 'explainer'}
+          id={item.id} running={item.status !== 'queued'} onStopped={load} />}</div>
       {item.edit_error && item.status === 'done' && <p className="banner error">That edit did not work:
         {' '}{item.edit_error} <ReportProblem kind="explainer" id={item.id} /></p>}
       {item.status === 'failed' && <ReportProblem kind="explainer" id={item.id} />}

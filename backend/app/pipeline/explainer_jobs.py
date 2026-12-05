@@ -13,6 +13,7 @@ from pathlib import Path
 from threading import Lock
 from uuid import uuid4
 
+from .. import cancel
 from ..config import settings
 from ..files import atomic_output
 
@@ -104,14 +105,25 @@ class ExplainerJobs:
                       "voice": voice, "landscape": landscape, "stage": "queued", "progress": 0.0,
                       "created": time.time(), "error": None, "result": None}
             _write(self.folder(ident) / "job.json", record)
-        self._queue.submit(self._process, ident, run, kind="explainer", ident=ident, label=record["title"])
+        self._queue.submit(self._process, ident, run, kind="explainer", ident=ident, label=record["title"],
+                           on_cancel=lambda: self._stopped(ident, edit=False))
         return record
+
+    def _stopped(self, ident: str, edit: bool) -> None:
+        """Stopped before it started: a new explainer → failed (stopped), an edit → the video as it was."""
+        record = self.get(ident)
+        if edit:
+            record.update(status="done", stage="done", progress=1.0, edit_error=cancel.MESSAGE, stopped=True)
+        else:
+            record.update(status="failed", error=cancel.MESSAGE, stopped=True, finished=time.time())
+        _write(self.folder(ident) / "job.json", record)
 
     def _process(self, ident: str, run) -> None:
         record = self.get(ident)
         path = self.folder(ident) / "job.json"
 
         def progress(stage, fraction):
+            cancel.checkpoint()
             record.update(status="running", stage=stage, progress=round(fraction, 3))
             _write(path, record)
 
@@ -120,6 +132,9 @@ class ExplainerJobs:
             result = run(lambda: make(record["text"], record["voice"], self.folder(ident) / "explainer.mp4",
                                       record["landscape"], progress))
             record.update(status="done", stage="done", progress=1.0, result=result)
+        except cancel.Cancelled:
+            log.info("Explainer %s stopped", ident)
+            record.update(status="failed", error=cancel.MESSAGE, stopped=True)
         except Exception as error:  # HTTPException from gpu_work carries .detail
             log.exception("Explainer %s failed", ident)
             record.update(status="failed", error=str(getattr(error, "detail", None) or error)[:400])
@@ -136,10 +151,10 @@ class ExplainerJobs:
                 raise RuntimeError("Only a finished explainer can be edited; wait until it is done.")
             if not (self.folder(ident) / "plan.json").is_file():
                 raise ValueError("This explainer was made before editing existed. Make it again to edit it.")
-            record.update(status="editing", stage="editing", progress=0.0, edit_error=None)
+            record.update(status="editing", stage="editing", progress=0.0, edit_error=None, stopped=False)
             _write(self.folder(ident) / "job.json", record)
         self._queue.submit(self._process_edit, ident, change, run, kind="explainer_edit", ident=ident,
-                           label=record.get("title", ""))
+                           label=record.get("title", ""), on_cancel=lambda: self._stopped(ident, edit=True))
         return record
 
     def _process_edit(self, ident: str, change: dict, run) -> None:
@@ -147,12 +162,16 @@ class ExplainerJobs:
         path = self.folder(ident) / "job.json"
 
         def progress(stage, fraction):
+            cancel.checkpoint()
             record.update(stage=stage, progress=round(fraction, 3))
             _write(path, record)
 
         try:
             result = run(lambda: (self._edit or apply_edit)(self.folder(ident), change, progress))
             record.update(result={**(record.get("result") or {}), **result}, edits=record.get("edits", 0) + 1)
+        except cancel.Cancelled:  # an edit lands only at its end: the video is as it was
+            log.info("Explainer edit %s stopped", ident)
+            record.update(edit_error=cancel.MESSAGE, stopped=True)
         except Exception as error:
             log.exception("Explainer edit %s failed", ident)
             record["edit_error"] = str(getattr(error, "detail", None) or error)[:400]

@@ -24,6 +24,7 @@ from pathlib import Path
 from threading import Lock
 from uuid import uuid4
 
+from .. import cancel
 from ..config import settings
 from ..files import atomic_output
 
@@ -1205,7 +1206,8 @@ class StoryJobs:
             record = {"id": ident, "status": "queued", "brief": brief, "cast": cast_ids, "options": asdict(options),
                       "stage": "queued", "progress": 0.0, "message": "Waiting for the GPU", "created": time.time()}
             self._save(ident, record)
-        self._queue.submit(self._process, ident, run, kind="story", ident=ident, label=brief[:80])
+        self._queue.submit(self._process, ident, run, kind="story", ident=ident, label=brief[:80],
+                           on_cancel=lambda: self._stopped(ident, edit=False))
         return record
 
     def edit(self, ident: str, change: dict, run) -> dict:
@@ -1215,12 +1217,22 @@ class StoryJobs:
             if record.get("status") != "done":
                 raise RuntimeError("Wait until this story is finished before editing it.")
             record.update(status="editing", stage="queued", progress=0.0, message="Waiting for the GPU",
-                          edit_error=None, last_edit=change, resumable=0)
+                          edit_error=None, last_edit=change, resumable=0, stopped=False)
             self._save(ident, record)
         title = (record.get("result") or {}).get("title") or record["brief"][:60]
         self._queue.submit(self._process_edit, ident, change, run, kind="story_edit", ident=ident,
-                           label=f"{title}: {change.get('op')}")
+                           label=f"{title}: {change.get('op')}", on_cancel=lambda: self._stopped(ident, edit=True))
         return record
+
+    def _stopped(self, ident: str, edit: bool) -> None:
+        """Stopped before it started: a make → failed (stopped), an edit → the story as it was."""
+        record = self.get(ident)
+        if edit:
+            record.update(status="done", stage="done", progress=1.0, edit_error=cancel.MESSAGE, stopped=True,
+                          resumable=resumable(self.folder(ident)))
+        else:
+            record.update(status="failed", error=cancel.MESSAGE, stopped=True)
+        self._save(ident, record)
 
     def retry_edit(self, ident: str, run) -> dict:
         """Run the edit that failed (or was cut off by a restart) again: shots it already rendered are kept."""
@@ -1233,13 +1245,18 @@ class StoryJobs:
         record = self.get(ident)
 
         def progress(stage, fraction, message):
+            cancel.checkpoint()
             record.update(stage=stage, progress=round(fraction, 3), message=message)
             self._save(ident, record)
 
         try:
             result = run(lambda: self._fixed(self._edit(self.folder(ident), change, progress), ident, progress)
                          if change.get("op") == "final" else self._edit(self.folder(ident), change, progress))
-            record.update(result=result, edits=record.get("edits", 0) + 1, message="Edit done", last_edit=None)
+            record.update(result=result, edits=record.get("edits", 0) + 1, message="Edit done", last_edit=None,
+                          stopped=False)
+        except cancel.Cancelled:  # as with a failure: the story as it was, finished shots kept for "Try again"
+            log.info("Editing story %s stopped", ident)
+            record.update(edit_error=cancel.MESSAGE, stopped=True, resumable=resumable(self.folder(ident)))
         except Exception as error:  # the story stays as it was; finished shots wait in the journal for a retry
             log.exception("Editing story %s failed", ident)
             record.update(edit_error=getattr(error, "detail", None) or str(error)[:400],
@@ -1252,6 +1269,9 @@ class StoryJobs:
         folder = self.folder(ident)
         try:
             tried = self._fix(folder, self._edit, progress)
+        except cancel.Cancelled:  # stopped during the retakes: the story itself is finished
+            log.info("Automatic retakes of story %s stopped", ident)
+            return summary(folder)
         except Exception:  # the autopilot never fails a finished story
             log.exception("Automatic retakes of story %s failed", ident)
             return result
@@ -1262,6 +1282,7 @@ class StoryJobs:
         options = StoryOptions(**record["options"])
 
         def progress(stage, fraction, message):
+            cancel.checkpoint()
             record.update(status="running", stage=stage, progress=round(fraction, 3), message=message)
             self._save(ident, record)
 
@@ -1269,6 +1290,9 @@ class StoryJobs:
             result = run(lambda: self._fixed(self._make(record["brief"], record["cast"], self.folder(ident), options,
                                                         progress), ident, progress))
             record.update(status="done", stage="done", progress=1.0, message="Your story is ready", result=result)
+        except cancel.Cancelled:
+            log.info("Story %s stopped", ident)
+            record.update(status="failed", error=cancel.MESSAGE, stopped=True)
         except Exception as error:  # one failed story must not stop the queue
             log.exception("Story %s failed", ident)
             record.update(status="failed", error=getattr(error, "detail", None) or str(error)[:400])

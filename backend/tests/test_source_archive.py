@@ -83,7 +83,7 @@ def test_api_hint_restore_and_render_fetch_again(tmp_path, monkeypatch, fetches)
     steps, calls = _fake_steps(tmp_path)
     with TestClient(create_app(steps=steps)) as client:
         jid = client.post("/api/jobs", json={"url": URL, "num_clips": 1}).json()["id"]
-        _wait(client, jid, "review")
+        _wait(client, jid, "review", lambda job: job["timings"])  # the worker's last save (timings) is in
         client.post(f"/api/jobs/{jid}/produce")
         _wait(client, jid, "done")
         job_dir = tmp_path / "jobs" / jid

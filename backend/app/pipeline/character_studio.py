@@ -20,6 +20,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
 
+from .. import cancel
 from ..config import settings
 from ..files import atomic_output
 from ..models import Shot
@@ -202,8 +203,12 @@ class Tasks:
                       "created": time.time(), "error": None, "result": None}
             self._save(record)
         self._queue.submit(self._process, record, fn, run, kind="character", ident=record["id"],
-                           label=f"{kind.replace('_', ' ')}: {target}")
+                           label=f"{kind.replace('_', ' ')}: {target}", on_cancel=lambda: self._stopped(record))
         return record
+
+    def _stopped(self, record: dict) -> None:
+        record.update(status="failed", error=cancel.MESSAGE, stopped=True, finished=time.time())
+        self._save(record)
 
     def _process(self, record: dict, fn, run) -> None:
         record.update(status="running", started=time.time())
@@ -211,6 +216,9 @@ class Tasks:
         try:
             result = run(fn)
             record.update(status="done", result=result)
+        except cancel.Cancelled:
+            log.info("Character task %s (%s) stopped", record["id"], record["kind"])
+            record.update(status="failed", error=cancel.MESSAGE, stopped=True)
         except Exception as error:  # HTTPException from gpu_work carries .detail
             log.exception("Character task %s (%s) failed", record["id"], record["kind"])
             record.update(status="failed", error=str(getattr(error, "detail", None) or error)[:400])

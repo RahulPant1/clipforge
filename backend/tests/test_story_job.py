@@ -181,6 +181,35 @@ def test_cut_delete_and_add_keep_every_list_aligned(story_folder):
         story_job.edit(folder, {"op": "add", "line": 2})  # already a cut there
 
 
+def test_switching_talking_shots_remakes_only_the_speaking_shots(story_folder, monkeypatch):
+    folder, calls = story_folder
+    modes = {"s2v": ("s2v", None)}
+    monkeypatch.setattr(story_job, "talking_mode", lambda options: modes.get(options.talking, ("mouth", None)))
+    data = saved(folder)
+    data["talking"] = "mouth"
+    _write_json(folder / "story.json", data)
+    story_job.edit(folder, {"op": "talking", "mode": "s2v"})
+    after = saved(folder)
+    assert after["talking"] == "s2v" and after["options"]["talking"] == "s2v"
+    assert calls["stills"] == [] and calls["motion"] == [[1, 2]] and calls["talk"] == [[1, 2]]
+    assert after["revisions"] == [0, 1, 1]  # the silent two-shot is kept
+    with pytest.raises(ValueError, match="already"):
+        story_job.edit(folder, {"op": "talking", "mode": "s2v"})
+    modes["s2v"] = ("mouth", "not enough WSL memory")
+    after["talking"] = "mouth"
+    _write_json(folder / "story.json", after)
+    with pytest.raises(ValueError, match="WSL memory"):
+        story_job.edit(folder, {"op": "talking", "mode": "s2v"})
+
+
+def test_the_edit_api_accepts_expression_and_talking_changes():
+    from app.models import StoryEditRequest
+
+    face = StoryEditRequest(op="expression", shot=1, cast="zara", name="happy").model_dump(exclude_none=True)
+    assert face["cast"] == "zara" and face["name"] == "happy"
+    assert StoryEditRequest(op="talking", mode="s2v").model_dump(exclude_none=True)["mode"] == "s2v"
+
+
 def test_edit_jobs_keep_the_story_when_an_edit_fails(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "data_dir", tmp_path)
 

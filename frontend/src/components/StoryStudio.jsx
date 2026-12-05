@@ -177,7 +177,8 @@ export default function StoryStudio({ openId = null }) {
         {current.status === 'failed' && <p className="banner error">This story stopped: {current.error}</p>}
         {['done', 'editing'].includes(current.status) && current.result && <>
           <Result story={current} />
-          <StoryEditor story={current} cast={cast} sounds={sounds} faces={faces} onChanged={refresh} />
+          <StoryEditor story={current} cast={cast} sounds={sounds} faces={faces} s2vProblem={s2vProblem}
+            onChanged={refresh} />
         </>}
       </section>}
 

@@ -9,6 +9,32 @@ const LOOKS = [['', 'Eyeline: keep'], ['screen_right', 'Looks right'], ['screen_
   ['camera', 'Looks at camera']]
 const kindName = (kind) => (KINDS.find(([value]) => value === kind) || [kind, kind])[1]
 
+// Switch every speaking shot between voice-driven S2V (one mouth moved by the voice, slow) and the painted mouth over
+// AI motion (quick, but the motion model may move its own mouth too). Stills and silent shots are kept.
+function TalkingSwitch({ plan, busy, s2vProblem, edit }) {
+  const speaking = plan.shots.filter((shot) => shot.speaker).length
+  const ai = ['ltx', 'wan'].includes(plan.options?.motion || 'ltx')
+  if (!speaking || !ai) return null
+  const current = plan.talking === 's2v' ? 's2v' : 'mouth'
+  const other = current === 's2v' ? 'mouth' : 's2v'
+  const blocked = other === 's2v' && s2vProblem
+  return (
+    <div className="row-btns editor-actions" aria-label="Talking shots">
+      <span className="small">Talking shots: <strong>{current === 's2v' ? 'voice-driven (S2V)'
+        : 'painted mouth'}</strong></span>
+      <button type="button" className="btn ghost small" disabled={busy || Boolean(blocked)}
+        title={blocked || (other === 's2v'
+          ? 'The voice moves lips, head and gestures: one mouth, in sync. About 5 minutes per shot.'
+          : 'Quick: a mouth painted over the AI motion. The motion model may move a second mouth.')}
+        onClick={() => edit({ op: 'talking', mode: other })}>
+        {other === 's2v' ? `Switch to voice-driven (~${speaking * 5} min)` : 'Switch to painted mouth (quick)'}
+      </button>
+      <span className="small muted">Re-makes the {speaking} speaking shot{speaking === 1 ? '' : 's'};
+        {' '}stills and silent shots are kept.</span>
+    </div>
+  )
+}
+
 function LineRow({ line, index, names, busy, canAddShot, onSave, onAddShot }) {
   const [text, setText] = useState(line.text)
   useEffect(() => setText(line.text), [line.text])
@@ -115,7 +141,7 @@ function ShotCard({ story, plan, index, shot, starts, lines, names, busy, edit, 
   )
 }
 
-export default function StoryEditor({ story, cast, sounds, faces, onChanged }) {
+export default function StoryEditor({ story, cast, sounds, faces, s2vProblem, onChanged }) {
   const [plan, setPlan] = useState(null)
   const [error, setError] = useState('')
   const busy = story.status === 'editing'
@@ -151,6 +177,7 @@ export default function StoryEditor({ story, cast, sounds, faces, onChanged }) {
       </div>}
       {story.edit_error && <p className="banner error">That edit did not work: {story.edit_error}</p>}
       {error && <p className="banner error">{error}</p>}
+      <TalkingSwitch plan={plan} busy={busy} s2vProblem={s2vProblem} edit={edit} />
       {plan.shots.map((shot, index) => (
         <ShotCard key={`${index}-${plan.version}`} story={story} plan={plan} index={index} shot={shot}
           starts={plan.scene_starts} lines={plan.lines} names={names} busy={busy} edit={edit} library={sounds}

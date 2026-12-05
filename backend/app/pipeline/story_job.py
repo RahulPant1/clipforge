@@ -18,7 +18,7 @@ import re
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from threading import Lock
 from uuid import uuid4
@@ -577,7 +577,7 @@ def sound_cues(planned: dict, plan, meta: dict) -> list[dict]:
     return foley.cues_for(plan, planned["scene_starts"], meta["lines"], meta["duration"], planned.get("sound_off"))
 
 
-EDITS = ("line", "regenerate", "shot", "cut", "delete", "add", "sound", "expression")
+EDITS = ("line", "regenerate", "shot", "cut", "delete", "add", "sound", "expression", "talking")
 PER_SHOT = ("images", "motion", "assets", "talk", "revisions", "prompts", "mouth_marks", "boxes", "identity",
             "sound_off", "base_images")
 
@@ -592,6 +592,8 @@ def edit(out: Path, change: dict, progress=None) -> dict:
       add         {line, kind?, action?}: a new shot from that line, on the same set
       sound       {shot, cue, on}: switch a shot's action sound on/off, or add any library sound (re-cut only)
       expression  {shot, cast, name}: the face a character makes ("" = the design's own) on the same still → motion
+      talking     {mode: s2v|mouth}: re-make every speaking shot voice-driven (S2V) or with the painted mouth;
+                  silent shots and every still are kept
     Nothing on disk changes unless the whole edit succeeds (story.json and the stills are written at the end)."""
     from ..models import Shot
     from . import script_short, shots
@@ -722,6 +724,23 @@ def edit(out: Path, change: dict, progress=None) -> dict:
         _faces(planned, plan, [index], report)  # the same picture, a new face: no new still is drawn
         motion.add(index)
         talk.add(index)
+    elif op == "talking":
+        wanted = change.get("mode")
+        if wanted not in ("s2v", "mouth"):
+            raise ValueError("Choose voice-driven (s2v) or painted-mouth (mouth) talking shots")
+        mode, note = talking_mode(replace(options, talking=wanted))  # ValueError: S2V can't run here
+        if mode != wanted:
+            raise ValueError(note or "Voice-driven talking shots are not available for this story")
+        if mode == planned.get("talking"):
+            raise ValueError(f"Talking shots already use {'S2V' if mode == 's2v' else 'the painted mouth'}")
+        options = replace(options, talking=mode)
+        planned["options"]["talking"] = mode
+        planned["talking"], planned["talking_note"] = mode, None
+        speaking = [i for i, shot in enumerate(plan) if shot.speaker]
+        for i in speaking:
+            planned["revisions"][i] += 1
+        report("motion", 0.05, f"Re-making {len(speaking)} speaking shot{'s' if len(speaking) != 1 else ''}")
+        motion, talk = set(speaking), set(speaking)
     planned["shots"] = [shot.model_dump() for shot in plan]
     planned["problems"] = shots.check(plan)
     if stills:
@@ -732,7 +751,7 @@ def edit(out: Path, change: dict, progress=None) -> dict:
     _talk(planned, plan, sorted(talk), meta, options, report)
     planned.setdefault("edits", []).append({"op": op, "at": round(time.time()), **{
         key: value for key, value in change.items()
-        if key in ("shot", "line", "what", "kind", "look", "cast", "name")}})
+        if key in ("shot", "line", "what", "kind", "look", "cast", "name", "mode")}})
     return _finish(out, planned, plan, meta, report)
 
 

@@ -353,6 +353,9 @@ Needs the Images and animation install. Also under **Stories** in the rail.
 - **Talking shots:** Wan 2.2 S2V animates lips, head and blinks from each speaker's voice. Clips are checked
   for text the model invented; a clip with such text gets one re-render and the cleaner take is kept. With too
   little RAM, or `TALK_ENGINE=mouth`, a painted mouth driven by the narration's loudness is used instead (CPU).
+  The painted mouth is quick, but the motion model can move a second mouth under it. In the shot editor,
+  **Talking shots → Switch to voice-driven** re-makes only the speaking shots with S2V (about 5 minutes each),
+  and **Switch to painted mouth** goes back. Stills and silent shots are kept.
 
 ## 5. Create a character
 Needs the Images and animation install. Also under **Characters** in the rail.

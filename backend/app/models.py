@@ -800,7 +800,7 @@ class SeriesRequest(BaseModel):
 
 class StoryEditRequest(BaseModel):
     """One change to a finished story (story_job.edit)."""
-    op: Literal["line", "regenerate", "shot", "cut", "delete", "add", "sound"]
+    op: Literal["line", "regenerate", "shot", "cut", "delete", "add", "sound", "expression", "talking"]
     shot: int | None = Field(None, ge=0, le=40)
     line: int | None = Field(None, ge=0, le=60)
     text: str | None = Field(None, max_length=240)
@@ -810,6 +810,9 @@ class StoryEditRequest(BaseModel):
     what: Literal["image", "motion"] = "image"
     cue: str | None = Field(None, pattern=r"^[a-z_]{2,30}$")  # sound: which action sound of the shot
     on: bool | None = None  # sound: switch it on or off
+    cast: str | None = Field(None, pattern=r"^[\w\-]{1,40}$")  # expression: whose face
+    name: str | None = Field(None, max_length=30)  # expression: which one ("" = the design's own)
+    mode: Literal["s2v", "mouth"] | None = None  # talking: how speaking shots move their lips
 
 
 class StoryRequest(BaseModel):

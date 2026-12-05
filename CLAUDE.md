@@ -385,6 +385,8 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         narration with OTHER characters' lines silenced. story_job: talking_mode() (StoryOptions.talking
                         auto|s2v|mouth), _speak() for shots with a speaker, a failed S2V shot → LTX + painted mouth;
                         line/cut edits re-render the S2V shots whose voice changed. TALK_ENGINE=mouth turns it off.
+                        Edit op "talking" {mode: s2v|mouth} re-makes every speaking shot in the other mode (stills
+                        + silent shots kept; talking_mode() refuses S2V it can't run). StoryEditor TalkingSwitch
                         S2V_TEXT_ENCODER Q3_K_M (3.06 GB) when present, else Wan's Q5 (the Q5 + 14B swapped in 12 GB).
                         Opening wide shots play over coverage.ESTABLISH_SECONDS of silence (pauses[0]) and
                         coverage.opening() cuts to the first speaker's close-up at line 0: scene_starts [0, 0, ...]

@@ -850,3 +850,12 @@ main.rail-collapsed > aside { display: none; }
   border: 1px solid var(--line); border-radius: 8px; }
 .activity-item > div { flex: 1; }
 .activity-item.queued { opacity: 0.75; }
+
+/* Projects home groups + Start from an idea (IdeaStart.jsx) */
+.projects-home .create-group { margin: 8px 0 0; font-size: 14px; color: var(--muted); text-transform: uppercase;
+  letter-spacing: 0.04em; }
+.link-btn { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer;
+  text-decoration: underline; }
+.create-path.on { border-color: var(--accent); }
+.idea-start .create-paths { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 760px) { .idea-start .create-paths { grid-template-columns: 1fr; } }

@@ -14,6 +14,22 @@ def make_segs(n: int = 30, seg_len: float = 8.0) -> list[Segment]:
     return segs
 
 
+@pytest.fixture(autouse=True, scope="session")
+def _no_real_data(tmp_path_factory):
+    """The whole session points at a throwaway data folder. Per-test monkeypatching alone was not enough:
+    background threads (library writer, story/explainer queue) look the folder up when they WRITE, and one that
+    outlived its test wrote into the real backend/data (2026-12-05: the library's history.json was replaced by
+    test jobs, failed "A cake" stories appeared). After a test, the setting now falls back to this folder."""
+    from app.config import settings
+
+    saved = {name: getattr(settings, name) for name in ("data_dir", "library_dir", "broll_dir", "watch_dir")}
+    settings.data_dir = tmp_path_factory.mktemp("session-data")
+    settings.library_dir = settings.broll_dir = settings.watch_dir = None
+    yield
+    for name, value in saved.items():
+        setattr(settings, name, value)
+
+
 @pytest.fixture(autouse=True)
 def _offline_defaults(monkeypatch, tmp_path):
     """Tests never download the face model (centre crop unless a test opts in) and never

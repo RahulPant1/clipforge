@@ -44,7 +44,7 @@ function fillThemeMatches(scenes, plan) {
   })
 }
 
-export default function ScriptShort({ openDraftId }) {
+export default function ScriptShort({ openDraftId, seed = null }) {
   const [recovery] = useState(restoreWorkspace)
   const [section, setSection] = useState(recovery.section ?? 'script')
   const [drafts, setDrafts] = useState([])
@@ -86,6 +86,7 @@ export default function ScriptShort({ openDraftId }) {
   const [title, setTitle] = useState(recovery.title ?? '')
   const [text, setText] = useState(recovery.text ?? '')
   const [brief, setBrief] = useState(recovery.brief ?? '')
+  useEffect(() => { if (seed?.brief) setBrief(seed.brief) }, [seed])  // from "Start from an idea"
   const [creative, setCreative] = useState(recovery.creative ?? { theme: "", reference: "", image: null })
   const [themeMusicPrompt, setThemeMusicPrompt] = useState(recovery.themeMusicPrompt ?? "")
   const [storyboard, setStoryboard] = useState(recovery.storyboard ?? [])

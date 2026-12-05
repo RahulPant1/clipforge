@@ -121,7 +121,9 @@ def _place(src: Path, dst: Path) -> None:
 
 class Library:
     def __init__(self, store, root: Path | None = None, fetch_meta: bool = True):
-        self.store, self._root, self.fetch_meta = store, root, fetch_meta
+        # the folder is fixed when the library is made: a thread that outlives a settings change (a test ending)
+        # must keep writing where it read
+        self.store, self._root, self.fetch_meta = store, root or library_dir(), fetch_meta
         self._pending: set[str] = set()
         self._dirty = False  # spreadsheet still to (re)write, e.g. it was open in Excel last time
         self._lock, self._flush_lock = threading.Lock(), threading.Lock()
@@ -129,7 +131,7 @@ class Library:
 
     @property
     def root(self) -> Path:
-        return self._root or library_dir()
+        return self._root
 
     # ---------------------------------------------------------------- feeding
 
@@ -197,7 +199,8 @@ class Library:
         with self._flush_lock:
             with self._lock:
                 ids, self._pending = self._pending, set()
-            records = _read_json(self.root / RECORD)
+            root = self.root
+            records = _read_json(root / RECORD)
             changed = False
             for job_id in sorted(ids):
                 job = self.store.get(job_id)
@@ -213,14 +216,14 @@ class Library:
                         changed = True
                     except Exception:
                         log.exception("library: couldn't record job %s", job_id)
-            if not (changed or self._dirty or not (self.root / XLSX).exists()):
+            if not (changed or self._dirty or not (root / XLSX).exists()):
                 return True
-            self.root.mkdir(parents=True, exist_ok=True)
+            root.mkdir(parents=True, exist_ok=True)
             if changed:
-                tmp = self.root / f".{RECORD}.tmp"
+                tmp = root / f".{RECORD}.tmp"
                 tmp.write_text(json.dumps(records, indent=1, ensure_ascii=False, default=str), encoding="utf-8")
-                os.replace(tmp, self.root / RECORD)
-            self._dirty = not write_xlsx(list(records.values()), self.root / XLSX)
+                os.replace(tmp, root / RECORD)
+            self._dirty = not write_xlsx(list(records.values()), root / XLSX)
             return not self._dirty
 
     def _meta(self, job: Job, job_dir: Path) -> dict:
@@ -436,13 +439,100 @@ def write_xlsx(records: list[dict], path: Path) -> bool:
         return False
 
 
+def _seconds(text: str) -> float | None:
+    parts = text.strip().split(":")
+    try:
+        value = 0.0
+        for part in parts:
+            value = value * 60 + float(part)
+        return value
+    except ValueError:
+        return None
+
+
+def record_from_info(folder: Path) -> dict | None:
+    """Rebuild a history record from a library folder's info.md (the folder outlives history.json). Hooks,
+    keywords and YouTube titles are not in info.md, so they come back empty."""
+    try:
+        text = (folder / INFO).read_text(encoding="utf-8")
+    except OSError:
+        return None
+    rows = dict(re.findall(r"^- \*\*([^*]+):\*\* (.*)$", text, re.M))
+    ident = rows.get("ClipForge job") or (re.search(r"\[([a-f0-9]{10})\]$", folder.name) or [None, None])[1]
+    if not ident:
+        return None
+    title = re.match(r"# (.*)", text)
+    description = text.split("## Video description\n\n", 1)[1].strip() if "## Video description" in text else ""
+    url = rows.get("Video", "")
+    meta = {"title": title[1].strip() if title else "", "channel": rows.get("Channel", ""),
+            "channel_url": rows.get("Channel page", ""), "url": url, "upload_date": rows.get("Uploaded", ""),
+            "views": int(rows["Views"].replace(",", "")) if rows.get("Views", "").replace(",", "").isdigit() else None,
+            "likes": int(rows["Likes"].replace(",", "")) if rows.get("Likes", "").replace(",", "").isdigit() else None,
+            "categories": [c for c in rows.get("Category", "").split(", ") if c],
+            "tags": [t for t in rows.get("Tags", "").split(", ") if t], "description": description}
+    status, _, error = rows.get("Status", "").partition(" — ")
+    processed = rows.get("Processed", "").replace(" UTC", "").replace(" ", "T")
+    shorts = []
+    for line in re.findall(r"^\| (\d+) \| (.*)$", text, re.M):
+        cells = [cell.strip() for cell in line[1].split(" | ")]
+        if len(cells) < 9:
+            continue
+        span = re.match(r"\[([\d:]+)–([\d:]+)\]\(([^)]*)\)", cells[1])
+        statuses, links = {}, {}
+        for platform, cell in zip(PLATFORMS, cells[4:8], strict=True):
+            linked = re.match(r"\[([^\]]+)\]\(([^)]+)\)", cell)
+            if linked:
+                statuses[platform], links[platform] = linked[1], linked[2]
+            elif cell != "—":
+                statuses[platform] = cell
+        shorts.append({"index": int(line[0]), "title": cells[0], "hook": "",
+                       "start": _seconds(span[1]) if span else 0.0, "end": _seconds(span[2]) if span else 0.0,
+                       "length": float(cells[2].rstrip("s") or 0),
+                       "score": float(cells[3]) if re.fullmatch(r"[\d.]+", cells[3]) else None, "relevance": None,
+                       "keywords": [], "reframe": None, "status": statuses, "links": links, "posted_at": {},
+                       "youtube_title": "", "file": cells[8].rstrip(" |")})
+    made = re.search(r"## Shorts \((\d+) made from (\d+) candidates\)", text)
+    files = sorted(path.name for path in folder.iterdir() if path.is_file() and path.name != INFO)
+    return {"id": ident, "processed": (processed + ":00+00:00") if len(processed) == 16 else processed,
+            "updated": None, "status": status or "done", "error": error or None, "topic": rows.get("Topic"),
+            "source": url, "mode": "review", "candidates": int(made[2]) if made else len(shorts),
+            "duration": _seconds(rows["Length"]) if rows.get("Length") else None,
+            "language": rows.get("Language", ""), "no_speech": False, "meta": meta, "folder": folder.name,
+            "files": files, "shorts": shorts, "deleted_at": rows.get("Deleted from ClipForge"), "recovered": True}
+
+
+def recover(root: Path, known: set[str], skip=lambda rec: False) -> dict[str, dict]:
+    """Records for library folders whose job is missing from history.json (`known` ids)."""
+    found = {}
+    for folder in sorted(root.iterdir()) if root.is_dir() else []:
+        if folder.is_dir():
+            rec = record_from_info(folder)
+            if rec and rec["id"] not in known and not skip(rec):
+                found[rec["id"]] = rec
+    return found
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Rebuild the ClipForge history (library folders + spreadsheet).")
     ap.add_argument("--no-fetch", action="store_true", help="don't look up missing YouTube metadata")
+    ap.add_argument("--recover", action="store_true",
+                    help="add every library folder missing from history.json back from its info.md")
     args = ap.parse_args()
     from .jobs import default_store
 
     lib = Library(default_store(), fetch_meta=not args.no_fetch)
+    if args.recover:
+        records = _read_json(lib.root / RECORD)
+        found = recover(lib.root, set(records))
+        for rec in found.values():
+            if rec["id"] not in {job.id for job in lib.store.list()} and not rec["deleted_at"]:
+                rec["deleted_at"], rec["status"] = datetime.now(UTC).isoformat(), "deleted"  # job folder is gone
+        records.update(found)
+        lib.root.mkdir(parents=True, exist_ok=True)
+        with atomic_output(lib.root / RECORD) as staged:
+            staged.write_text(json.dumps(records, indent=1, ensure_ascii=False, default=str), encoding="utf-8")
+        print(f"recovered {len(found)} video(s) from info.md")
+        lib._dirty = True
     for job in lib.store.list():
         lib.touch(job.id)
     ok = lib.flush()

@@ -744,6 +744,7 @@ class StoryJobRequest(BaseModel):
     talking: Literal["auto", "s2v", "mouth"] = "auto"
     seconds: int | None = Field(None, ge=10, le=45)  # target length (else the brief's, else STORY_SECONDS)
     draft: bool = False  # quick draft first (camera moves + painted mouths); "final" edit renders S2V/LTX
+    quality: Literal["fast", "balanced", "best"] | None = None  # story_job.PRESETS; set = overrides the three above
 
 
 class CharacterDescription(BaseModel):

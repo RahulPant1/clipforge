@@ -1,20 +1,59 @@
 # Configuration
 
-Copy `backend/.env.example` → `backend/.env`. Key options:
+Copy `backend/.env.example` → `backend/.env`. Every setting has a measured default: most people only need the
+first table. Per-short and per-story choices (captions, music, quality…) are made in the app, not here.
+
+## Settings you may want to change
 
 | Variable | Default | Notes |
 |---|---|---|
-| `GEMMA_MODEL` | `gemma3:4b` | Any Gemma tag in `ollama list` |
 | `OLLAMA_URL` | `http://localhost:11434` | See below if Ollama runs on Windows |
+| `GEMMA_MODEL` | `gemma3:4b` | Any Gemma tag in `ollama list` |
+| `STORY_MODEL` | `qwen3:8b` | Story and dialogue writer (falls back to Gemma when not installed) |
+| `WHISPER_MODEL` | `small` | `medium` is better for Hindi/Hinglish |
+| `ENCODER` | `libx264` | `h264_nvenc` for fast GPU encoding |
+| `CONTENT_LANGUAGE` | `English` | e.g. `Hinglish`, `Hindi` |
+| `CONTENT_VOICE` | friendly creator | Describe your tone |
+| `BRAND_HANDLE` | – | e.g. `@rahul.builds` (CTAs + carousel footer) |
+| `HINGLISH_DEFAULT` | `true` | New jobs: Hindi speech written in Latin letters (Hinglish); per job on the New job form |
+| `CAPTION_PRESET` | `classic` | Caption look: `classic` (uses the `CAPTION_*` colours/font), `punch`, `clean`, `boxed`, `neon` or one of yours |
+| `CAPTION_FONT` | `Arial` | Any installed font, e.g. `Montserrat ExtraBold`. On WSL, Windows fonts are picked up automatically (copied once into `data/fonts`) |
+| `EXTRA_ASPECTS` | – | Feed versions for new shorts, e.g. `4:5,1:1` (per-short in the UI) |
+| `MUSIC_DEFAULT` | – | A file in `data/sounds/music` for new shorts; ducked under the voice |
+| `WATCH_DIR` | – | Folder to watch for new videos (off when unset); `WATCH_CLIPS`, `WATCH_MODE`, `WATCH_TOPIC` set the job |
+| `LIBRARY_DIR` | `data/library` | Where the history folders and spreadsheet go |
+| `YTDLP_COOKIES` | – | cookies.txt path if YouTube asks for bot check |
+| `COMFYUI_DIR` / `LIVEPORTRAIT_DIR` / `KOKORO_DIR` / `CHATTERBOX_DIR` | `~/.local/share/…` | Where the optional local installs live |
+
+## Advanced
+
+Tuning knobs. The defaults come from measurements on real footage; change one only to fix a specific problem.
+
+<details><summary>Clip selection and posts</summary>
+
+| Variable | Default | Notes |
+|---|---|---|
 | `CONTENT_THINK` | unset | `false` = posts skip reasoning on thinking models (gemma4, qwen3): ~2.5× faster. `true` fails on gemma3 |
 | `SELECT_THINK` | unset | Same for clip picking — leave unset: without reasoning gemma4 picks clips that are too short |
 | `NO_SPEECH_MODE` | `true` | Videos under 30 words/min get clips from sound + picture peaks instead of failing |
 | `NO_SPEECH_CLIP_SECONDS` | `30` | Length of no-speech clips (edges snap to nearby scene cuts) |
 | `NO_SPEECH_VISION` | `true` | Gemma scores/titles keyframes (needs a vision model: gemma3 4b+, gemma4); skipped automatically otherwise |
 | `VISION_THINK` | `false` | Reasoning while scoring keyframes (off ≈ 5 s per candidate on gemma4) |
-| `WHISPER_MODEL` | `small` | `medium` is better for Hindi/Hinglish |
+| `JUDGE_ENABLED` | `true` | Check every candidate clip for missing setup/payoff, meaning, hook (~12 s per clip) |
+| `SCENE_INDEX` | `auto` | Describe what's on screen per scene for clip selection: `auto` (skip talking heads), `on`, `off` |
+| `CONTENT_PLATFORMS` | all four | JSON list, e.g. `["x","linkedin"]` |
+| `CREDIT_SOURCE` | `false` | Add "Clip from …" line (needed for CC-BY videos) |
+| `INSERTS_SUGGEST` | `true` | Gemma suggests stat cards for spoken numbers while writing posts (not shown until you pick **Show**) |
+| `INSERTS_AUTO` | `false` | Show suggested stat cards without asking |
+| `INSERTS_MAX` | `2` | Stat cards per short (at least 3 s apart) |
+
+</details>
+
+<details><summary>Shorts: cuts, framing, captions</summary>
+
+| Variable | Default | Notes |
+|---|---|---|
 | `WHISPER_DEVICE` | `cuda` | `cpu` + `WHISPER_COMPUTE_TYPE=int8` without GPU |
-| `ENCODER` | `libx264` | `h264_nvenc` for fast GPU encoding |
 | `MAX_CLIP_SECONDS` | `59` | Keep < 60 to avoid Content ID blocking |
 | `JUMPCUT_ENABLED` | `true` | Remove silences + filler words |
 | `MAX_PAUSE` | `0.4` | Pauses longer than this (s) are cut |
@@ -31,33 +70,29 @@ Copy `backend/.env.example` → `backend/.env`. Key options:
 | `FACE_DEADZONE` | `0.05` | Ignore small head moves (fraction of width) |
 | `REFRAME_LEAD` | `0.15` | Lead room: shift the crop this share of its width toward where the speaker looks or moves (`0` = off) |
 | `LEAD_HOLD` | `2.0` | Seconds a new look direction must last before the crop shifts (glances don't pan) |
-| `CONTENT_PLATFORMS` | all four | JSON list, e.g. `["x","linkedin"]` |
-| `CONTENT_LANGUAGE` | `English` | e.g. `Hinglish`, `Hindi` |
-| `CONTENT_VOICE` | friendly creator | Describe your tone |
-| `BRAND_HANDLE` | – | e.g. `@rahul.builds` (CTAs + carousel footer) |
-| `CREDIT_SOURCE` | `false` | Add "Clip from …" line (needed for CC-BY videos) |
-| `CAPTION_STYLE` | `karaoke` | `karaoke` (word-by-word highlight), `simple` (whole line) or `none` |
-| `CAPTION_PRESET` | `classic` | Caption look: `classic` (uses the `CAPTION_*` colours/font), `punch`, `clean`, `boxed`, `neon` or one of yours |
-| `CAPTION_POSITION` | `bottom` | `bottom` or `middle` (two-speaker stacks always use the seam) |
-| `CAPTION_FONT` | `Arial` | Any installed font, e.g. `Montserrat ExtraBold`. On WSL, Windows fonts are picked up automatically (copied once into `data/fonts`) |
-| `TTS_MODEL` | `Qwen/Qwen3-TTS-12Hz-1.7B-Base` | Voice cloning model (`…0.6B-Base` for less GPU memory) |
-| `TTS_PYTHON` | – | Python of the TTS env (default `~/miniconda3/envs/clipforge-tts/bin/python`) |
-| `JUDGE_ENABLED` | `true` | Check every candidate clip for missing setup/payoff, meaning, hook (~12 s per clip) |
-| `SCENE_INDEX` | `auto` | Describe what's on screen per scene for clip selection: `auto` (skip talking heads), `on`, `off` |
 | `REFRAME_NO_FACE` | `fit` | Shots without a face: `fit` (whole frame over a blurred copy) or `crop` (centre crop) |
-| `HINGLISH_DEFAULT` | `true` | New jobs: Hindi speech written in Latin letters (Hinglish); per job on the New job form |
+| `CAPTION_STYLE` | `karaoke` | `karaoke` (word-by-word highlight), `simple` (whole line) or `none` |
+| `CAPTION_POSITION` | `bottom` | `bottom` or `middle` (two-speaker stacks always use the seam) |
 | `CAPTION_EMOJI` | `false` | Colour emoji above caption lines (per-short toggle in the UI) |
-| `INSERTS_SUGGEST` | `true` | Gemma suggests stat cards for spoken numbers while writing posts (not shown until you pick **Show**) |
-| `INSERTS_AUTO` | `false` | Show suggested stat cards without asking |
-| `INSERTS_MAX` | `2` | Stat cards per short (at least 3 s apart) |
-| `EXTRA_ASPECTS` | – | Feed versions for new shorts, e.g. `4:5,1:1` (per-short in the UI) |
 | `SFX_DEFAULT` | `false` | Whoosh on cuts + pop on keywords for new shorts |
-| `MUSIC_DEFAULT` | – | A file in `data/sounds/music` for new shorts; ducked under the voice |
 | `COVER_STYLE` | `cutout` | Reel cover: `cutout` (speaker cut out) or `frame` |
 | `QUOTE_CARDS` | `true` | Make 1:1 and 4:5 quote card images next to each short |
-| `WATCH_DIR` | – | Folder to watch for new videos (off when unset); `WATCH_CLIPS`, `WATCH_MODE`, `WATCH_TOPIC` set the job |
-| `LIBRARY_DIR` | `data/library` | Where the history folders and spreadsheet go |
-| `STORY_MODEL` | `qwen3:8b` | Story and dialogue writer (falls back to Gemma when not installed) |
+
+</details>
+
+<details><summary>Voices</summary>
+
+| Variable | Default | Notes |
+|---|---|---|
+| `TTS_MODEL` | `Qwen/Qwen3-TTS-12Hz-1.7B-Base` | Voice cloning model (`…0.6B-Base` for less GPU memory) |
+| `TTS_PYTHON` | – | Python of the TTS env (default `~/miniconda3/envs/clipforge-tts/bin/python`) |
+
+</details>
+
+<details><summary>Stories and explainers (the story form's Quality choice sets motion and talking per story)</summary>
+
+| Variable | Default | Notes |
+|---|---|---|
 | `STORY_SECONDS` | `20` | Story length when neither the form nor the brief gives one |
 | `IMAGE_MODEL` | `sdxl` | Stills: `sdxl` (Lightning, ~2 s) or `flux` (schnell, ~30 s, follows prompts better) |
 | `IMAGE_UPSCALE` | `false` | Real-ESRGAN 2× stills (+8 s each) |
@@ -70,7 +105,7 @@ Copy `backend/.env.example` → `backend/.env`. Key options:
 | `STORY_EXPRESSIONS` | `true` | Faces from each line's mood, warped onto the stills |
 | `STORY_REACTION_CAMERA` | `true` | Silent reaction shots with an expression get camera-only motion |
 | `EXPLAINER_MARKER_SOUND` | `true` | Quiet marker scratch while the whiteboard hand draws |
-| `COMFYUI_DIR` / `LIVEPORTRAIT_DIR` / `KOKORO_DIR` / `CHATTERBOX_DIR` | `~/.local/share/…` | Where the optional local installs live |
-| `YTDLP_COOKIES` | – | cookies.txt path if YouTube asks for bot check |
+
+</details>
 
 See [setup.md](setup.md) for where each optional install lives.

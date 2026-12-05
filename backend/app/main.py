@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 
 from .activity import Queue, activity
 from .config import settings
+from .create import recommend as recommend_format
 from .events import job_events
 from .files import atomic_output
 from .jobs import GPU_LOCK, JobStore, QueueConflict, Worker
@@ -159,6 +160,7 @@ from .pipeline.presets import POSITIONS, all_presets, get_preset
 from .pipeline.reframe import people, source_size, tracked_path, visible_speaker_turns
 from .pipeline.render import ASPECTS, FEED, extra_aspects, render_clip
 from .pipeline.story_job import StoryJobs, StoryOptions
+from .pipeline.story_job import preset as story_preset
 from .pipeline.storyboard_jobs import StoryboardJobs
 from .pipeline.studio_jobs import StudioDraftJobs
 from .watch import Watcher
@@ -340,6 +342,11 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
     details = {"story": _story_detail, "story_edit": _story_detail, "explainer": _explainer_detail,
                "explainer_edit": _explainer_detail, "character": _character_detail,
                "storyboard": _storyboard_detail, "studio": _studio_detail}
+
+    @app.get("/api/create/recommend")
+    def create_recommend(brief: str = Query("", max_length=1200)) -> dict:
+        """One brief → story | explainer | studio, with why and the cast members it names (create.py)."""
+        return recommend_format(brief, [{"id": member.id, "name": member.name} for member in cast.members()])
 
     @app.get("/api/activity")
     def get_activity() -> dict:
@@ -972,9 +979,10 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
                                 if low != high else f"{template['name']} is written for {low} character")
         if show and not set(show["cast"]) & set(body.cast):
             raise HTTPException(400, "An episode needs at least one of the series' characters")
-        options = StoryOptions(motion=body.motion, lipsync=body.lipsync, music=body.music,
-                               expressive=body.expressive, template=body.template, series=body.series,
-                               talking=body.talking, seconds=body.seconds, draft=body.draft)
+        chosen = story_preset(body.quality) if body.quality else {
+            "motion": body.motion, "talking": body.talking, "draft": body.draft}
+        options = StoryOptions(lipsync=body.lipsync, music=body.music, expressive=body.expressive,
+                               template=body.template, series=body.series, seconds=body.seconds, **chosen)
         try:
             return story_jobs.submit(body.brief.strip(), body.cast, options, lambda fn: gpu_work(fn, wait=True))
         except RuntimeError as error:
@@ -983,11 +991,18 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
     @app.get("/api/stories/estimate")
     def story_estimate(cast_size: int = Query(2, ge=1, le=4), seconds: int | None = Query(None, ge=10, le=45),
                        brief: str = Query("", max_length=1200), talking: str = "auto", motion: str = "ltx",
-                       music: bool = True, expressive: bool = False, draft: bool = False) -> dict:
+                       music: bool = True, expressive: bool = False, draft: bool = False,
+                       quality: str | None = None) -> dict:
         """How long a story will take on this machine (story_job.estimate, from past stories' timings)."""
         from .pipeline import story as story_mod
         from .pipeline import story_job
 
+        if quality:
+            try:
+                chosen = story_job.preset(quality)
+            except KeyError:
+                raise HTTPException(400, "quality is fast, balanced or best") from None
+            talking, motion, draft = chosen["talking"], chosen["motion"], chosen["draft"]
         if talking not in ("auto", "s2v", "mouth"):
             raise HTTPException(400, "talking is auto, s2v or mouth")
         return story_job.estimate(story_mod.target_seconds(brief, seconds), cast_size, talking, motion, music,

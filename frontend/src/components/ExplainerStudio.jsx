@@ -84,8 +84,9 @@ function SectionEditor({ id, index, beat, line, span, busy, onDone }) {
   </details>
 }
 
-export default function ExplainerStudio() {
+export default function ExplainerStudio({ seed = null }) {
   const [topic, setTopic] = useState('')
+  useEffect(() => { if (seed?.brief) setTopic(seed.brief) }, [seed])  // from "Start from an idea"
   const [text, setText] = useState('')
   const [title, setTitle] = useState('')
   const [voice, setVoice] = useState('kokoro:af_heart')

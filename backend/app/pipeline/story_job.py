@@ -49,6 +49,20 @@ class StoryOptions:
     draft: bool = False  # quick draft: camera moves + painted mouths (CPU, minutes); "final" edit renders the motion
 
 
+# Quality presets (the story form's one choice; Advanced shows the options themselves). "best" asks for S2V talking
+# shots; talking_mode() falls back to the painted mouth when this machine cannot run S2V (files, WSL RAM).
+PRESETS = {
+    "fast": {"motion": "parallax", "talking": "mouth", "draft": False},  # camera moves only: minutes, CPU
+    "balanced": {"motion": "ltx", "talking": "mouth", "draft": True},  # draft, then AI motion + painted mouths
+    "best": {"motion": "ltx", "talking": "auto", "draft": True},  # draft, then AI motion + voice-driven talking
+}
+
+
+def preset(quality: str) -> dict:
+    """motion / talking / draft for a quality preset (KeyError for an unknown one)."""
+    return dict(PRESETS[quality])
+
+
 DRAFT_MOTION = "parallax"  # a draft's footage: depth parallax on each still (CPU, ~5 s a shot)
 
 

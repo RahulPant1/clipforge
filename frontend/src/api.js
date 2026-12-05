@@ -102,6 +102,7 @@ export const api = {
   startStory: (body) => req('/stories', json('POST', body)),
   storyTemplates: () => req('/story-templates'),
   activity: () => req('/activity'),
+  recommendFormat: (brief) => req(`/create/recommend?${new URLSearchParams({ brief })}`),
   storyEstimate: (params) => req(`/stories/estimate?${new URLSearchParams(params)}`),
   series: () => req('/series'),
   createSeries: (body) => req('/series', json('POST', body)),

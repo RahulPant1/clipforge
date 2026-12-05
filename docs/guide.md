@@ -1,8 +1,21 @@
 # ClipForge user guide
 
-This guide follows the app. The rail on the left has **Projects**, **Stories**, **Characters**, **Voice Library**
-and **Brand**. **Projects** (or **+ New project**) shows six cards, one per section below, plus
-**Learn from a video** and **Continue working** for anything in progress.
+This guide follows the app. The rail on the left has **Projects**, **Activity**, **Stories**, **Characters**,
+**Voice Library** and **Brand**. **Projects** (or **+ New project**) starts everything in three groups:
+
+- **Start from a video:** make shorts, learn from a video (study notes), or re-voice a recording.
+- **Start from an idea:** describe the video in a sentence. ClipForge recommends an animated story (characters
+  named or a scene described), a whiteboard explainer ("explain", "how does…", "what is…") or a narrated short
+  (anything else), says why, and opens it with your brief filled in. The characters your brief names are already
+  selected. Pick another kind if you prefer; each one can also be opened directly.
+- **Your assets:** characters, voices and brand, used by everything above.
+
+**Continue working** lists anything in progress.
+
+**Story quality:** one choice on the story form. **Best** = quick draft first, then AI motion and voice-driven
+talking shots (an hour or more; painted mouths if this machine can't run them). **Balanced** = quick draft first,
+then AI motion with painted mouths. **Fast** = camera moves and painted mouths only (minutes). **Custom** shows the
+individual options.
 
 **Activity** in the rail lists everything running or waiting (video jobs, stories, explainers, Studio drafts,
 storyboard images, character steps) in the order it will run, with progress and an **Open** button. The badge shows

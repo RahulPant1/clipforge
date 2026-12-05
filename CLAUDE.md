@@ -19,6 +19,12 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         every save/delete bumps `version` → changes(since, timeout) feeds SSE)
                         + single Worker thread with task kinds: run | produce | render
   app/main.py           API routes under /api; create_app(pipeline=...) for tests
+  app/create.py         "Start from an idea": recommend(brief, members) = rules, no model → story (names a cast member
+                        or STORY words) | explainer (EXPLAIN words) | studio, + why + named cast. GET /api/create/
+                        recommend → IdeaStart.jsx → the screen opens with seed {brief, cast} (App clears it on navigate).
+                        Projects home = three groups: from a video / from an idea / your assets (direct links kept).
+                        Story Quality = story_job.PRESETS fast|balanced|best (StoryJobRequest.quality overrides motion/
+                        talking/draft; Custom in the form shows them). docs/configuration.md: 17 common + Advanced
   app/activity.py       ONE background Queue (single thread, FIFO across kinds) shared by StoryJobs, ExplainerJobs,
                         StudioDraftJobs, StoryboardJobs, character_studio.Tasks (create_app passes it; each class
                         still owns its records/endpoints; default = a private Queue, so tests construct them alone).
@@ -523,6 +529,10 @@ README.md               short user overview; docs/ = guide (per Projects card), 
 ## Commands
 - Run both: `bash scripts/dev.sh` → UI http://localhost:5173, API docs http://localhost:8000/docs
 - Tests: `cd backend && python -m pytest -q`
+- Tests never touch backend/data: conftest's session fixture points data_dir at a throwaway folder (background
+  threads that outlive a test write there), Library fixes its folder at construction. A leak since 2026-11-23 had
+  replaced library/history.json with test jobs; `python -m app.library --recover` rebuilds missing videos from
+  each folder's info.md (hooks/keywords/YouTube titles are not in info.md)
 - Tests as CI sees them (no local models): `E=$(mktemp -d); COMFYUI_DIR=$E KOKORO_DIR=$E CHATTERBOX_DIR=$E
   LIVEPORTRAIT_DIR=$E MUSETALK_DIR=$E python -m pytest -q`. A test whose result depends on what is installed
   (Kokoro voices, the face adapter → two-shots, FLUX) must pin it with monkeypatch

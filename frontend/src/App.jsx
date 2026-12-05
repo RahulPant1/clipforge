@@ -4,6 +4,7 @@ import History from './components/History.jsx'
 import BrandKit from './components/BrandKit.jsx'
 import BrandVoice from './components/BrandVoice.jsx'
 import Activity, { useActivity } from './components/Activity.jsx'
+import IdeaStart from './components/IdeaStart.jsx'
 import StoryStudio from './components/StoryStudio.jsx'
 import CharacterStudio from './components/CharacterStudio.jsx'
 import ExplainerStudio from './components/ExplainerStudio.jsx'
@@ -27,8 +28,9 @@ const STORY = 'story'
 const CHARACTERS = 'characters'
 const EXPLAINER = 'explainer'
 const ACTIVITY = 'activity'
+const IDEA = 'idea'
 const LEARN_VIDEO = 'learn-video'
-const creationPages = [null, VIDEO_SHORTS, REVOICE, SCRIPT_SHORT, LEARN_VIDEO, EXPLAINER]
+const creationPages = [null, VIDEO_SHORTS, REVOICE, SCRIPT_SHORT, LEARN_VIDEO, EXPLAINER, IDEA]
 
 const STORY_BUSY = ['queued', 'running', 'editing']
 
@@ -47,33 +49,48 @@ function CreateHome({ onChoose, jobs, onDelete, onDraft, onStory, showCreate }) 
       </details>
     </div>
     {showCreate && <>
+    <h3 className="create-group">Start from a video</h3>
     <div className="create-paths">
       <button className="card create-path" onClick={() => onChoose(VIDEO_SHORTS)}>
         <strong>Make shorts from a video</strong>
         <span>Paste a YouTube link, upload a video, or record your screen or webcam.</span>
       </button>
+      <button className="card create-path" onClick={() => onChoose(LEARN_VIDEO)}>
+        <strong>Learn from a video</strong>
+        <span>Study notes, chapters and a quiz from a long video.</span>
+      </button>
       <button className="card create-path" onClick={() => onChoose(REVOICE)}>
         <strong>Re-voice a recording</strong>
         <span>Replace one sentence or narrate the entire recording in a saved voice.</span>
       </button>
-      <button className="card create-path" onClick={() => onChoose(SCRIPT_SHORT)}>
-        <strong>Content Creation Studio</strong>
-        <span>Turn an idea or script into a finished YouTube short.</span>
-      </button>
-      <button className="card create-path" onClick={() => onChoose(STORY)}>
-        <strong>Make an animated story</strong>
-        <span>Pick characters, describe a moment; they talk, move and stay on model in every shot.</span>
-      </button>
-      <button className="card create-path" onClick={() => onChoose(EXPLAINER)}>
-        <strong>Make a whiteboard explainer</strong>
-        <span>Type a topic or a script, pick a voice: a hand draws each idea while it is explained.</span>
-      </button>
-      <button className="card create-path" onClick={() => onChoose(CHARACTERS)}>
-        <strong>Create a character</strong>
-        <span>Design an animated character from a description, or from photos of someone who agreed.</span>
+    </div>
+    <h3 className="create-group">Start from an idea</h3>
+    <div className="create-paths">
+      <button className="card create-path create-idea" onClick={() => onChoose(IDEA)}>
+        <strong>Make a video from an idea</strong>
+        <span>Describe it in a sentence: ClipForge suggests an animated story, a whiteboard explainer or a narrated
+          short, and fills in the brief.</span>
       </button>
     </div>
-    <button className="btn ghost create-learn" onClick={() => onChoose(LEARN_VIDEO)}>Learn from a video</button>
+    <p className="small muted">Or open one directly:{' '}
+      <button className="link-btn" onClick={() => onChoose(STORY)}>Animated story</button> ·{' '}
+      <button className="link-btn" onClick={() => onChoose(EXPLAINER)}>Whiteboard explainer</button> ·{' '}
+      <button className="link-btn" onClick={() => onChoose(SCRIPT_SHORT)}>Content Creation Studio</button></p>
+    <h3 className="create-group">Your assets</h3>
+    <div className="create-paths">
+      <button className="card create-path" onClick={() => onChoose(CHARACTERS)}>
+        <strong>Characters</strong>
+        <span>Design an animated character from a description, or from photos of someone who agreed.</span>
+      </button>
+      <button className="card create-path" onClick={() => onChoose(SPEECH)}>
+        <strong>Voices</strong>
+        <span>Clone your voice from a few recordings, or pick a preset voice.</span>
+      </button>
+      <button className="card create-path" onClick={() => onChoose(KIT)}>
+        <strong>Brand</strong>
+        <span>Logo, colours, end card and the writing style of your posts.</span>
+      </button>
+    </div>
     </>}
     {(drafts.length > 0 || active.length > 0 || makingStories.length > 0) && <section className="card">
       <h3>Continue working</h3>
@@ -118,6 +135,7 @@ export default function App() {
   const [showCreate, setShowCreate] = useState(true)
   const [openDraftId, setOpenDraftId] = useState(null)
   const [openStoryId, setOpenStoryId] = useState(null)
+  const [seed, setSeed] = useState(null)  // "Start from an idea" → the brief handed to the chosen screen
   const [selectedId, setSelectedId] = useState(null) // null = "new job" screen, VOICE = brand voice
   const [error, setError] = useState('')
 
@@ -175,6 +193,7 @@ export default function App() {
     setSelectedId(id)
     setOpenDraftId(null)
     setOpenStoryId(null)
+    setSeed(null)  // a brief from "Start from an idea" applies to the screen it opened, once
     setMenuOpen(false)
   }
 
@@ -238,14 +257,19 @@ export default function App() {
           </nav>}
           {selectedId !== null && creationPages.includes(selectedId) &&
             <button className="btn sm ghost create-back" onClick={() => navigate(null)}>← Back to Projects</button>}
-          {selectedId === ACTIVITY ? (
+          {selectedId === IDEA ? (
+            <IdeaStart onStart={(start) => {
+              navigate({ story: STORY, explainer: EXPLAINER, studio: SCRIPT_SHORT }[start.format])
+              setSeed({ ...start, at: Date.now() })
+            }} />
+          ) : selectedId === ACTIVITY ? (
             <Activity data={activity} onOpen={openActivity} />
           ) : selectedId === STORY ? (
-            <StoryStudio openId={openStoryId} />
+            <StoryStudio openId={openStoryId} seed={seed?.format === 'story' ? seed : null} />
           ) : selectedId === CHARACTERS ? (
             <CharacterStudio />
           ) : selectedId === EXPLAINER ? (
-            <ExplainerStudio />
+            <ExplainerStudio seed={seed?.format === 'explainer' ? seed : null} />
           ) : selectedId === VOICE ? (
             <BrandVoice />
           ) : selectedId === SPEECH ? (
@@ -253,7 +277,7 @@ export default function App() {
           ) : selectedId === KIT ? (
             <BrandKit />
           ) : selectedId === SCRIPT_SHORT ? (
-            <ScriptShort openDraftId={openDraftId} />
+            <ScriptShort openDraftId={openDraftId} seed={seed?.format === 'studio' ? seed : null} />
           ) : selectedId === REVOICE ? (
             <div className="revoice-workspace"><RevoicePanel onVoiceLibrary={() => navigate(SPEECH)} /></div>
           ) : selected ? (

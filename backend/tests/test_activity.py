@@ -75,3 +75,10 @@ def test_activity_api_lists_a_queued_story(monkeypatch, tmp_path):
         time.sleep(0.05)
     gate.set()
     assert items[0]["kind"] == "story" and items[0]["state"] == "running" and items[0]["open"]["screen"] == "story"
+
+
+def test_tests_never_point_at_the_real_data_folder():
+    from pathlib import Path
+
+    real = (Path(__file__).resolve().parents[1] / "data").resolve()
+    assert settings.data_dir.resolve() != real and settings.library_dir is None

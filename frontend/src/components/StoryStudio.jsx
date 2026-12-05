@@ -39,10 +39,24 @@ function Result({ story }) {
   )
 }
 
-export default function StoryStudio({ openId = null }) {
+// One choice instead of motion / talking / draft (backend story_job.PRESETS); Custom shows the options themselves.
+const QUALITIES = [
+  ['best', 'Best', 'Quick draft first, then AI motion and voice-driven talking shots (slow: an hour or more)'],
+  ['balanced', 'Balanced', 'Quick draft first, then AI motion with painted mouths (about 10–20 min)'],
+  ['fast', 'Fast', 'Camera moves and painted mouths only (minutes)'],
+  ['custom', 'Custom', 'Choose motion, talking shots and the draft yourself'],
+]
+
+export default function StoryStudio({ openId = null, seed = null }) {
   const [cast, setCast] = useState([])
   const [chosen, setChosen] = useState([])
   const [brief, setBrief] = useState('')
+  const [quality, setQuality] = useState('best')
+  useEffect(() => {  // started from "Start from an idea": its brief and the characters it names
+    if (!seed) return
+    setBrief(seed.brief || '')
+    if (seed.cast?.length) setChosen(seed.cast.slice(0, 4))
+  }, [seed])
   const [motion, setMotion] = useState('ltx')
   const [music, setMusic] = useState(true)
   const [expressive, setExpressive] = useState(false)
@@ -101,11 +115,12 @@ export default function StoryStudio({ openId = null }) {
   useEffect(() => {  // how long it will take here, from past stories' timings (debounced: the brief may say "20 s")
     const params = { cast_size: Math.max(1, chosen.length), brief: brief.slice(0, 1200), motion, music, expressive }
     if (seconds) params.seconds = seconds
-    const timer = setTimeout(() => Promise.all([api.storyEstimate({ ...params, talking, draft }),
+    const way = quality === 'custom' ? { talking, draft } : { quality }
+    const timer = setTimeout(() => Promise.all([api.storyEstimate({ ...params, ...way }),
       api.storyEstimate({ ...params, talking: 'mouth' })])
       .then(([chosenWay, quick]) => setEstimate({ ...chosenWay, quick: quick.minutes })).catch(() => setEstimate(null)), 400)
     return () => clearTimeout(timer)
-  }, [chosen.length, brief, seconds, talking, motion, music, expressive, draft])
+  }, [chosen.length, brief, seconds, talking, motion, music, expressive, draft, quality])
 
   const toggle = (id) => setChosen((items) => items.includes(id) ? items.filter((item) => item !== id)
     : items.length >= 4 ? items : [...items, id])
@@ -113,7 +128,8 @@ export default function StoryStudio({ openId = null }) {
     setError('')
     try {
       const story = await api.startStory({ brief: brief.trim(), cast: chosen, motion, music, expressive,
-        template, series: show || undefined, talking, seconds: seconds ? Number(seconds) : undefined, draft })
+        template, series: show || undefined, talking, seconds: seconds ? Number(seconds) : undefined, draft,
+        quality: quality === 'custom' ? undefined : quality })
       setOpen(story.id)
       await refresh()
     } catch (e) { setError(e.message) }
@@ -164,12 +180,22 @@ export default function StoryStudio({ openId = null }) {
           ))}
         </div>
         <div className="row-btns story-options">
-          <label>Motion <select value={motion} onChange={(e) => setMotion(e.target.value)}>
-            {MOTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+          <label title={QUALITIES.find(([value]) => value === quality)[2]}>Quality <select value={quality}
+            onChange={(e) => setQuality(e.target.value)}>
+            {QUALITIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
           <label title="The writer aims at this length and rewrites a draft that runs over or short">Length
             {' '}<select value={seconds} onChange={(e) => setSeconds(e.target.value)}>
               <option value="">From the brief (else 20 s)</option>
               {[15, 20, 30, 45].map((s) => <option key={s} value={s}>{s} s</option>)}</select></label>
+          <label><input type="checkbox" checked={music} onChange={(e) => setMusic(e.target.checked)} /> Score</label>
+          <label><input type="checkbox" checked={expressive} onChange={(e) => setExpressive(e.target.checked)} />
+            {' '}Expressive voices</label>
+        </div>
+        <p className="muted small">{QUALITIES.find(([value]) => value === quality)[2]}
+          {quality === 'best' && s2vProblem ? `. Voice-driven talking shots can't run here (${s2vProblem}): painted mouths instead.` : ''}</p>
+        {quality === 'custom' && <div className="row-btns story-options">
+          <label>Motion <select value={motion} onChange={(e) => setMotion(e.target.value)}>
+            {MOTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
           <label>Talking shots <select value={talking} onChange={(e) => setTalking(e.target.value)}
             disabled={!['ltx', 'wan'].includes(motion)}
             title={s2vProblem || 'The voice drives lips, head and gestures (Wan S2V): about 4 minutes per second of dialogue'}>
@@ -177,10 +203,7 @@ export default function StoryStudio({ openId = null }) {
             <option value="mouth">Quick (painted mouth)</option></select></label>
           <label title="Camera moves and painted mouths first (minutes); render the slow AI motion once the story is right">
             <input type="checkbox" checked={draft} onChange={(e) => setDraft(e.target.checked)} /> Quick draft first</label>
-          <label><input type="checkbox" checked={music} onChange={(e) => setMusic(e.target.checked)} /> Score</label>
-          <label><input type="checkbox" checked={expressive} onChange={(e) => setExpressive(e.target.checked)} />
-            {' '}Expressive voices</label>
-        </div>
+        </div>}
         <button type="button" className="btn" disabled={!brief.trim() || chosen.length === 0}
           onClick={start}>{series ? `Make episode ${episode}` : 'Make the story'}</button>
         {estimate && <p className="muted small" title={'From stories made on this laptop (WSL at 12 GB)'

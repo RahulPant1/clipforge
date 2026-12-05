@@ -213,3 +213,41 @@ def test_api_lookup(tmp_path):
     with TestClient(app) as c:
         r = c.get("/api/library/lookup", params={"url": "https://youtu.be/lriCkWIHEHs"}).json()
         assert [m["id"] for m in r["matches"]] == [job.id] and r["matches"][0]["exists"]
+
+
+def test_a_library_keeps_its_folder_when_the_setting_changes(tmp_path, monkeypatch):
+    """A library thread that outlived a test wrote into the real backend/data/library (2026-12-05)."""
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "library_dir", tmp_path / "first")
+    library = lib.Library(store=None, fetch_meta=False)
+    monkeypatch.setattr(settings, "library_dir", tmp_path / "second")
+    assert library.root == tmp_path / "first"
+
+
+def test_history_comes_back_from_the_info_files(tmp_path):
+    rec = {"id": "ff31904e6d", "processed": "2026-11-19T18:09:00+00:00", "status": "done", "error": None,
+           "topic": None, "source": "https://www.youtube.com/watch?v=UF8", "candidates": 10, "duration": 904.0,
+           "language": "en", "meta": {"title": "Commencement", "channel": "Stanford", "views": 49471643,
+                                      "url": "https://www.youtube.com/watch?v=UF8", "tags": ["apple", "speech"],
+                                      "description": "Steve Jobs urged graduates…"},
+           "folder": "2026-11-19 Stanford - Commencement [ff31904e6d]", "deleted_at": None,
+           "shorts": [{"index": 2, "title": "How Calligraphy Created the Mac", "start": 257.0, "end": 297.0,
+                       "length": 30, "score": 10, "status": {"youtube": "posted", "x": "draft"},
+                       "links": {"youtube": "https://youtu.be/abc"},
+                       "file": "Short 2 - How Calligraphy Created the Mac.mp4"}]}
+    folder = tmp_path / rec["folder"]
+    folder.mkdir()
+    (folder / lib.INFO).write_text(lib.info_md(rec), encoding="utf-8")
+    (folder / rec["shorts"][0]["file"]).write_bytes(b"x")
+    back = lib.recover(tmp_path, set())["ff31904e6d"]
+    assert back["meta"]["title"] == "Commencement" and back["meta"]["channel"] == "Stanford"
+    assert back["meta"]["views"] == 49471643 and back["meta"]["tags"] == ["apple", "speech"]
+    assert back["duration"] == 904.0 and back["candidates"] == 10 and back["processed"].startswith("2026-11-19T18:09")
+    short = back["shorts"][0]
+    assert (short["index"], short["title"], short["start"], short["end"]) == (2, "How Calligraphy Created the Mac",
+                                                                              257.0, 297.0)
+    assert short["status"] == {"youtube": "posted", "x": "draft"} and short["links"]["youtube"] == "https://youtu.be/abc"
+    assert back["files"] == [rec["shorts"][0]["file"]]
+    assert lib.recover(tmp_path, {"ff31904e6d"}) == {}  # already in history.json: left alone
+    assert lib.write_xlsx([back], tmp_path / "h.xlsx")

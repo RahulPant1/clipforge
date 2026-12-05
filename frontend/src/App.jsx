@@ -127,8 +127,9 @@ function CreateHome({ onChoose, jobs, onDelete, onDraft, onStory, showCreate }) 
 }
 
 export default function App() {
-  const activity = useActivity()
+  const [activity, reloadActivity] = useActivity()
   const busyCount = activity ? activity.items.length : 0
+  const needCount = activity?.attention?.length || 0
   const [jobs, setJobs] = useState([])
   const [menuOpen, setMenuOpen] = useState(false)
   const [railCollapsed, setRailCollapsed] = useState(false)
@@ -241,7 +242,8 @@ export default function App() {
           <button className={`voicebtn ${creationPages.includes(selectedId) || selected ? 'on' : ''}`}
             onClick={() => { navigate(null); setShowCreate(false) }}>Projects</button>
           <button className={`voicebtn ${selectedId === ACTIVITY ? 'on' : ''}`} onClick={() => navigate(ACTIVITY)}>
-            Activity{busyCount ? <span className="badge">{busyCount}</span> : ''}</button>
+            Activity{busyCount ? <span className="badge">{busyCount}</span> : ''}
+            {needCount ? <span className="badge attention" title="Needs you">{needCount}</span> : ''}</button>
           <button className={`voicebtn ${selectedId === STORY ? 'on' : ''}`} onClick={() => navigate(STORY)}>Stories</button>
           <button className={`voicebtn ${selectedId === CHARACTERS ? 'on' : ''}`} onClick={() => navigate(CHARACTERS)}>Characters</button>
           <button className={`voicebtn ${selectedId === SPEECH ? 'on' : ''}`} onClick={() => navigate(SPEECH)}>Voice Library</button>
@@ -263,7 +265,7 @@ export default function App() {
               setSeed({ ...start, at: Date.now() })
             }} />
           ) : selectedId === ACTIVITY ? (
-            <Activity data={activity} onOpen={openActivity} />
+            <Activity data={activity} onOpen={openActivity} onDismissed={reloadActivity} />
           ) : selectedId === STORY ? (
             <StoryStudio openId={openStoryId} seed={seed?.format === 'story' ? seed : null} />
           ) : selectedId === CHARACTERS ? (

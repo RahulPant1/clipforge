@@ -22,6 +22,17 @@ storyboard images, character steps) in the order it will run, with progress and 
 how many. Background work runs one job at a time on the GPU, so a story queued behind an explainer starts when that
 finishes.
 
+Above it, **Needs you** collects finished work that is waiting for you: a job that failed, clips ready to approve
+(with how many the clip judge found complete), a short that did not render completely, a story whose checks still
+fail. **Open** goes to it; **Dismiss** hides it until something else goes wrong there. An amber badge on Activity
+shows how many.
+
+**Automatic retakes in stories:** when a story is finished, every shot is checked. A shot whose picture froze,
+jumped or drifted, or whose character looks the wrong way or is not recognisable, gets one new take automatically
+(up to two shots per story) — kept only if the story then passes more checks, otherwise the story stays exactly as
+it was. Voice-driven talking shots are not retaken automatically (they take 10-20 minutes each). Whatever is left
+appears at the top of the story editor with one button to fix it and how long that takes.
+
 - [1. Make shorts from a video](#1-make-shorts-from-a-video)
 - [2. Re-voice a recording](#2-re-voice-a-recording)
 - [3. Content Creation Studio](#3-content-creation-studio)

@@ -87,3 +87,70 @@ def activity(queue: Queue, jobs, details: dict) -> dict:
         item.setdefault("kind_label", KINDS.get(item["kind"], item["kind"]))
     running = [item for item in items if item["state"] == "running"]
     return {"items": items, "running": len(running), "waiting": len(items) - len(running)}
+
+
+def _key(kind: str, ident: str, *parts) -> str:
+    import hashlib
+
+    return f"{kind}:{ident}:" + hashlib.sha1(repr(parts).encode()).hexdigest()[:10]
+
+
+def attention(jobs, stories: list[dict], explainers: list[dict], dismissed: set[str] = frozenset()) -> list[dict]:
+    """Finished work that needs a person, newest problems first: failed jobs, video jobs waiting in review, shorts
+    that failed to render, stories whose checks still fail after their automatic retakes (story_fix.needs_you),
+    failed edits. Each item: {key, kind, kind_label, id, label, text, open}. A dismissed key stays hidden until the
+    problem changes (the key includes what is wrong)."""
+    items = []
+    for job in jobs:
+        status = getattr(job.status, "value", job.status)
+        label, target = job.title or job.source or job.id, {"screen": "job", "id": job.id}
+        if status == "failed":
+            items.append({"kind": "video", "id": job.id, "label": label, "open": target,
+                          "text": f"Failed: {job.error or 'unknown error'}", "key": _key("video", job.id, job.error)})
+        elif status == "review":
+            from .pipeline import judge
+
+            checked = judge.validate(job.clips, job.num_clips)  # the clip judge's verdicts, no model call
+            verdict = (f" The clip judge: {len(checked['ready'])} complete, {len(checked['trim'])} complete after a"
+                       f" one-click trim." if checked else "")
+            items.append({"kind": "video", "id": job.id, "label": label, "open": target,
+                          "text": f"{len(job.clips)} moments ready: approve the ones to make into shorts.{verdict}",
+                          "key": _key("video", job.id, "review", len(job.clips))})
+        broken = [clip.index for clip in job.clips if clip.render_error]
+        if status == "done" and broken:
+            items.append({"kind": "video", "id": job.id, "label": label, "open": target,
+                          "text": f"{len(broken)} short{'s' if len(broken) > 1 else ''} did not render "
+                                  f"completely (#{', #'.join(map(str, broken))})",
+                          "key": _key("video", job.id, "render", broken)})
+    for record in stories:
+        ident, result = record.get("id", ""), record.get("result") or {}
+        label, target = result.get("title") or (record.get("brief") or "")[:60], {"screen": "story", "id": ident}
+        if record.get("status") == "failed":
+            items.append({"kind": "story", "id": ident, "label": label, "open": target,
+                          "text": f"Failed: {record.get('error') or 'unknown error'}",
+                          "key": _key("story", ident, record.get("error"))})
+            continue
+        if record.get("status") != "done":
+            continue
+        if record.get("edit_error"):
+            items.append({"kind": "story", "id": ident, "label": label, "open": target,
+                          "text": f"The last edit did not work: {record['edit_error']}",
+                          "key": _key("story", ident, "edit", record["edit_error"])})
+        needs = result.get("needs_you") or []
+        if needs:
+            first = needs[0]
+            where = f"shot {first['shot']}: " if first.get("shot") else ""
+            more = f" (+{len(needs) - 1} more)" if len(needs) > 1 else ""
+            items.append({"kind": "story", "id": ident, "label": label, "open": target,
+                          "text": f"{where}{first['text']}{more}",
+                          "key": _key("story", ident, [(n.get("shot"), n.get("checks")) for n in needs])})
+    for record in explainers:
+        if record.get("status") == "failed" or record.get("edit_error"):
+            ident = record.get("id", "")
+            error = record.get("error") if record.get("status") == "failed" else record.get("edit_error")
+            items.append({"kind": "explainer", "id": ident, "label": record.get("title") or "",
+                          "open": {"screen": "explainer", "id": ident}, "text": f"Failed: {error or 'unknown error'}",
+                          "key": _key("explainer", ident, error)})
+    for item in items:
+        item["kind_label"] = KINDS.get(item["kind"], item["kind"])
+    return [item for item in items if item["key"] not in dismissed]

@@ -850,6 +850,11 @@ main.rail-collapsed > aside { display: none; }
   border: 1px solid var(--line); border-radius: 8px; }
 .activity-item > div { flex: 1; }
 .activity-item.queued { opacity: 0.75; }
+.voicebtn .badge.attention { background: var(--warn); }
+.activity-item.attention { border-color: var(--warn); }
+.activity-item.attention > span { display: flex; gap: 0.4rem; }
+.needs-you ul { margin: 0.4rem 0 0; padding-left: 1.1rem; display: grid; gap: 0.35rem; }
+.needs-you button { margin-left: 0.5rem; }
 
 /* Projects home groups + Start from an idea (IdeaStart.jsx) */
 .projects-home .create-group { margin: 8px 0 0; font-size: 14px; color: var(--muted); text-transform: uppercase;

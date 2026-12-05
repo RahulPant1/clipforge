@@ -104,6 +104,8 @@ Tuning knobs. The defaults come from measurements on real footage; change one on
 | `STORY_SOUNDS` | `true` | Action sounds (whisk, splash, door…) from each shot's action |
 | `STORY_EXPRESSIONS` | `true` | Faces from each line's mood, warped onto the stills |
 | `STORY_REACTION_CAMERA` | `true` | Silent reaction shots with an expression get camera-only motion |
+| `STORY_AUTOFIX` | `2` | Shots per story retaken automatically when a check fails (`0` = off) |
+| `STORY_AUTOFIX_S2V` | `false` | Also retake voice-driven talking shots automatically (10-20 min each) |
 | `EXPLAINER_MARKER_SOUND` | `true` | Quiet marker scratch while the whiteboard hand draws |
 
 </details>

@@ -1,6 +1,17 @@
+import tempfile
+from pathlib import Path
+
 import pytest
 
+from app.config import settings as _settings
 from app.models import Segment, Word
+
+# Before ANY test module is imported: app/main.py builds `app = create_app()` at import, i.e. during collection,
+# before fixtures run — with the real data folder that loaded the real jobs, started a worker and let startup
+# recovery write real story records (2026-12-05). Every path a test could write to points at a throwaway folder.
+_REAL_DATA = {name: getattr(_settings, name) for name in ("data_dir", "library_dir", "broll_dir", "watch_dir")}
+_settings.data_dir = Path(tempfile.mkdtemp(prefix="clipforge-tests-"))
+_settings.library_dir = _settings.broll_dir = _settings.watch_dir = None
 
 
 def make_segs(n: int = 30, seg_len: float = 8.0) -> list[Segment]:
@@ -22,11 +33,10 @@ def _no_real_data(tmp_path_factory):
     test jobs, failed "A cake" stories appeared). After a test, the setting now falls back to this folder."""
     from app.config import settings
 
-    saved = {name: getattr(settings, name) for name in ("data_dir", "library_dir", "broll_dir", "watch_dir")}
     settings.data_dir = tmp_path_factory.mktemp("session-data")
     settings.library_dir = settings.broll_dir = settings.watch_dir = None
     yield
-    for name, value in saved.items():
+    for name, value in _REAL_DATA.items():
         setattr(settings, name, value)
 
 

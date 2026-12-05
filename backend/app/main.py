@@ -13,11 +13,11 @@ from tempfile import TemporaryDirectory
 from threading import Lock
 from typing import BinaryIO
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi import Body, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 
-from .activity import Queue, activity
+from .activity import Queue, activity, attention
 from .config import settings
 from .create import recommend as recommend_format
 from .events import job_events
@@ -348,10 +348,34 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
         """One brief → story | explainer | studio, with why and the cast members it names (create.py)."""
         return recommend_format(brief, [{"id": member.id, "name": member.name} for member in cast.members()])
 
+    def dismissed_path() -> Path:
+        return settings.data_dir / "attention_dismissed.json"
+
+    def dismissed() -> list[str]:
+        try:
+            return json.loads(dismissed_path().read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+
     @app.get("/api/activity")
     def get_activity() -> dict:
-        """Everything queued or running: video jobs (Worker) and the shared background queue, with positions."""
-        return {**activity(background, store.list(), details), "gpu_busy": GPU_LOCK.locked()}
+        """Everything queued or running: video jobs (Worker) and the shared background queue, with positions;
+        plus `attention` = finished work that needs you (failed, waiting for review, checks still failing)."""
+        jobs = store.list()
+        return {**activity(background, jobs, details), "gpu_busy": GPU_LOCK.locked(),
+                "attention": attention(jobs, story_jobs.list(), explainer_jobs.list(), set(dismissed()))}
+
+    @app.post("/api/activity/dismiss")
+    def dismiss_attention(body: dict = Body(...)) -> dict:
+        """Hide one "needs you" item until what is wrong changes (its key names the problem)."""
+        key = body.get("key")
+        if not isinstance(key, str) or not re.fullmatch(r"[a-z_]+:[\w-]+:[0-9a-f]{10}", key):
+            raise HTTPException(400, "Unknown item")
+        keys = [k for k in dismissed() if k != key][-499:] + [key]
+        dismissed_path().parent.mkdir(parents=True, exist_ok=True)
+        with atomic_output(dismissed_path()) as staged:
+            staged.write_text(json.dumps(keys), encoding="utf-8")
+        return {"dismissed": len(keys)}
 
     def gpu_work(fn, *, wait=False):
         """Run fn() holding GPU_LOCK with Gemma unloaded (8 GB: Whisper / TTS need the room). 409 while busy."""

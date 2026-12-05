@@ -63,6 +63,37 @@ function DraftBar({ story, plan, busy, s2vProblem, edit }) {
   )
 }
 
+// What the checks still flag after the automatic retakes (backend story_fix.py): one row per shot, with the one
+// edit that may fix it. The autopilot already retook up to STORY_AUTOFIX failing shots and kept a take only when
+// the story got better.
+const ACTION_LABELS = { image: 'New picture', motion: 'New motion take' }
+
+function NeedsYou({ items, autofixed, busy, edit }) {
+  if (!items?.length) {
+    return autofixed ? <p className="small muted">Every check passes ({autofixed} shot{autofixed > 1 ? 's' : ''}
+      {' '}retaken automatically).</p> : null
+  }
+  return (
+    <div className="banner needs-you">
+      <p><strong>{items.length} thing{items.length > 1 ? 's' : ''} for you to look at</strong>
+        {autofixed ? ` (${autofixed} other shot${autofixed > 1 ? 's were' : ' was'} fixed automatically)` : ''}</p>
+      <ul>
+        {items.map((item) => (
+          <li key={`${item.shot}-${item.checks.join()}`}>
+            {item.shot ? <strong>Shot {item.shot}: </strong> : null}{item.text}.
+            {item.tried ? <span className="small muted"> One automatic retake was tried
+              {item.retake_kept ? ' and kept' : ' and was not better'}.</span> : null}
+            {item.action && <button type="button" className="btn ghost sm" disabled={busy}
+              onClick={() => edit(item.action)}>
+              {item.action.op === 'shot' ? `Make it a ${item.action.kind === 'two_shot' ? 'two-shot' : 'wider shot'}`
+                : ACTION_LABELS[item.action.what]}{item.minutes ? ` (~${item.minutes} min)` : ''}</button>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 function LineRow({ line, index, names, busy, canAddShot, canRemove, onSave, onAddShot, onRemove }) {
   const [text, setText] = useState(line.text)
   useEffect(() => setText(line.text), [line.text])
@@ -218,6 +249,7 @@ export default function StoryEditor({ story, cast, sounds, faces, s2vProblem, on
       </div>}
       {story.edit_error && <p className="banner error">That edit did not work: {story.edit_error}</p>}
       {error && <p className="banner error">{error}</p>}
+      <NeedsYou items={story.result?.needs_you} autofixed={story.result?.autofixed} busy={busy} edit={edit} />
       <DraftBar story={story} plan={plan} busy={busy} s2vProblem={s2vProblem} edit={edit} />
       <TalkingSwitch plan={plan} busy={busy} s2vProblem={s2vProblem} edit={edit} />
       {plan.shots.map((shot, index) => (

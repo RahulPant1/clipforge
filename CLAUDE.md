@@ -30,7 +30,12 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         still owns its records/endpoints; default = a private Queue, so tests construct them alone).
                         activity() = video jobs (Worker/JobStore, its own thread) + queue entries (position, state) +
                         per-kind details (progress, message, open target) → GET /api/activity → Activity.jsx (rail
-                        "Activity" with a count badge, polled every 4 s; Open jumps to the story/job/draft)
+                        "Activity" with a count badge, polled every 4 s; Open jumps to the story/job/draft).
+                        attention() = "Needs you": failed jobs/stories/explainers, video jobs in review (+ the clip
+                        judge's verdict counts, no model call), shorts with render_error, stories whose checks still
+                        fail (story_fix.needs_you), failed edits. Key = kind:id:hash(what is wrong) → POST
+                        /api/activity/dismiss hides it until the problem changes (data/attention_dismissed.json);
+                        amber rail badge
   app/events.py         SSE: job_events() → snapshot, then job/deleted events (coalesced, MIN_GAP), : ping
                         (GET /api/events = all jobs, /api/jobs/{id}/events = one). App.jsx: EventSource;
                         polls only while the stream is down
@@ -364,6 +369,15 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         trial's padded square blurred/darkened the mouth. Mouth/jaw ellipse blended back, unsharp-masked.
                         sync_scene() lip-syncs to that scene's slice of the narration (video-only B-roll). ~26 s per 2-3 s
                         shot, 5.1 GB. Sync accuracy NOT measured properly yet (crude darkness/loudness r 0.33 vs 0.32)
+    story_fix.py        story autopilot: after a make and after "final" (StoryJobs._fixed, same GPU turn), shots failing
+                        a check a retake changes get ONE retake via edit "regenerate" (motion/jumps/identity → motion;
+                        cast/eyeline → image), ≤ STORY_AUTOFIX (2) shots; kept only if the story's failed-check count
+                        drops, else story.json/check.json/short.mp4/contact/timings are restored from .before-fix and
+                        the rejected still discarded. S2V shots skipped (STORY_AUTOFIX_S2V), drafts retake stills
+                        only. needs_you() = what is left (plain text, tried?, one edit + rough minutes; captions over a
+                        face on close-up/reaction/over-shoulder → "make it wider") → summary()["needs_you"] →
+                        StoryEditor NeedsYou panel + Activity. Older stories get it at startup (_recover backfill).
+                        Real check.json files: captions over an S2V face is the only failure seen so far
     story_job.py        the Story flow as ONE function + background queue: make(brief, cast, out, StoryOptions, progress)
                         = write (template + series "previously") → narration FIRST (real line times) → coverage.cover
                         → _stills (best_of; design characters via composite.py with the story's/series' sets) →
@@ -529,8 +543,10 @@ README.md               short user overview; docs/ = guide (per Projects card), 
 ## Commands
 - Run both: `bash scripts/dev.sh` → UI http://localhost:5173, API docs http://localhost:8000/docs
 - Tests: `cd backend && python -m pytest -q`
-- Tests never touch backend/data: conftest's session fixture points data_dir at a throwaway folder (background
-  threads that outlive a test write there), Library fixes its folder at construction. A leak since 2026-11-23 had
+- Tests never touch backend/data: conftest points data_dir/library_dir/broll_dir/watch_dir at a throwaway folder
+  AT IMPORT (app/main.py runs `app = create_app()` when imported — during collection, before any fixture — and that
+  app loaded real jobs and let startup recovery write real story records); the session fixture then uses its own
+  folder (background threads that outlive a test write there), Library fixes its folder at construction. A leak since 2026-11-23 had
   replaced library/history.json with test jobs; `python -m app.library --recover` rebuilds missing videos from
   each folder's info.md (hooks/keywords/YouTube titles are not in info.md)
 - Tests as CI sees them (no local models): `E=$(mktemp -d); COMFYUI_DIR=$E KOKORO_DIR=$E CHATTERBOX_DIR=$E

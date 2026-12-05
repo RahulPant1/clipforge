@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     story_sounds: bool = True  # action sound effects in stories (foley.py)
     story_expressions: bool = True  # faces from each line's mood, warped onto the stills (expressions.py)
     story_reaction_camera: bool = True  # parallax, not AI motion: silent reactions, mouthless speakers
+    story_autofix: int = 2  # shots per story retaken automatically when a check fails (story_fix.py); 0 = off
+    story_autofix_s2v: bool = False  # also retake voice-driven talking shots (~10-20 min each on an 8 GB GPU)
     explainer_marker_sound: bool = True  # a quiet marker scratch while the whiteboard hand draws
     cast_identity: bool = True
     cast_identity_weight: float = 0.7

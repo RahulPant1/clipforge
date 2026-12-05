@@ -82,3 +82,14 @@ def test_tests_never_point_at_the_real_data_folder():
 
     real = (Path(__file__).resolve().parents[1] / "data").resolve()
     assert settings.data_dir.resolve() != real and settings.library_dir is None
+
+
+def test_the_app_built_at_import_uses_the_throwaway_folder():
+    """app/main.py runs create_app() when imported (during collection, before any fixture)."""
+    from pathlib import Path
+
+    from app import main
+
+    real = (Path(__file__).resolve().parents[1] / "data").resolve()
+    assert real not in main.app.state.store.root.resolve().parents
+    assert real not in main.app.state.library.root.resolve().parents

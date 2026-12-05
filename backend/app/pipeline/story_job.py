@@ -997,6 +997,8 @@ def summary(out: Path) -> dict:
     for check in checked["overall"]:
         if check["passed"] is False:
             failed[check["name"]] = failed.get(check["name"], 0) + 1
+    from .story_fix import needs_you
+
     casts = [min(c["value"].values()) for s in checked["shots"] for c in s["checks"]
              if c["name"] == "cast" and c["value"]]
     return {"title": planned.get("title"), "seconds": timings.get("duration_s"), "words": planned.get("words"),
@@ -1005,19 +1007,23 @@ def summary(out: Path) -> dict:
             "talking": planned.get("talking"), "talking_note": planned.get("talking_note"),
             "target_seconds": planned.get("target_seconds"), "draft": bool(planned.get("draft")),
             "talking_shots": sum(1 for item in planned.get("talk") or [] if item and item.get("kind") == "s2v"),
+            "needs_you": needs_you(checked, planned),
+            "autofixed": sum(1 for item in planned.get("autofix") or [] if item.get("kept")),
             "make_seconds": round(sum(v for k, v in timings.items() if k != "duration_s"), 1)}
 
 
 class StoryJobs:
     """Background story jobs in data/stories/<id>/job.json (one at a time; `run` wraps the GPU lock)."""
 
-    def __init__(self, make_fn=None, edit_fn=None, queue=None):
+    def __init__(self, make_fn=None, edit_fn=None, queue=None, fix_fn=None):
         from ..activity import Queue
+        from .story_fix import autofix
 
         self._queue = queue or Queue()  # create_app passes the one shared queue (activity.py)
         self._lock = Lock()
         self._make = make_fn or make
         self._edit = edit_fn or edit
+        self._fix = fix_fn or autofix  # retakes failing shots after a make / the final version (story_fix.py)
         self._recover()
 
     @staticmethod
@@ -1057,6 +1063,12 @@ class StoryJobs:
             elif record.get("status") in ("queued", "running"):
                 record.update(status="failed", error="ClipForge restarted while this story was being made.")
                 self._save(record["id"], record)
+            elif record.get("status") == "done" and "needs_you" not in (record.get("result") or {"needs_you": 0}):
+                try:  # made before the autopilot: the same summary from its files, so it shows what needs you
+                    record["result"] = summary(self.folder(record["id"]))
+                    self._save(record["id"], record)
+                except (KeyError, OSError, ValueError):
+                    pass
 
     def submit(self, brief: str, cast_ids: list[str], options: StoryOptions, run) -> dict:
         with self._lock:
@@ -1091,13 +1103,24 @@ class StoryJobs:
             self._save(ident, record)
 
         try:
-            result = run(lambda: self._edit(self.folder(ident), change, progress))
+            result = run(lambda: self._fixed(self._edit(self.folder(ident), change, progress), ident, progress)
+                         if change.get("op") == "final" else self._edit(self.folder(ident), change, progress))
             record.update(result=result, edits=record.get("edits", 0) + 1, message="Edit done")
         except Exception as error:  # the story stays as it was
             log.exception("Editing story %s failed", ident)
             record.update(edit_error=getattr(error, "detail", None) or str(error)[:400])
         record.update(status="done", stage="done", progress=1.0)
         self._save(ident, record)
+
+    def _fixed(self, result, ident: str, progress):
+        """The story after its automatic retakes (inside the same GPU turn); the first result if none ran."""
+        folder = self.folder(ident)
+        try:
+            tried = self._fix(folder, self._edit, progress)
+        except Exception:  # the autopilot never fails a finished story
+            log.exception("Automatic retakes of story %s failed", ident)
+            return result
+        return summary(folder) if tried else result
 
     def _process(self, ident: str, run) -> None:
         record = self.get(ident)
@@ -1108,7 +1131,8 @@ class StoryJobs:
             self._save(ident, record)
 
         try:
-            result = run(lambda: self._make(record["brief"], record["cast"], self.folder(ident), options, progress))
+            result = run(lambda: self._fixed(self._make(record["brief"], record["cast"], self.folder(ident), options,
+                                                        progress), ident, progress))
             record.update(status="done", stage="done", progress=1.0, message="Your story is ready", result=result)
         except Exception as error:  # one failed story must not stop the queue
             log.exception("Story %s failed", ident)

@@ -264,3 +264,8 @@ def test_a_shot_gets_the_story_props_its_action_names():
     filled = story.fill_props(plan)
     assert filled[0].props == ["a bowl of eggs"]
     assert filled[1].props == ["a bowl of eggs"] and filled[2].props == ["a tiny blanket"]  # no cake: never drawn
+
+
+def test_a_prop_on_a_character_is_a_state_not_an_object():
+    text = "The pancake lands on Tiko's head. The robot arm flips it."
+    assert story.grounded(["the robot arm", "a pancake on Tiko's head"], text, ("Tiko", "Zara")) == ["the robot arm"]

@@ -1182,6 +1182,16 @@ still vs S2V frames): the cute look exists in the design sheet and the composed 
   the shot editor can remove/replace a cue; checks: loudness stays within the export target, true peak ≤ -1.5 dBTP.
 - [ ] **Talking-shot speed.** ~5.5 min per S2V shot → ~1 h per 20 s story. Options: 6 steps, shorter coverage
   shots, an overnight queue, a JoyVASA draft mode (30 s per shot) to check a story before the slow render.
+  [x] 6 steps default. [x] Quick draft (2026-12-05, StoryOptions.draft, UI default on): _draft_options() = parallax
+  motion + painted mouths (CPU); coverage still plans footage_seconds(FINAL motion) so the draft has the final shots;
+  planned["draft"] = {motion, talking} asked for → edit op "final" re-renders motion + talk for every shot (revisions
+  +1 so cached mouths aren't reused), keeps narration/stills/faces/music, links the old short as draft.mp4.
+  estimate(draft=True) → minutes (draft) + final_minutes (motion + FINISH_SECONDS 60).
+  Real draft (data/story-tests/draft-trial, 15 s "Pancake Flip", Zara + Tiko, no score): 7 min end to end (writing
+  42 s, voices 17 s, stills 277 s incl. a new set + 2 props, camera moves + mouths ~70 s, cut + check 13 s), every
+  check passed. Found: camera moves dropped their file name, so no mouth was painted (fixed: engine "camera" keeps
+  it, identity check skipped); the writer made "a pancake on Tiko's head" a prop (grounded() now drops props naming a
+  character). The final render itself (S2V) was not run in this test.
 - [ ] **Captions over faces** still fail on one shot in ~8 (11 %): S2V close-ups move the head more than stills.
 
 ### Characters from photos (user request, 2026-12-03; built 2026-12-03 — characters.py, character_studio.py)

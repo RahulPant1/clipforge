@@ -47,6 +47,15 @@ class StoryOptions:
     talking: str = "auto"  # speaking shots: s2v (voice-driven video, talking.py) | mouth (LTX + painted mouth) |
     # auto = s2v when talking.setup() allows it (files present, enough WSL RAM), else mouth
     seconds: int | None = None  # target length (story.target_seconds: else the brief's "about N seconds", else 20)
+    draft: bool = False  # quick draft: camera moves + painted mouths (CPU, minutes); "final" edit renders the motion
+
+
+DRAFT_MOTION = "parallax"  # a draft's footage: depth parallax on each still (CPU, ~5 s a shot)
+
+
+def _draft_options(options: StoryOptions) -> StoryOptions:
+    """What a draft is made with: everything as asked, but camera moves and painted mouths instead of S2V/LTX."""
+    return replace(options, motion=DRAFT_MOTION, talking="mouth") if options.draft else options
 
 
 def _write(path: Path, data) -> None:
@@ -63,6 +72,8 @@ def make(brief: str, cast_ids: list[str], out: Path, options: StoryOptions | Non
     from .llm import OllamaClient
 
     options = options or StoryOptions()
+    final = options  # coverage plans the FINAL motion's shot lengths, so the draft has the final shots
+    options = _draft_options(options)
     seed = options.seed if options.seed is not None else int(time.time()) % 100000
     report = progress or (lambda stage, fraction, message: None)
     factory = llm_factory or (lambda model=None: OllamaClient(model=model))
@@ -90,6 +101,8 @@ def make(brief: str, cast_ids: list[str], out: Path, options: StoryOptions | Non
                                   for line, voice in planned["line_voices"].items()}
     planned.update(brief=brief, cast=cast_ids, options=asdict(options), seed=seed, template=options.template,
                    series=options.series, episode=episode)
+    if options.draft:  # what "Make the final version" renders with
+        planned["draft"] = {"motion": final.motion, "talking": final.talking}
     if coverage.opens_wide(plan):  # the opening wide plays over a short silence; the first speaker talks on screen
         planned["pauses"] = {**planned["pauses"], 0: coverage.ESTABLISH_SECONDS}
         planned["establish"] = coverage.ESTABLISH_SECONDS
@@ -108,7 +121,7 @@ def make(brief: str, cast_ids: list[str], out: Path, options: StoryOptions | Non
         before = len(plan)
         plan, planned["scene_starts"] = coverage.cover(
             plan, planned["scene_starts"], spans, planned["speakers"], meta["duration"],
-            footage_seconds(options.motion), names)
+            footage_seconds(final.motion), names)
         planned["coverage"] = {"story_shots": before, "shots": len(plan)}
     if planned.get("establish"):
         plan, planned["scene_starts"] = coverage.opening(plan, planned["scene_starts"], planned["speakers"],
@@ -122,6 +135,8 @@ def make(brief: str, cast_ids: list[str], out: Path, options: StoryOptions | Non
         plan = story.assign_expressions(plan, planned["scene_starts"], planned["speakers"], planned["moods"])
     if options.motion in ("ltx", "wan"):  # the cut is checked as AI motion (shots.qa_kind)
         plan = [shot.model_copy(update={"render": "ltx"}) for shot in plan]
+    elif options.draft:  # camera moves on every shot: Check shots judges them as such
+        plan = [shot.model_copy(update={"render": "pan_zoom"}) for shot in plan]
     planned["shots"] = [shot.model_dump() for shot in plan]
     planned["problems"] = shots.check(plan)
     planned["revisions"] = [0] * len(plan)
@@ -340,7 +355,8 @@ def _motion(planned: dict, plan, indices: list[int], meta: dict, options: StoryO
         for i in indices:
             move = options.motion if options.motion != "auto" else (
                 "pan-zoom" if plan[i].kind in ("wide", "establishing") else "push")
-            planned["motion"][i] = {"asset": visuals.save(planned["images"][i], move)["id"], "name": None}
+            saved = visuals.save(planned["images"][i], move)  # the file is kept: a draft's mouths are painted on it
+            planned["motion"][i] = {"asset": saved["id"], "name": saved["name"], "engine": "camera"}
 
 
 def camera_only(shot, talking: str | None = None) -> bool:
@@ -461,9 +477,18 @@ def history(root: Path) -> dict:
     return {"s2v_rate": median(rates), "rest": median(rest), "stories": len(rest), "s2v_stories": len(rates)}
 
 
+FINISH_SECONDS = 60.0  # the final version re-cuts and re-checks after its motion (cut ~20 s, check ~30 s)
+
+
+def _range(total: float) -> list[int]:
+    return [max(1, round(total * 0.8 / 60)), max(2, round(total * 1.3 / 60))]
+
+
 def estimate(seconds: int, cast_size: int, talking: str = "auto", motion: str = "ltx", music: bool = True,
-             expressive: bool = False, root: Path | None = None) -> dict:
-    """Minutes a story of `seconds` with `cast_size` characters will take here: (low, high) + what drives it."""
+             expressive: bool = False, root: Path | None = None, draft: bool = False) -> dict:
+    """Minutes a story of `seconds` with `cast_size` characters will take here: (low, high) + what drives it.
+    draft: minutes = the quick draft (camera moves, painted mouths); final_minutes = its "Make the final version"
+    afterwards (the motion only: writing, voices, pictures and music are already done)."""
     from . import animate, story
 
     if talking == "auto":
@@ -486,7 +511,13 @@ def estimate(seconds: int, cast_size: int, talking: str = "auto", motion: str = 
     else:
         moving = CAMERA_SHOT * shots
     total = rest + moving
-    return {"minutes": [max(1, round(total * 0.8 / 60)), max(2, round(total * 1.3 / 60))], "talking": talking,
+    if draft:
+        return {"minutes": _range(rest + CAMERA_SHOT * shots), "final_minutes": _range(moving + FINISH_SECONDS),
+                "draft": True, "talking": talking, "shots": shots, "seconds": seconds,
+                "talking_shots": speaking if talking == "s2v" else 0,
+                "basis": learned["s2v_stories"] if talking == "s2v" and learned["s2v_rate"] else 0,
+                "ram_gb": _ram_gb()}
+    return {"minutes": _range(total), "talking": talking,
             "shots": shots, "talking_shots": speaking if talking == "s2v" else 0, "seconds": seconds,
             "per_talking_shot": round(moving / speaking / 60) if talking == "s2v" else None,
             "basis": learned["s2v_stories"] if talking == "s2v" and learned["s2v_rate"] else 0,
@@ -503,7 +534,7 @@ def _identity_scores(planned: dict, i: int) -> dict[str, float]:
     from . import broll, identity, visuals
 
     clip, boxes = planned["motion"][i] or {}, (planned.get("boxes") or [None] * (i + 1))[i]
-    if not clip.get("name") or not boxes:
+    if not clip.get("name") or not boxes or clip.get("engine") == "camera":  # a camera move keeps the still
         return {}
     try:
         with Image.open(visuals.image_path(planned["images"][i])) as still:
@@ -649,7 +680,8 @@ def sound_cues(planned: dict, plan, meta: dict) -> list[dict]:
     return foley.cues_for(plan, planned["scene_starts"], meta["lines"], meta["duration"], planned.get("sound_off"))
 
 
-EDITS = ("line", "remove_line", "regenerate", "shot", "cut", "delete", "add", "sound", "expression", "talking")
+EDITS = ("line", "remove_line", "regenerate", "shot", "cut", "delete", "add", "sound", "expression", "talking",
+         "final")
 PER_SHOT = ("images", "motion", "assets", "talk", "revisions", "prompts", "mouth_marks", "boxes", "identity",
             "sound_off", "base_images")
 
@@ -667,6 +699,8 @@ def edit(out: Path, change: dict, progress=None) -> dict:
       expression  {shot, cast, name}: the face a character makes ("" = the design's own) on the same still → motion
       talking     {mode: s2v|mouth}: re-make every speaking shot voice-driven (S2V) or with the painted mouth;
                   silent shots and every still are kept
+      final       {}: a quick draft → the final version: every shot's motion rendered with the motion and talking
+                  mode the story was asked for (S2V / LTX); script, voices, stills, faces and music are kept
     Nothing on disk changes unless the whole edit succeeds (story.json and the stills are written at the end)."""
     from ..models import Shot
     from . import script_short, shots
@@ -847,6 +881,19 @@ def edit(out: Path, change: dict, progress=None) -> dict:
             planned["revisions"][i] += 1
         report("motion", 0.05, f"Re-making {len(speaking)} speaking shot{'s' if len(speaking) != 1 else ''}")
         motion, talk = set(speaking), set(speaking)
+    elif op == "final":
+        wanted = planned.get("draft")
+        if not wanted:
+            raise ValueError("This story is already the final version")
+        options = replace(options, motion=wanted["motion"], talking=wanted["talking"], draft=False)
+        planned["talking"], planned["talking_note"] = talking_mode(options)  # ValueError: S2V asked, can't run
+        planned["options"] = asdict(options)
+        planned.pop("draft")
+        planned["drafted"] = True
+        for i in range(count):  # new takes: mouths and clips must not reuse the draft's cached files
+            planned["revisions"][i] += 1
+        report("motion", 0.05, f"Rendering the final motion for {count} shots")
+        motion, talk = set(range(count)), set(range(count))
     planned["shots"] = [shot.model_dump() for shot in plan]
     planned["problems"] = shots.check(plan)
     if stills:
@@ -855,6 +902,9 @@ def edit(out: Path, change: dict, progress=None) -> dict:
         _motion(planned, plan, sorted(motion), meta, options, report)
         _check_identity(planned, plan, sorted(motion), meta, options, report)
     _talk(planned, plan, sorted(talk), meta, options, report)
+    if op == "final" and (out / "short.mp4").is_file():  # the draft stays watchable beside the final version
+        (out / "draft.mp4").unlink(missing_ok=True)
+        os.link(out / "short.mp4", out / "draft.mp4")
     planned.setdefault("edits", []).append({"op": op, "at": round(time.time()), **{
         key: value for key, value in change.items()
         if key in ("shot", "line", "what", "kind", "look", "cast", "name", "mode")}})
@@ -940,7 +990,7 @@ def summary(out: Path) -> dict:
             "shots": len(checked["shots"]), "passed": checked["passed"], "failed": failed,
             "cast_min": round(min(casts), 3) if casts else None, "identity_check": identity_flags(planned),
             "talking": planned.get("talking"), "talking_note": planned.get("talking_note"),
-            "target_seconds": planned.get("target_seconds"),
+            "target_seconds": planned.get("target_seconds"), "draft": bool(planned.get("draft")),
             "talking_shots": sum(1 for item in planned.get("talk") or [] if item and item.get("kind") == "s2v"),
             "make_seconds": round(sum(v for k, v in timings.items() if k != "duration_s"), 1)}
 

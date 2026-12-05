@@ -938,7 +938,7 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
             raise HTTPException(400, "An episode needs at least one of the series' characters")
         options = StoryOptions(motion=body.motion, lipsync=body.lipsync, music=body.music,
                                expressive=body.expressive, template=body.template, series=body.series,
-                               talking=body.talking, seconds=body.seconds)
+                               talking=body.talking, seconds=body.seconds, draft=body.draft)
         try:
             return story_jobs.submit(body.brief.strip(), body.cast, options, lambda fn: gpu_work(fn, wait=True))
         except RuntimeError as error:
@@ -947,7 +947,7 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
     @app.get("/api/stories/estimate")
     def story_estimate(cast_size: int = Query(2, ge=1, le=4), seconds: int | None = Query(None, ge=10, le=45),
                        brief: str = Query("", max_length=1200), talking: str = "auto", motion: str = "ltx",
-                       music: bool = True, expressive: bool = False) -> dict:
+                       music: bool = True, expressive: bool = False, draft: bool = False) -> dict:
         """How long a story will take on this machine (story_job.estimate, from past stories' timings)."""
         from .pipeline import story as story_mod
         from .pipeline import story_job
@@ -955,7 +955,7 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
         if talking not in ("auto", "s2v", "mouth"):
             raise HTTPException(400, "talking is auto, s2v or mouth")
         return story_job.estimate(story_mod.target_seconds(brief, seconds), cast_size, talking, motion, music,
-                                  expressive)
+                                  expressive, draft=draft)
 
     @app.get("/api/story-templates")
     def story_templates() -> dict:

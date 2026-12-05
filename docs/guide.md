@@ -339,8 +339,14 @@ Needs the Images and animation install. Also under **Stories** in the rail.
 - **Length:** pick 15, 20, 30 or 45 s on the form, or write "about 20 seconds" in the brief (default 20 s). The
   writer is told how many lines fit, and a draft that runs more than about 15 % over or short is written again.
   Every line costs about a second of its own, so short stories have few lines rather than tiny ones.
+- **Quick draft first** (on by default): the story is made with camera moves and painted mouths instead of AI motion
+  and voice-driven talking shots, so it takes minutes, not an hour. Check the script, timing, pictures and props, and
+  fix them with edits (seconds on a draft). Then press **Make the final version**: only the motion is rendered again
+  (LTX and S2V, as chosen on the form). Script, voices, stills, faces, sounds and music are kept, and the draft stays
+  watchable beside the final short. The draft already has the final version's shots, so nothing moves.
 - **Time estimate:** under **Make the story**, the form shows how long it will take on this laptop for the chosen
-  length, characters and talking mode, and what the quick painted mouth would take instead. It starts from
+  length, characters and talking mode, and what the quick painted mouth would take instead. With a quick draft it
+  shows the draft's time and the final version's time separately. It starts from
   stories measured with WSL at 12 GB and learns from each new story's own timings.
 - **Props in the stills:** objects the story is about (a bowl of eggs, a blanket) are drawn once per story and
   placed into every shot that uses them: at the characters' feet in wide shots, in the foreground of close-ups.

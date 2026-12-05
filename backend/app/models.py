@@ -743,6 +743,7 @@ class StoryJobRequest(BaseModel):
     series: str | None = Field(None, pattern=r"^[a-f0-9]{10}$")
     talking: Literal["auto", "s2v", "mouth"] = "auto"
     seconds: int | None = Field(None, ge=10, le=45)  # target length (else the brief's, else STORY_SECONDS)
+    draft: bool = False  # quick draft first (camera moves + painted mouths); "final" edit renders S2V/LTX
 
 
 class CharacterDescription(BaseModel):
@@ -804,7 +805,7 @@ class SeriesRequest(BaseModel):
 class StoryEditRequest(BaseModel):
     """One change to a finished story (story_job.edit)."""
     op: Literal["line", "remove_line", "regenerate", "shot", "cut", "delete", "add", "sound", "expression",
-                "talking"]
+                "talking", "final"]
     shot: int | None = Field(None, ge=0, le=40)
     line: int | None = Field(None, ge=0, le=60)
     text: str | None = Field(None, max_length=240)

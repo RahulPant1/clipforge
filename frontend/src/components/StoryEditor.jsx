@@ -35,6 +35,34 @@ function TalkingSwitch({ plan, busy, s2vProblem, edit }) {
   )
 }
 
+// A quick draft (camera moves, painted mouths) → the final version: only the motion is rendered again, with the
+// motion and talking mode the story was asked for. Script, voices, stills, faces and music are kept.
+function DraftBar({ story, plan, busy, s2vProblem, edit }) {
+  const [minutes, setMinutes] = useState(null)
+  const wanted = plan.draft
+  useEffect(() => {
+    if (!wanted) return
+    api.storyEstimate({ cast_size: Math.max(1, (plan.cast || []).length), seconds: plan.target_seconds || 20,
+      motion: wanted.motion, talking: wanted.talking, draft: true })
+      .then((result) => setMinutes(result.final_minutes)).catch(() => setMinutes(null))
+  }, [story.id, wanted?.motion, wanted?.talking])
+  if (!wanted) {
+    return plan.drafted ? <p className="small muted">Final version of a quick draft.{' '}
+      <a href={api.storyFile(story.id, 'draft.mp4')} target="_blank" rel="noreferrer">Watch the draft</a></p> : null
+  }
+  const s2v = ['ltx', 'wan'].includes(wanted.motion) && wanted.talking !== 'mouth' && !s2vProblem
+  return (
+    <div className="banner editor-actions">
+      <p><strong>Quick draft.</strong> Camera moves and painted mouths, so you can check the script, timing,
+        pictures and props before the slow render. Fix what you want first: edits on a draft take seconds.</p>
+      <button type="button" className="btn" disabled={busy} onClick={() => edit({ op: 'final' })}>
+        Make the final version{minutes ? ` (~${minutes[0]}–${minutes[1]} min)` : ''}</button>
+      <span className="small muted"> Renders every shot's motion with {wanted.motion.toUpperCase()}
+        {s2v ? ' and voice-driven talking shots (S2V)' : ' and painted mouths'}; everything else is kept.</span>
+    </div>
+  )
+}
+
 function LineRow({ line, index, names, busy, canAddShot, canRemove, onSave, onAddShot, onRemove }) {
   const [text, setText] = useState(line.text)
   useEffect(() => setText(line.text), [line.text])
@@ -190,6 +218,7 @@ export default function StoryEditor({ story, cast, sounds, faces, s2vProblem, on
       </div>}
       {story.edit_error && <p className="banner error">That edit did not work: {story.edit_error}</p>}
       {error && <p className="banner error">{error}</p>}
+      <DraftBar story={story} plan={plan} busy={busy} s2vProblem={s2vProblem} edit={edit} />
       <TalkingSwitch plan={plan} busy={busy} s2vProblem={s2vProblem} edit={edit} />
       {plan.shots.map((shot, index) => (
         <ShotCard key={`${index}-${plan.version}`} story={story} plan={plan} index={index} shot={shot}

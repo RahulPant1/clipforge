@@ -398,3 +398,51 @@ def test_the_time_estimate_grows_with_length_and_learns_from_past_stories(tmp_pa
                                                      "s2v_footage_s": 10.0, "s2v_steps": 8}))
     learned = story_job.estimate(22, 2, "s2v", "ltx", root=tmp_path)  # this laptop got faster: 200 s per second
     assert learned["basis"] == 1 and learned["minutes"][1] < cake["minutes"][0]
+
+
+def test_a_quick_draft_uses_camera_moves_and_becomes_the_final_version(story_folder, monkeypatch):
+    from app.models import StoryEditRequest, StoryJobRequest
+
+    quick = story_job._draft_options(story_job.StoryOptions(draft=True, motion="ltx", talking="auto"))
+    assert (quick.motion, quick.talking) == ("parallax", "mouth")
+    assert story_job._draft_options(story_job.StoryOptions()).motion == "ltx"  # not a draft: unchanged
+    assert StoryJobRequest(brief="b", cast=["zara"], draft=True).draft
+    assert StoryEditRequest(op="final").op == "final"
+
+    folder, calls = story_folder
+    monkeypatch.setattr(story_job, "talking_mode",
+                        lambda options: ("s2v", None) if options.motion == "ltx" else ("mouth", None))
+    data = saved(folder)
+    data.update(options={"motion": "parallax", "talking": "mouth", "draft": True}, talking="mouth",
+                draft={"motion": "ltx", "talking": "auto"})
+    _write_json(folder / "story.json", data)
+    (folder / "short.mp4").write_bytes(b"draft cut")
+    story_job.edit(folder, {"op": "final"})
+    after = saved(folder)
+    assert after["options"]["motion"] == "ltx" and after["options"]["draft"] is False and "draft" not in after
+    assert after["talking"] == "s2v" and after["drafted"] and after["revisions"] == [1, 1, 1]
+    assert calls["stills"] == [] and calls["narrate"] == [] and calls["motion"] == [[0, 1, 2]]
+    assert (folder / "draft.mp4").read_bytes() == b"draft cut"  # the draft stays watchable
+    with pytest.raises(ValueError, match="already the final"):
+        story_job.edit(folder, {"op": "final"})
+
+
+def test_a_draft_estimate_gives_the_draft_and_the_final_render(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "s2v_steps", 6)
+    draft = story_job.estimate(20, 2, "s2v", "ltx", root=tmp_path, draft=True)
+    full = story_job.estimate(20, 2, "s2v", "ltx", root=tmp_path)
+    assert draft["draft"] and draft["minutes"][1] < 15  # minutes, not an hour
+    assert draft["final_minutes"][0] > draft["minutes"][1] and draft["final_minutes"][1] < full["minutes"][1]
+
+
+def test_a_drafts_camera_moves_keep_their_file_for_the_painted_mouth(monkeypatch):
+    from app.models import Shot
+    from app.pipeline import visuals
+
+    monkeypatch.setattr(visuals, "save", lambda ident, move: {"id": f"id-{ident}", "name": f"Generated/{ident}.mp4"})
+    planned = {"images": ["a"], "motion": [None], "scene_starts": [0], "talking": "mouth", "revisions": [0]}
+    meta = {"lines": [{"start": 0.0, "end": 1.0}], "duration": 1.5}
+    story_job._motion(planned, [Shot(kind="close_up", cast=["zara"], speaker="zara")], [0], meta,
+                      story_job.StoryOptions(motion="parallax"), lambda *a: None)
+    assert planned["motion"][0] == {"asset": "id-a", "name": "Generated/a.mp4", "engine": "camera"}
+    assert story_job._identity_scores({**planned, "boxes": [{"zara": [0, 0, 1, 1]}]}, 0) == {}  # camera: not checked

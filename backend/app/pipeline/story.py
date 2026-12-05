@@ -145,7 +145,8 @@ def _prompt(brief: str, members, template: dict | None = None, previously: str =
         "props = the 0-2 objects the shot must SHOW because a line or the action is about them (the cake, the bowl "
         "of eggs), each one short noun phrase with its look (\"a lopsided birthday cake with pink frosting\"). Use "
         "the SAME words for the same object in every shot; a changed state is a new phrase (\"the cake under a tiny "
-        "blanket\"). No props for talk about things that are not there.\n"
+        "blanket\"). Props are objects standing on their own: nothing worn or stuck on a character. No props for talk "
+        "about things that are not there.\n"
         + json.dumps({"brief": brief, "characters": people}, ensure_ascii=False)
     )
 
@@ -187,17 +188,19 @@ def fill_props(plan: list[Shot]) -> list[Shot]:
     return filled
 
 
-def grounded(props: list[str], text: str) -> list[str]:
+def grounded(props: list[str], text: str, people: tuple[str, ...] = ()) -> list[str]:
     """The writer's props that the story is really about: an object word of the prop (the last content word of each
     part split at "with/of/on…": "bowl" and "eggs" in "a bowl of eggs") must be said in the brief, a line or the
-    shot's action — an invented vase never gets drawn."""
+    shot's action — an invented vase never gets drawn. A prop naming a character ("a pancake on Tiko's head") is a
+    state of that character, not an object: it would be stood on the floor, so it is left out."""
     said = {word[:5] for word in re.findall(r"[a-z]{3,}", text.lower())}
     kept, seen = [], set()
     for prop in props[:4]:
         if len(kept) == 2:
             break
         clean = re.sub(r"\s+", " ", re.sub(r"[*_`#\"]+", "", prop)).strip(" .,")[:60]
-        if any(noun[:5] in said for noun in _nouns(clean)) and clean.lower() not in seen:
+        named = {word for word in re.findall(r"[a-z]+", clean.lower())} & {name.lower() for name in people}
+        if any(noun[:5] in said for noun in _nouns(clean)) and clean.lower() not in seen and not named:
             kept.append(clean)
             seen.add(clean.lower())
     return kept
@@ -264,7 +267,8 @@ def build(raw: dict, ids: list[str], *, two_shots: bool | None = None, look: str
             eyeline = look
         planned.setdefault(start, Shot(kind=kind, cast=visible, speaker=speaker, look=eyeline,
                                        location=shot.location.strip(), action=shot.action.strip(), render="pan_zoom",
-                                       props=grounded(shot.props, " ".join([brief_text, *lines, shot.action]))))
+                                       props=grounded(shot.props, " ".join([brief_text, *lines, shot.action]),
+                                                      tuple(cast.get(ident).name.split()[0] for ident in allowed))))
     if 0 not in planned:  # the first line always opens a shot: its speaker
         planned[0] = Shot(kind="close_up", cast=[speakers[0]], speaker=speakers[0],
                           look=look or sides.get(speakers[0]),

@@ -49,6 +49,7 @@ export default function StoryStudio({ openId = null }) {
   const [templates, setTemplates] = useState([])
   const [talking, setTalking] = useState('auto')
   const [seconds, setSeconds] = useState('')
+  const [draft, setDraft] = useState(true)
   const [s2vProblem, setS2vProblem] = useState(null)
   const [estimate, setEstimate] = useState(null)
   const [template, setTemplate] = useState('dialogue')
@@ -100,11 +101,11 @@ export default function StoryStudio({ openId = null }) {
   useEffect(() => {  // how long it will take here, from past stories' timings (debounced: the brief may say "20 s")
     const params = { cast_size: Math.max(1, chosen.length), brief: brief.slice(0, 1200), motion, music, expressive }
     if (seconds) params.seconds = seconds
-    const timer = setTimeout(() => Promise.all([api.storyEstimate({ ...params, talking }),
+    const timer = setTimeout(() => Promise.all([api.storyEstimate({ ...params, talking, draft }),
       api.storyEstimate({ ...params, talking: 'mouth' })])
       .then(([chosenWay, quick]) => setEstimate({ ...chosenWay, quick: quick.minutes })).catch(() => setEstimate(null)), 400)
     return () => clearTimeout(timer)
-  }, [chosen.length, brief, seconds, talking, motion, music, expressive])
+  }, [chosen.length, brief, seconds, talking, motion, music, expressive, draft])
 
   const toggle = (id) => setChosen((items) => items.includes(id) ? items.filter((item) => item !== id)
     : items.length >= 4 ? items : [...items, id])
@@ -112,7 +113,7 @@ export default function StoryStudio({ openId = null }) {
     setError('')
     try {
       const story = await api.startStory({ brief: brief.trim(), cast: chosen, motion, music, expressive,
-        template, series: show || undefined, talking, seconds: seconds ? Number(seconds) : undefined })
+        template, series: show || undefined, talking, seconds: seconds ? Number(seconds) : undefined, draft })
       setOpen(story.id)
       await refresh()
     } catch (e) { setError(e.message) }
@@ -174,6 +175,8 @@ export default function StoryStudio({ openId = null }) {
             title={s2vProblem || 'The voice drives lips, head and gestures (Wan S2V): about 4 minutes per second of dialogue'}>
             <option value="auto">{s2vProblem ? 'Quick (S2V unavailable)' : 'Natural (voice-driven, slow)'}</option>
             <option value="mouth">Quick (painted mouth)</option></select></label>
+          <label title="Camera moves and painted mouths first (minutes); render the slow AI motion once the story is right">
+            <input type="checkbox" checked={draft} onChange={(e) => setDraft(e.target.checked)} /> Quick draft first</label>
           <label><input type="checkbox" checked={music} onChange={(e) => setMusic(e.target.checked)} /> Score</label>
           <label><input type="checkbox" checked={expressive} onChange={(e) => setExpressive(e.target.checked)} />
             {' '}Expressive voices</label>
@@ -182,8 +185,12 @@ export default function StoryStudio({ openId = null }) {
           onClick={start}>{series ? `Make episode ${episode}` : 'Make the story'}</button>
         {estimate && <p className="muted small" title={'From stories made on this laptop (WSL at 12 GB)'
           + (estimate.basis ? ` and ${estimate.basis} recent one(s)` : '')}>
-          ⏱ About {estimate.minutes[0]}–{estimate.minutes[1]} min for a {estimate.seconds} s story: {estimate.shots} shots
-          {estimate.talking === 's2v'
+          ⏱ {estimate.draft ? 'Draft in about' : 'About'} {estimate.minutes[0]}–{estimate.minutes[1]} min for a
+          {' '}{estimate.seconds} s story: {estimate.shots} shots
+          {estimate.draft
+            ? `. The final version afterwards: about ${estimate.final_minutes[0]}–${estimate.final_minutes[1]} min`
+              + (estimate.talking === 's2v' ? ` (${estimate.talking_shots} voice-driven talking shots).` : '.')
+            : estimate.talking === 's2v'
             ? `, ${estimate.talking_shots} voice-driven talking shots (~${estimate.per_talking_shot} min each). `
               + `Quick (painted mouth) would take ${estimate.quick[0]}–${estimate.quick[1]} min.`
             : '.'}

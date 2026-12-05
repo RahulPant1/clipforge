@@ -17,6 +17,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFi
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 
+from .activity import Queue, activity
 from .config import settings
 from .events import job_events
 from .files import atomic_output
@@ -304,11 +305,46 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
             tts_state["v"] = tts.status()
         return tts_state["v"]
 
-    storyboard_jobs = StoryboardJobs()
-    studio_draft_jobs = StudioDraftJobs()
-    story_jobs = StoryJobs()
-    character_tasks = character_studio.Tasks()
-    explainer_jobs = ExplainerJobs()
+    background = Queue()  # ONE ordered queue for every kind of background job (activity.py)
+    storyboard_jobs = StoryboardJobs(queue=background)
+    studio_draft_jobs = StudioDraftJobs(queue=background)
+    story_jobs = StoryJobs(queue=background)
+    character_tasks = character_studio.Tasks(queue=background)
+    explainer_jobs = ExplainerJobs(queue=background)
+
+    def _story_detail(ident: str) -> dict:
+        record = story_jobs.get(ident)
+        return {"label": (record.get("result") or {}).get("title") or None, "progress": record.get("progress"),
+                "message": record.get("message"), "open": {"screen": "story", "id": ident}}
+
+    def _explainer_detail(ident: str) -> dict:
+        record = explainer_jobs.get(ident)
+        return {"progress": record.get("progress"), "message": record.get("stage"),
+                "open": {"screen": "explainer", "id": ident}}
+
+    def _character_detail(ident: str) -> dict:
+        record = character_tasks.get(ident)
+        return {"progress": record.get("progress"), "message": record.get("message"),
+                "open": {"screen": "characters", "id": record.get("target")}}
+
+    def _storyboard_detail(ident: str) -> dict:
+        record = storyboard_jobs.get(ident)
+        scenes = record.get("scenes") or []
+        done = sum(1 for scene in scenes if scene.get("status") in ("done", "ready", "failed"))
+        return {"progress": done / len(scenes) if scenes else None, "message": f"{done} of {len(scenes)} images",
+                "open": {"screen": "draft", "id": ident}}
+
+    def _studio_detail(ident: str) -> dict:
+        return {"message": "Writing the script and storyboard", "open": {"screen": "draft", "id": ident}}
+
+    details = {"story": _story_detail, "story_edit": _story_detail, "explainer": _explainer_detail,
+               "explainer_edit": _explainer_detail, "character": _character_detail,
+               "storyboard": _storyboard_detail, "studio": _studio_detail}
+
+    @app.get("/api/activity")
+    def get_activity() -> dict:
+        """Everything queued or running: video jobs (Worker) and the shared background queue, with positions."""
+        return {**activity(background, store.list(), details), "gpu_busy": GPU_LOCK.locked()}
 
     def gpu_work(fn, *, wait=False):
         """Run fn() holding GPU_LOCK with Gemma unloaded (8 GB: Whisper / TTS need the room). 409 while busy."""

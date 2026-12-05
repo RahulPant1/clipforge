@@ -9,7 +9,6 @@ import json
 import logging
 import re
 import time
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Lock
 from uuid import uuid4
@@ -54,8 +53,10 @@ def _write(path: Path, record: dict) -> None:
 
 
 class ExplainerJobs:
-    def __init__(self, make_fn=None, edit_fn=None):
-        self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="explainer")
+    def __init__(self, make_fn=None, edit_fn=None, queue=None):
+        from ..activity import Queue
+
+        self._queue = queue or Queue()  # create_app passes the one shared queue (activity.py)
         self._lock = Lock()
         self._make = make_fn
         self._edit = edit_fn
@@ -103,7 +104,7 @@ class ExplainerJobs:
                       "voice": voice, "landscape": landscape, "stage": "queued", "progress": 0.0,
                       "created": time.time(), "error": None, "result": None}
             _write(self.folder(ident) / "job.json", record)
-        self._pool.submit(self._process, ident, run)
+        self._queue.submit(self._process, ident, run, kind="explainer", ident=ident, label=record["title"])
         return record
 
     def _process(self, ident: str, run) -> None:
@@ -137,7 +138,8 @@ class ExplainerJobs:
                 raise ValueError("This explainer was made before editing existed. Make it again to edit it.")
             record.update(status="editing", stage="editing", progress=0.0, edit_error=None)
             _write(self.folder(ident) / "job.json", record)
-        self._pool.submit(self._process_edit, ident, change, run)
+        self._queue.submit(self._process_edit, ident, change, run, kind="explainer_edit", ident=ident,
+                           label=record.get("title", ""))
         return record
 
     def _process_edit(self, ident: str, change: dict, run) -> None:

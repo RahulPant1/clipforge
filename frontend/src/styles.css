@@ -841,3 +841,12 @@ main.rail-collapsed > aside { display: none; }
 .explainer-studio textarea { width: 100%; }
 .explainer-video { width: 100%; max-width: 720px; border-radius: 8px; background: #000; }
 .explainer-video.portrait { max-width: 300px; }
+
+/* Activity (components/Activity.jsx) */
+.voicebtn .badge { display: inline-block; min-width: 1.4em; margin-left: 0.4em; padding: 0 0.4em; border-radius: 1em;
+  background: var(--accent); color: var(--bg); font-size: 0.8em; text-align: center; }
+.activity-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem; }
+.activity-item { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.6rem 0.8rem;
+  border: 1px solid var(--line); border-radius: 8px; }
+.activity-item > div { flex: 1; }
+.activity-item.queued { opacity: 0.75; }

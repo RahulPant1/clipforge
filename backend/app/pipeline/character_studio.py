@@ -16,7 +16,6 @@ import re
 import subprocess
 import time
 import uuid
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
@@ -144,8 +143,10 @@ def with_voice(clip: Path, wav: Path, ident: str) -> Path:
 class Tasks:
     """Character Studio GPU work, one at a time. run(fn) wraps the GPU lock (main.gpu_work)."""
 
-    def __init__(self):
-        self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="characters")
+    def __init__(self, queue=None):
+        from ..activity import Queue
+
+        self._queue = queue or Queue()  # create_app passes the one shared queue (activity.py)
         self._lock = Lock()
         self._recover()
 
@@ -200,7 +201,8 @@ class Tasks:
             record = {"id": uuid.uuid4().hex[:10], "kind": kind, "target": target, "status": "queued",
                       "created": time.time(), "error": None, "result": None}
             self._save(record)
-        self._pool.submit(self._process, record, fn, run)
+        self._queue.submit(self._process, record, fn, run, kind="character", ident=record["id"],
+                           label=f"{kind.replace('_', ' ')}: {target}")
         return record
 
     def _process(self, record: dict, fn, run) -> None:

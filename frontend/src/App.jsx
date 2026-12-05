@@ -3,6 +3,7 @@ import { api } from './api.js'
 import History from './components/History.jsx'
 import BrandKit from './components/BrandKit.jsx'
 import BrandVoice from './components/BrandVoice.jsx'
+import Activity, { useActivity } from './components/Activity.jsx'
 import StoryStudio from './components/StoryStudio.jsx'
 import CharacterStudio from './components/CharacterStudio.jsx'
 import ExplainerStudio from './components/ExplainerStudio.jsx'
@@ -25,6 +26,7 @@ const REVOICE = 'revoice'
 const STORY = 'story'
 const CHARACTERS = 'characters'
 const EXPLAINER = 'explainer'
+const ACTIVITY = 'activity'
 const LEARN_VIDEO = 'learn-video'
 const creationPages = [null, VIDEO_SHORTS, REVOICE, SCRIPT_SHORT, LEARN_VIDEO, EXPLAINER]
 
@@ -108,6 +110,8 @@ function CreateHome({ onChoose, jobs, onDelete, onDraft, onStory, showCreate }) 
 }
 
 export default function App() {
+  const activity = useActivity()
+  const busyCount = activity ? activity.items.length : 0
   const [jobs, setJobs] = useState([])
   const [menuOpen, setMenuOpen] = useState(false)
   const [railCollapsed, setRailCollapsed] = useState(false)
@@ -174,6 +178,14 @@ export default function App() {
     setMenuOpen(false)
   }
 
+  const openActivity = (target) => {  // an Activity row → its screen
+    if (target.screen === 'job') navigate(target.id)
+    else if (target.screen === 'story') { navigate(STORY); setOpenStoryId(target.id) }
+    else if (target.screen === 'explainer') navigate(EXPLAINER)
+    else if (target.screen === 'characters') navigate(CHARACTERS)
+    else if (target.screen === 'draft') { navigate(SCRIPT_SHORT); setOpenDraftId(target.id) }
+  }
+
   const onDelete = async (id) => {
     try {
       await api.deleteJob(id)
@@ -209,6 +221,8 @@ export default function App() {
           <button className="btn ghost rail-toggle" onClick={() => setRailCollapsed(true)}>Hide project rail</button>
           <button className={`voicebtn ${creationPages.includes(selectedId) || selected ? 'on' : ''}`}
             onClick={() => { navigate(null); setShowCreate(false) }}>Projects</button>
+          <button className={`voicebtn ${selectedId === ACTIVITY ? 'on' : ''}`} onClick={() => navigate(ACTIVITY)}>
+            Activity{busyCount ? <span className="badge">{busyCount}</span> : ''}</button>
           <button className={`voicebtn ${selectedId === STORY ? 'on' : ''}`} onClick={() => navigate(STORY)}>Stories</button>
           <button className={`voicebtn ${selectedId === CHARACTERS ? 'on' : ''}`} onClick={() => navigate(CHARACTERS)}>Characters</button>
           <button className={`voicebtn ${selectedId === SPEECH ? 'on' : ''}`} onClick={() => navigate(SPEECH)}>Voice Library</button>
@@ -224,7 +238,9 @@ export default function App() {
           </nav>}
           {selectedId !== null && creationPages.includes(selectedId) &&
             <button className="btn sm ghost create-back" onClick={() => navigate(null)}>← Back to Projects</button>}
-          {selectedId === STORY ? (
+          {selectedId === ACTIVITY ? (
+            <Activity data={activity} onOpen={openActivity} />
+          ) : selectedId === STORY ? (
             <StoryStudio openId={openStoryId} />
           ) : selectedId === CHARACTERS ? (
             <CharacterStudio />

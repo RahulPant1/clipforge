@@ -19,6 +19,12 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         every save/delete bumps `version` → changes(since, timeout) feeds SSE)
                         + single Worker thread with task kinds: run | produce | render
   app/main.py           API routes under /api; create_app(pipeline=...) for tests
+  app/activity.py       ONE background Queue (single thread, FIFO across kinds) shared by StoryJobs, ExplainerJobs,
+                        StudioDraftJobs, StoryboardJobs, character_studio.Tasks (create_app passes it; each class
+                        still owns its records/endpoints; default = a private Queue, so tests construct them alone).
+                        activity() = video jobs (Worker/JobStore, its own thread) + queue entries (position, state) +
+                        per-kind details (progress, message, open target) → GET /api/activity → Activity.jsx (rail
+                        "Activity" with a count badge, polled every 4 s; Open jumps to the story/job/draft)
   app/events.py         SSE: job_events() → snapshot, then job/deleted events (coalesced, MIN_GAP), : ping
                         (GET /api/events = all jobs, /api/jobs/{id}/events = one). App.jsx: EventSource;
                         polls only while the stream is down

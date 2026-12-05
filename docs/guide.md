@@ -4,6 +4,11 @@ This guide follows the app. The rail on the left has **Projects**, **Stories**, 
 and **Brand**. **Projects** (or **+ New project**) shows six cards, one per section below, plus
 **Learn from a video** and **Continue working** for anything in progress.
 
+**Activity** in the rail lists everything running or waiting (video jobs, stories, explainers, Studio drafts,
+storyboard images, character steps) in the order it will run, with progress and an **Open** button. The badge shows
+how many. Background work runs one job at a time on the GPU, so a story queued behind an explainer starts when that
+finishes.
+
 - [1. Make shorts from a video](#1-make-shorts-from-a-video)
 - [2. Re-voice a recording](#2-re-voice-a-recording)
 - [3. Content Creation Studio](#3-content-creation-studio)

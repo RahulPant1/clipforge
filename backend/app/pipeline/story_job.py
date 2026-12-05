@@ -17,7 +17,6 @@ import os
 import re
 import subprocess
 import time
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from threading import Lock
@@ -998,8 +997,10 @@ def summary(out: Path) -> dict:
 class StoryJobs:
     """Background story jobs in data/stories/<id>/job.json (one at a time; `run` wraps the GPU lock)."""
 
-    def __init__(self, make_fn=None, edit_fn=None):
-        self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="story")
+    def __init__(self, make_fn=None, edit_fn=None, queue=None):
+        from ..activity import Queue
+
+        self._queue = queue or Queue()  # create_app passes the one shared queue (activity.py)
         self._lock = Lock()
         self._make = make_fn or make
         self._edit = edit_fn or edit
@@ -1051,7 +1052,7 @@ class StoryJobs:
             record = {"id": ident, "status": "queued", "brief": brief, "cast": cast_ids, "options": asdict(options),
                       "stage": "queued", "progress": 0.0, "message": "Waiting for the GPU", "created": time.time()}
             self._save(ident, record)
-        self._pool.submit(self._process, ident, run)
+        self._queue.submit(self._process, ident, run, kind="story", ident=ident, label=brief[:80])
         return record
 
     def edit(self, ident: str, change: dict, run) -> dict:
@@ -1063,7 +1064,9 @@ class StoryJobs:
             record.update(status="editing", stage="queued", progress=0.0, message="Waiting for the GPU",
                           edit_error=None)
             self._save(ident, record)
-        self._pool.submit(self._process_edit, ident, change, run)
+        title = (record.get("result") or {}).get("title") or record["brief"][:60]
+        self._queue.submit(self._process_edit, ident, change, run, kind="story_edit", ident=ident,
+                           label=f"{title}: {change.get('op')}")
         return record
 
     def _process_edit(self, ident: str, change: dict, run) -> None:

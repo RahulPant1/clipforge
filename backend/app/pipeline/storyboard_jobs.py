@@ -2,7 +2,6 @@
 import json
 import logging
 import re
-from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
 from uuid import uuid4
 
@@ -15,8 +14,10 @@ _PENDING = {"queued", "running"}
 
 
 class StoryboardJobs:
-    def __init__(self):
-        self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="storyboard")
+    def __init__(self, queue=None):
+        from ..activity import Queue
+
+        self._queue = queue or Queue()  # create_app passes the one shared queue (activity.py)
         self._lock = Lock()
         self._active = set()
 
@@ -80,7 +81,8 @@ class StoryboardJobs:
             ]}
             self._write(path, record)
             self._active.add(path)
-            self._pool.submit(self._process, path, record, requested, run, specs)
+            self._queue.submit(self._process, path, record, requested, run, specs, kind="storyboard",
+                               ident=draft_id, label=f"{draft.get('title') or 'Draft'}: {len(indexes)} image(s)")
             return json.loads(json.dumps(record))
 
     def _process(self, path, record, requested, run, specs=None):

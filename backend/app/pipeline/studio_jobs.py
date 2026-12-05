@@ -2,7 +2,6 @@
 import json
 import logging
 import re
-from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
 from uuid import uuid4
 
@@ -14,8 +13,10 @@ log = logging.getLogger(__name__)
 
 
 class StudioDraftJobs:
-    def __init__(self):
-        self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="studio-draft")
+    def __init__(self, queue=None):
+        from ..activity import Queue
+
+        self._queue = queue or Queue()  # create_app passes the one shared queue (activity.py)
         self._lock = Lock()
         self._active = set()
 
@@ -38,7 +39,8 @@ class StudioDraftJobs:
             record = {"id": ident, "status": "queued"}
             self._write(ident, record)
             self._active.add(ident)
-            self._pool.submit(self._process, ident, request, run)
+            self._queue.submit(self._process, ident, request, run, kind="studio", ident=ident,
+                               label=request.brief[:80])
             return record
 
     def get(self, ident):

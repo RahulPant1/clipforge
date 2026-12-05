@@ -139,6 +139,7 @@ def make(brief: str, cast_ids: list[str], out: Path, options: StoryOptions | Non
     _check_identity(planned, plan, everything, meta, options, report)
     _talk(planned, plan, everything, meta, options, report)
     timed("motion", began)
+    timings.update(planned.pop("s2v_timing", None) or {})
     _write(out / "story.json", planned)
 
     planned["music"] = ""
@@ -407,10 +408,14 @@ def _speak(planned: dict, plan, indices: list[int], meta: dict, edges: list[floa
             prompt = _with_faces(planned["prompts"][i], plan[i])
             prompt = f"{prompt.rstrip('. ')}. {talking.CARTOON}" if animated else prompt
             items.append((planned["images"][i], prompt, wav, edges[i + 1] - edges[i]))
+        began = time.monotonic()
         made = talking.speak_many(items, seed=planned["seed"] + 1000 * max(planned["revisions"][i] for i in indices),
                                   variant=max(planned["revisions"][i] for i in indices),
                                   progress=lambda k, r: report("motion", 0.45 + 0.3 * (k + 1) / len(indices),
                                                                f"Shot {indices[k] + 1} talking"))
+    planned["s2v_timing"] = {"s2v_s": round(time.monotonic() - began, 1),  # history for estimate()
+                             "s2v_footage_s": round(sum(item[3] for item in items), 2),
+                             "s2v_steps": settings.s2v_steps, "ram_gb": _ram_gb()}
     failed = []
     for i, item in zip(indices, made, strict=True):
         if "error" in item:
@@ -420,6 +425,71 @@ def _speak(planned: dict, plan, indices: list[int], meta: dict, edges: list[floa
             planned["motion"][i] = {"asset": item["asset"], "name": item["name"], "seconds": item["seconds"],
                                     "frames": item["frames"], "engine": "s2v"}
     return failed
+
+
+def _ram_gb() -> float | None:
+    try:
+        with open("/proc/meminfo", encoding="utf-8") as info:
+            return round(int(info.readline().split()[1]) / 1024 ** 2, 1)
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+# How long a story takes, from what stories took on this laptop (12 GB WSL, RTX 4060). Defaults = the runs measured
+# before timings.json recorded S2V on its own: "Cake Chaos" 6817 s of motion for 16.5 s of talking footage, the
+# Bolt/Miso re-run 5382 s for 10.2 s, Zara's test line 1073 s for 2.97 s — 361-520 s per second at 8 steps
+S2V_RATE_8 = 413.0  # seconds of S2V work per second of talking footage at 8 steps (median; retakes included)
+REST_SECONDS = 330.0  # writing + voices + pictures + music + cut + check (measured 253-379 s)
+LTX_SHOT, CAMERA_SHOT = 30.0, 5.0  # seconds of motion per shot: LTX (~300 s for 8-12 shots), parallax / push
+
+
+def history(root: Path) -> dict:
+    """Medians from finished stories' timings.json (each S2V rate scaled to the current S2V_STEPS)."""
+    rates, rest = [], []
+    for path in root.glob("*/timings.json"):
+        timing = _read(path, {})
+        rest.append(sum(value for key, value in timing.items()
+                        if key in ("story_s", "narration_s", "images_s", "music_s", "cut_s", "check_s")))
+        if timing.get("s2v_footage_s"):
+            rate = timing["s2v_s"] / timing["s2v_footage_s"]
+            rates.append(rate * settings.s2v_steps / (timing.get("s2v_steps") or 8))
+
+    def median(values):
+        values = sorted(value for value in values if value > 0)
+        return values[len(values) // 2] if values else None
+    return {"s2v_rate": median(rates), "rest": median(rest), "stories": len(rest), "s2v_stories": len(rates)}
+
+
+def estimate(seconds: int, cast_size: int, talking: str = "auto", motion: str = "ltx", music: bool = True,
+             expressive: bool = False, root: Path | None = None) -> dict:
+    """Minutes a story of `seconds` with `cast_size` characters will take here: (low, high) + what drives it."""
+    from . import animate, story
+
+    if talking == "auto":
+        from . import talking as talking_mod
+
+        talking = "s2v" if motion in animate.ENGINES and talking_mod.setup() is None else "mouth"
+    if motion not in animate.ENGINES:
+        talking = "mouth"
+    learned = history(root or StoryJobs.root())
+    lead = story.ESTABLISH if cast_size > 1 else 0.0
+    shots = max(4, min(14, round(seconds / 2.4) + 1 + max(0, cast_size - 2)))  # coverage: ~1 shot per 2.4 s
+    speaking = max(1, round(shots * (0.7 if cast_size > 1 else 0.9)))
+    rest = (learned["rest"] or REST_SECONDS) + (60 if expressive else 0) - (0 if music else 80)
+    if talking == "s2v":
+        rate = learned["s2v_rate"] or S2V_RATE_8 * settings.s2v_steps / 8
+        footage = max(1.0, seconds - lead) * 0.8  # silent reactions and the lead-in are not voice-driven
+        moving = rate * footage + LTX_SHOT * (shots - speaking)
+    elif motion in animate.ENGINES:
+        moving = LTX_SHOT * shots
+    else:
+        moving = CAMERA_SHOT * shots
+    total = rest + moving
+    return {"minutes": [max(1, round(total * 0.8 / 60)), max(2, round(total * 1.3 / 60))], "talking": talking,
+            "shots": shots, "talking_shots": speaking if talking == "s2v" else 0, "seconds": seconds,
+            "per_talking_shot": round(moving / speaking / 60) if talking == "s2v" else None,
+            "basis": learned["s2v_stories"] if talking == "s2v" and learned["s2v_rate"] else 0,
+            "ram_gb": _ram_gb()}
 
 
 IDENTITY_MIN = 0.75  # below: likely a different character (calibrated: another animated girl vs Zara = 0.738)

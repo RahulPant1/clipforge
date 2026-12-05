@@ -50,6 +50,7 @@ export default function StoryStudio({ openId = null }) {
   const [talking, setTalking] = useState('auto')
   const [seconds, setSeconds] = useState('')
   const [s2vProblem, setS2vProblem] = useState(null)
+  const [estimate, setEstimate] = useState(null)
   const [template, setTemplate] = useState('dialogue')
   const [shows, setShows] = useState([])
   const [show, setShow] = useState('')
@@ -95,6 +96,15 @@ export default function StoryStudio({ openId = null }) {
     const timer = setInterval(refresh, 3000)
     return () => clearInterval(timer)
   }, [busy])
+
+  useEffect(() => {  // how long it will take here, from past stories' timings (debounced: the brief may say "20 s")
+    const params = { cast_size: Math.max(1, chosen.length), brief: brief.slice(0, 1200), motion, music, expressive }
+    if (seconds) params.seconds = seconds
+    const timer = setTimeout(() => Promise.all([api.storyEstimate({ ...params, talking }),
+      api.storyEstimate({ ...params, talking: 'mouth' })])
+      .then(([chosenWay, quick]) => setEstimate({ ...chosenWay, quick: quick.minutes })).catch(() => setEstimate(null)), 400)
+    return () => clearTimeout(timer)
+  }, [chosen.length, brief, seconds, talking, motion, music, expressive])
 
   const toggle = (id) => setChosen((items) => items.includes(id) ? items.filter((item) => item !== id)
     : items.length >= 4 ? items : [...items, id])
@@ -170,6 +180,14 @@ export default function StoryStudio({ openId = null }) {
         </div>
         <button type="button" className="btn" disabled={!brief.trim() || chosen.length === 0}
           onClick={start}>{series ? `Make episode ${episode}` : 'Make the story'}</button>
+        {estimate && <p className="muted small" title={'From stories made on this laptop (WSL at 12 GB)'
+          + (estimate.basis ? ` and ${estimate.basis} recent one(s)` : '')}>
+          ⏱ About {estimate.minutes[0]}–{estimate.minutes[1]} min for a {estimate.seconds} s story: {estimate.shots} shots
+          {estimate.talking === 's2v'
+            ? `, ${estimate.talking_shots} voice-driven talking shots (~${estimate.per_talking_shot} min each). `
+              + `Quick (painted mouth) would take ${estimate.quick[0]}–${estimate.quick[1]} min.`
+            : '.'}
+        </p>}
         {error && <p className="banner error">{error}</p>}
       </section>
 

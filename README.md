@@ -24,7 +24,8 @@ The app opens on **Projects**, which has one card for each of these:
 Rough times on an RTX 4060 laptop:
 - A whiteboard explainer of 20–30 s takes about a minute.
 - A character from a description takes 1–2 minutes.
-- An animated story with talking characters can take up to an hour. Each talking shot takes about 5 minutes.
+- An animated story takes 5–10 minutes with quick painted mouths, and about 1–2 hours for 20 s with voice-driven
+  talking characters (about 13 minutes per talking shot). The story form shows an estimate before you start.
 
 ## Quick start
 

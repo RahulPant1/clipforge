@@ -378,3 +378,23 @@ def test_reaction_shots_with_a_face_get_a_camera_move_not_ai_motion(monkeypatch)
     bolt = Shot(kind="close_up", cast=["bolt"], speaker="bolt")
     assert story_job.camera_only(bolt, "mouth") and not story_job.camera_only(bolt, "s2v")
     assert not story_job.camera_only(Shot(kind="close_up", cast=["zara"], speaker="zara"), "mouth")
+
+
+def test_the_time_estimate_grows_with_length_and_learns_from_past_stories(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "s2v_steps", 6)
+    short = story_job.estimate(15, 2, "s2v", "ltx", root=tmp_path)
+    long = story_job.estimate(30, 2, "s2v", "ltx", root=tmp_path)
+    quick = story_job.estimate(20, 2, "mouth", "ltx", root=tmp_path)
+    assert short["minutes"][0] < long["minutes"][0] and long["shots"] > short["shots"]
+    assert quick["minutes"][1] < 15 and quick["talking_shots"] == 0  # painted mouths: minutes, not an hour
+    assert story_job.estimate(20, 2, "s2v", "parallax", root=tmp_path)["talking"] == "mouth"  # S2V needs AI motion
+    # "Cake Chaos" at 8 steps: 16.5 s of talking footage took 6817 s of motion (117 min in all)
+    monkeypatch.setattr(settings, "s2v_steps", 8)
+    cake = story_job.estimate(22, 2, "s2v", "ltx", root=tmp_path)
+    assert cake["minutes"][0] <= 117 <= cake["minutes"][1] and cake["basis"] == 0
+    folder = tmp_path / "abc"
+    folder.mkdir()
+    (folder / "timings.json").write_text(json.dumps({"story_s": 60, "images_s": 60, "s2v_s": 2000.0,
+                                                     "s2v_footage_s": 10.0, "s2v_steps": 8}))
+    learned = story_job.estimate(22, 2, "s2v", "ltx", root=tmp_path)  # this laptop got faster: 200 s per second
+    assert learned["basis"] == 1 and learned["minutes"][1] < cake["minutes"][0]

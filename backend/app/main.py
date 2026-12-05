@@ -944,6 +944,19 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
         except RuntimeError as error:
             raise HTTPException(409, str(error)) from None
 
+    @app.get("/api/stories/estimate")
+    def story_estimate(cast_size: int = Query(2, ge=1, le=4), seconds: int | None = Query(None, ge=10, le=45),
+                       brief: str = Query("", max_length=1200), talking: str = "auto", motion: str = "ltx",
+                       music: bool = True, expressive: bool = False) -> dict:
+        """How long a story will take on this machine (story_job.estimate, from past stories' timings)."""
+        from .pipeline import story as story_mod
+        from .pipeline import story_job
+
+        if talking not in ("auto", "s2v", "mouth"):
+            raise HTTPException(400, "talking is auto, s2v or mouth")
+        return story_job.estimate(story_mod.target_seconds(brief, seconds), cast_size, talking, motion, music,
+                                  expressive)
+
     @app.get("/api/story-templates")
     def story_templates() -> dict:
         from .pipeline import talking

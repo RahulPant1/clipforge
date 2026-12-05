@@ -339,6 +339,9 @@ Needs the Images and animation install. Also under **Stories** in the rail.
 - **Length:** pick 15, 20, 30 or 45 s on the form, or write "about 20 seconds" in the brief (default 20 s). The
   writer is told how many lines fit, and a draft that runs more than about 15 % over or short is written again.
   Every line costs about a second of its own, so short stories have few lines rather than tiny ones.
+- **Time estimate:** under **Make the story**, the form shows how long it will take on this laptop for the chosen
+  length, characters and talking mode, and what the quick painted mouth would take instead. It starts from
+  stories measured with WSL at 12 GB and learns from each new story's own timings.
 - **Edit one part of a story:** re-record or ✕ remove a line, regenerate a shot's image or motion, re-frame, cut, delete or
   add a shot, change a character's face, or switch an action sound. Only what the change touches is re-made.
   If an edit fails, the story stays as it was.

@@ -160,3 +160,31 @@ def test_cli_writes_clips_with_dates_and_stops_cleanly_when_nothing_is_complete(
     with pytest.raises(SystemExit) as code:
         cli.main()
     assert code.value.code == 2 and "no complete moment" in capsys.readouterr().out
+
+
+def test_judging_stops_once_enough_are_complete_and_choose_picks_the_same(monkeypatch):
+    from app.pipeline import judge
+
+    verdicts = {1: "needs_context", 2: "ready", 3: "reject", 4: "trim", 5: "ready", 6: "ready"}
+    judged = []
+
+    def review(segs, clip, llm, scenes=None):
+        judged.append(clip.index)
+        return ClipReview(verdict=verdicts[clip.index], start=clip.start, end=clip.end,
+                          fix=ClipFix(start=1.0, end=29.0) if verdicts[clip.index] == "trim" else None)
+
+    monkeypatch.setattr(judge, "review", review)
+
+    def candidates():  # listed by time, not by score: the early stop must go best first
+        return [_clip(i, score) for i, score in ((5, 5), (1, 9), (3, 7), (6, 4), (2, 8), (4, 6))]
+
+    full = candidates()
+    judge.review_all([], full, None)
+    early = candidates()
+    counts = judge.review_all([], early, None, enough=2)
+    assert judged[6:] == [1, 2, 3, 4] and counts == {"needs_context": 1, "ready": 1, "reject": 1, "trim": 1,
+                                                       "unjudged": 2}
+    assert autopilot.choose(early, 2)["approved"] == autopilot.choose(full, 2)["approved"] == [2, 4]
+    assert [c.start for c in early if c.index == 4] == [1.0]  # the trim was applied
+    few = candidates()
+    assert "unjudged" not in judge.review_all([], few, None, enough=5)  # not enough complete: every one judged

@@ -394,6 +394,7 @@ class Job(BaseModel):
     clips: list[Clip] = []
     narration: NarrationBatch | None = None
     autopilot: dict | None = None  # auto mode: what it chose, trimmed, fixed and left for you (autopilot.json)
+    timings: dict | None = None  # where each task's time went: {kind: {total_s, phases, ...}} (timings.json)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 

@@ -36,6 +36,9 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 .health.good .dot { background: var(--good); }
 .health.bad { color: var(--bad); }
 .banner.error { background: #3a1518; color: #ffb3b3; padding: 10px 14px; border-radius: 10px; margin-bottom: 12px; cursor: default; overflow-wrap: anywhere; }
+.job-timings { margin: -4px 0 12px; }
+.job-timings summary { cursor: pointer; }
+.job-timings ul { margin: 6px 0 0; padding-left: 18px; }
 
 main { display: grid; grid-template-columns: 280px 1fr; gap: 18px; align-items: start; }
 @media (max-width: 900px) { main { grid-template-columns: 1fr; } }

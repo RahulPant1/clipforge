@@ -115,10 +115,22 @@ def status() -> dict:
 
 def _flags(low_memory: bool, video: bool) -> list[str]:
     if low_memory:
-        return ["--disable-dynamic-vram", "--lowvram", "--reserve-vram", "1.5"]
-    if video:  # the LTX trials: dynamic VRAM, 1.5 GB headroom, nothing cached in RAM
-        return ["--enable-dynamic-vram", "--reserve-vram", "1.5", "--cache-none"]
-    return []
+        flags = ["--disable-dynamic-vram", "--lowvram", "--reserve-vram", "1.5"]
+    elif video:  # the LTX trials: dynamic VRAM, 1.5 GB headroom, nothing cached in RAM
+        flags = ["--enable-dynamic-vram", "--reserve-vram", "1.5", "--cache-none"]
+    else:
+        flags = []
+    if sage_attention():
+        flags.append("--use-sage-attention")
+    return flags + settings.comfyui_extra_flags.split()
+
+
+def sage_attention() -> bool:
+    """SageAttention for ComfyUI's attention layers (COMFYUI_SAGE): auto = when the package is in its venv."""
+    if settings.comfyui_sage in ("on", "off"):
+        return settings.comfyui_sage == "on"
+    venv = settings.comfyui_dir.expanduser() / "venv/lib"
+    return any(venv.glob("python3*/site-packages/sageattention/__init__.py"))
 
 
 @contextmanager

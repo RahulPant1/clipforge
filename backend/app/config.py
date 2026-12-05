@@ -11,6 +11,12 @@ class Settings(BaseSettings):
     data_dir: Path = Path("data")
     broll_dir: Path | None = None  # local MP4 library (defaults to data/broll)
     comfyui_dir: Path = Path.home() / ".local/share/clipforge-comfy-benchmark"
+    # SageAttention (BSD-3, INT8 attention in Triton; scripts/setup_comfyui_sage.sh): auto = on when installed in
+    # ComfyUI's venv. OFF by default: ComfyUI's LTX code never uses it (guided attention has masks: frames were
+    # bit-identical, 53.7 vs 52.8 s); Wan S2V would, untested (roadmap: S2V memory flags trial).
+    # comfyui_extra_flags: more ComfyUI command-line flags, space-separated (trials)
+    comfyui_sage: str = "off"  # auto | on | off
+    comfyui_extra_flags: str = ""
     # LivePortrait (MIT) for character expressions: code checkout lp/ + weights/ (scripts/setup_liveportrait.sh)
     liveportrait_dir: Path = Path.home() / ".local/share/liveportrait"
     kokoro_dir: Path = Path.home() / ".local/share/clipforge-kokoro"

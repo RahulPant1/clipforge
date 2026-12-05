@@ -183,3 +183,24 @@ export const scriptLines = (text) => (text || '').trim().split(/(?<=[.!?。！�
     }
     return current ? [...lines, current] : lines
   })
+
+// "45 s", "3 min 05 s"
+export const took = (s) => {
+  const t = Math.round(s || 0)
+  return t >= 60 ? `${Math.floor(t / 60)} min ${String(t % 60).padStart(2, '0')} s` : `${t} s`
+}
+
+const TASKS = { run: 'Find clips', produce: 'Create shorts', render: 'Re-render', learn: 'Study notes',
+  restore: 'Restore source', narrate: 'Narration' }
+
+// Job.timings (backend pipeline/timing.py) → one line per task: total, then its phases largest first.
+export function timingLines(timings) {
+  return Object.entries(timings || {}).filter(([, t]) => t && typeof t.total_s === 'number').map(([kind, t]) => {
+    const phases = Object.entries(t.phases || {}).filter(([, s]) => s >= 0.5).sort((a, b) => b[1] - a[1])
+      .map(([name, s]) => `${name} ${took(s)}`)
+    if (t.other_s >= 0.5) phases.push(`other ${took(t.other_s)}`)
+    const load = t.included?.model_load
+    return { kind, label: TASKS[kind] || kind, total: took(t.total_s), failed: t.ok === false,
+      detail: phases.join(' · ') + (load >= 0.5 ? ` (incl. loading the model ${took(load)})` : '') }
+  })
+}

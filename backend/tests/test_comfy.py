@@ -223,3 +223,18 @@ def test_a_refused_workflow_and_a_timeout(monkeypatch):
     assert ("post", "interrupt", None) in session.calls  # the GPU work is stopped, not left running
     with pytest.raises(ValueError, match="no save node"):
         comfy.Comfy(Session(), "http://comfy").run(comfy.Graph())
+
+
+def test_flags_add_sage_attention_when_installed_and_extra_flags(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "comfyui_dir", tmp_path)
+    assert comfy._flags(False, True) == ["--enable-dynamic-vram", "--reserve-vram", "1.5", "--cache-none"]
+    package = tmp_path / "venv/lib/python3.12/site-packages/sageattention"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("")
+    assert comfy._flags(False, False) == []  # off by default
+    monkeypatch.setattr(settings, "comfyui_sage", "auto")
+    assert comfy._flags(False, False) == ["--use-sage-attention"]  # auto: installed → on
+    monkeypatch.setattr(settings, "comfyui_sage", "off")
+    monkeypatch.setattr(settings, "comfyui_extra_flags", "--fast-disk  --fast")
+    assert comfy._flags(True, False) == ["--disable-dynamic-vram", "--lowvram", "--reserve-vram", "1.5",
+                                         "--fast-disk", "--fast"]

@@ -66,6 +66,11 @@ A job moves through three tabs: **Review source** (Source · Transcript · Pick 
   are moved to the other position when that one is clear of faces;
 - a banner on the job says what it chose, trimmed and fixed; anything left appears in **Activity → Needs you**.
 
+**Time taken** (under the job's banners) shows how long the last run of each task took: finding clips, creating
+shorts, a re-render. Open it to see where the time went: download, transcription, scene index, picking, judging,
+rendering, posts, covers and checks. Model loading time is shown separately. The same numbers are kept in the
+job folder's `timings.json`.
+
 | Tab | What you do |
 |---|---|
 | **Source** | Watch the video. If the download failed, fix the cause and **↻ Retry**, or use a local file |

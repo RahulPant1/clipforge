@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
 import SourceArchived from './SourceArchived.jsx'
-import { defaultStep, isBusy, overallProgress, stepStates } from '../util.js'
+import { defaultStep, isBusy, overallProgress, stepStates, timingLines } from '../util.js'
 import ExportPreview from './ExportPreview.jsx'
 import LearnStep from './steps/LearnStep.jsx'
 import PickStep from './steps/PickStep.jsx'
@@ -134,6 +134,7 @@ export default function Workspace({ job, onChanged }) {
       )}
       {job.error && !busy && <div className="banner error">⚠ {job.error}</div>}
       {!busy && <AutopilotBanner summary={job.autopilot} />}
+      {!busy && <JobTimings timings={job.timings} />}
       {job.narration && (
         <details className="card" aria-label="Narration queue">
           <summary>Narration queue · {Object.values(job.narration.items).filter((item) => item.status === 'ready').length}
@@ -185,6 +186,18 @@ export default function Workspace({ job, onChanged }) {
       </div>
       </div>
     </div>
+  )
+}
+
+// Where the last run of each task spent its time (backend pipeline/timing.py → Job.timings).
+function JobTimings({ timings }) {
+  const lines = timingLines(timings)
+  if (!lines.length) return null
+  return (
+    <details className="job-timings muted small">
+      <summary>Time taken: {lines.map((l) => `${l.label} ${l.total}${l.failed ? ' (failed)' : ''}`).join(' · ')}</summary>
+      <ul>{lines.map((l) => <li key={l.kind}><b>{l.label}</b> {l.total}: {l.detail || 'no phases recorded'}</li>)}</ul>
+    </details>
   )
 }
 

@@ -26,6 +26,16 @@ def _raise_for_ollama_error(r: requests.Response) -> None:
     raise RuntimeError(f"Ollama {r.status_code}: {detail or r.reason}")
 
 
+def _note_durations(data: dict) -> None:
+    """Ollama's own clock (nanoseconds) → the job's timings: time in the model, and how much of it was loading."""
+    from . import timing
+
+    for field, name in (("total_duration", "model"), ("load_duration", "model_load")):
+        value = data.get(field)
+        if isinstance(value, int | float):
+            timing.note(name, value / 1e9)
+
+
 class OllamaClient:
     def __init__(self, url: str | None = None, model: str | None = None):
         self.url = (url or settings.ollama_url).rstrip("/")
@@ -51,6 +61,7 @@ class OllamaClient:
         r = requests.post(f"{self.url}/api/chat", json=body, timeout=settings.ollama_timeout)
         _raise_for_ollama_error(r)
         data = r.json()
+        _note_durations(data)
         if data.get("done_reason") == "length":  # thinking + answer hit num_ctx: content is cut off or empty
             raise RuntimeError(f"Gemma ran out of context (num_ctx={settings.ollama_num_ctx}) before finishing "
                                f"its answer — raise OLLAMA_NUM_CTX or lower WINDOW_SECONDS")

@@ -365,14 +365,24 @@ def review(segs: list[Segment], clip: Clip, llm: LLM | None, scenes: list | None
 
 
 def review_all(segs: list[Segment], clips: list[Clip], llm: LLM | None, on_progress=None,
-               scenes: list | None = None) -> dict:
-    """Every candidate (in place) → counts per verdict, for the trace."""
+               scenes: list | None = None, enough: int | None = None) -> dict:
+    """Every candidate (in place) → counts per verdict, for the trace. enough=n (auto mode): candidates are judged
+    best first and judging stops once n are complete (ready/trim) — the autopilot approves the best n complete ones,
+    so the rest could not change its choice. Those keep review None and count as "unjudged"."""
+    from .highlights import rank
+
+    order = sorted(clips, key=lambda c: -rank(c)) if enough else clips
     counts: dict[str, int] = {}
-    for i, c in enumerate(clips):
+    complete = 0
+    for i, c in enumerate(order):
+        if enough and complete >= enough:
+            counts["unjudged"] = len(order) - i
+            break
         if on_progress:
-            on_progress(i / max(len(clips), 1), f"Checking clip {i + 1}/{len(clips)}")
+            on_progress(i / max(len(order), 1), f"Checking clip {i + 1}/{len(order)}")
         c.review = review(segs, c, llm, scenes)
         counts[c.review.verdict] = counts.get(c.review.verdict, 0) + 1
+        complete += c.review.verdict in ("ready", "trim")
     return counts
 
 

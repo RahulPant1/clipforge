@@ -555,12 +555,20 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         autopilot.json → Job.autopilot {asked, approved, trimmed, fixed, needs_you} → Workspace banner
                         + Activity "Needs you". No verdicts (judge off / no-speech) → prepare's top N as before.
                         Library shorts (27): bottom captions covered 11 % of a face on 3, middle worse on all 3
+                        Speed (auto mode only): judging goes best first and stops at N complete (review_all(enough=);
+                        the rest stay unjudged — same choice); the model stays loaded from selection to the posts
+                        (prepare(keep_loaded=), run_pipeline unloads on every way out)
     levels.py           every rendered short (render._encode, feed versions + previews too) → SHORTS_LOUDNESS_LUFS
                         -14: EBU R128 measure, then volume=<gain>dB + alimiter (-2.5 dBFS ≈ -1.5 dBTP after AAC) on
                         the AUDIO only (video stream copied, bit-identical), boost ≤ MAX_BOOST 12 dB, left alone
                         within 0.7 dB with safe peaks. Library shorts were -26 to -7 LUFS, peaks to +0.6 dBTP
     orchestrator.py     prepare() → [review in UI] → produce(); render_one(); run_pipeline() = auto mode (autopilot).
-                        `Steps` dataclass makes phases injectable (tests use fakes)
+                        `Steps` dataclass makes phases injectable (tests use fakes). produce() makes covers in a
+                        thread while the model writes posts (renders are done: nobody else uses the face detector)
+    timing.py           where a video job's time goes: Worker._run records each task (ContextVar clock), phase(name)
+                        blocks in ingest/prepare/produce/run_pipeline (an inner phase counts once), Ollama's
+                        total/load durations as "included" notes → timings.json {kind: {total_s, phases, other_s,
+                        included, ok}} + Job.timings → Workspace "Time taken". No recording = no-op (CLI, tests)
   tests/                pytest; FakeLLM in conftest; real-ffmpeg render test
 frontend/               React 18 + Vite (JSX, no TS). /api proxied to :8000
   src/components/Workspace.jsx   6-step stepper: Source → Transcript → Pick clips → Shorts → Posts → Publish
@@ -1269,6 +1277,15 @@ still vs S2V frames): the cute look exists in the design sheet and the composed 
   check passed. Found: camera moves dropped their file name, so no mouth was painted (fixed: engine "camera" keeps
   it, identity check skipped); the writer made "a pancake on Tiko's head" a prop (grounded() now drops props naming a
   character). The final render itself (S2V) was not run in this test.
+  [ ] **IMPORTANT, next: S2V memory flags trial.** Cake Chaos's S2V shots took 468-1857 s each, while its LTX shots
+  took 25-56 s. Motion was 6817 s of the story's ~7050 s. The likely cause is swapping: the 14B model plus its text
+  encoder do not fit in WSL's RAM. Try ComfyUI's `--fast-disk`, which streams weights from the NVMe instead of
+  holding them in RAM, and `--fast`, the Ada fp8/fp16 paths, which "may reduce quality". Use the same line and seed
+  as data/story-tests/s2v-steps. Compare wall time, WSL swap peak, Windows free RAM and frames side by side. Adopt a
+  flag in comfy._flags(video=True) only if the frames hold. Also try COMFYUI_SAGE=on in the same trial. SageAttention
+  1.0.6 is installed in ComfyUI's venv (scripts/setup_comfyui_sage.sh). Wan's self-attention uses it. LTX never
+  does: ComfyUI passes low_precision_attention=False for guided attention, so frames were bit-identical, 53.7 vs
+  52.8 s. COMFYUI_EXTRA_FLAGS="--fast-disk" etc. passes the other flags without a code change.
 - [ ] **Captions over faces** still fail on one shot in ~8 (11 %): S2V close-ups move the head more than stills.
 
 ### Characters from photos (user request, 2026-12-03; built 2026-12-03 — characters.py, character_studio.py)

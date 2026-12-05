@@ -9,6 +9,7 @@ produce: render approved clips → generate optional posts and covers
 """
 import json
 import logging
+import threading
 from collections.abc import Callable
 from contextlib import nullcontext
 from dataclasses import dataclass
@@ -16,7 +17,7 @@ from pathlib import Path
 
 from ..config import settings
 from ..models import Clip, LearnNotes, Segment, Stage
-from . import hinglish, inserts, judge, learn, scenes, transcript_edit
+from . import hinglish, inserts, judge, learn, scenes, timing, transcript_edit
 from .content import ContentContext, clip_text, generate_all, load_meta, write_posts_md
 from .cover import make_cover
 from .download import download
@@ -51,8 +52,9 @@ def ingest(source: str, job_dir: Path, report: Reporter, llm: LLM,
 
     if source.startswith(("http://", "https://")) and not (job_dir / "source.mp4").is_file():
         report(Stage.downloading, 0, "Getting source video")
-    video = source_for(source, job_dir, lambda url, staged: download(
-        url, staged, lambda p, m: report(Stage.downloading, p, m)))
+    with timing.phase("download"):
+        video = source_for(source, job_dir, lambda url, staged: download(
+            url, staged, lambda p, m: report(Stage.downloading, p, m)))
 
     def build_transcript(staged: Path) -> None:
         llm.unload()  # Whisper may need the memory held by a previous interactive model call.
@@ -62,17 +64,22 @@ def ingest(source: str, job_dir: Path, report: Reporter, llm: LLM,
         if not (staged / "transcript.json").exists():
             transcript_edit.save(staged, raw)
 
-    restore_transcript(video, job_dir, build_transcript, whisper_model=whisper_model)
-    segs = load_segments(job_dir)
-    if romanize and segs and hinglish.romanize(job_dir):  # Hindi in Devanagari → Hinglish before anything reads it
-        report(Stage.transcribing, 1.0, "Hindi → Hinglish (Latin letters)")
-        segs = transcript_edit.load(job_dir)
+    with timing.phase("transcribe"):
+        restore_transcript(video, job_dir, build_transcript, whisper_model=whisper_model)
+        segs = load_segments(job_dir)
+        if romanize and segs and hinglish.romanize(job_dir):  # Hindi in Devanagari → Hinglish before anything reads it
+            report(Stage.transcribing, 1.0, "Hindi → Hinglish (Latin letters)")
+            segs = transcript_edit.load(job_dir)
     return video, segs, probe_duration(video)
 
 
 def prepare(source: str, job_dir: Path, num_clips: int, report: Reporter,
             llm: LLM | None = None, candidates: int | None = None, topic: str = "",
-            romanize: bool = False, *, whisper_model: str | None = None) -> list[Clip]:
+            romanize: bool = False, *, whisper_model: str | None = None,
+            judge_until: int | None = None, keep_loaded: bool = False) -> list[Clip]:
+    """judge_until=n: stop judging once n candidates are complete (auto mode, judge.review_all(enough=)).
+    keep_loaded: leave the model in memory when selection succeeds (auto mode: stat cards and posts follow the
+    renders, which need no GPU memory to speak of — saves a reload, ~13 s measured). A failure still unloads."""
     llm = llm or OllamaClient()
     video, segs, duration = ingest(source, job_dir, report, llm, romanize,
                                    **({"whisper_model": whisper_model} if whisper_model else {}))
@@ -85,19 +92,25 @@ def prepare(source: str, job_dir: Path, num_clips: int, report: Reporter,
     try:
         if no_speech:
             report(Stage.selecting, 0, "Hardly any speech: finding highlights in the sound and picture")
-            clips = select_no_speech(video, num_clips, llm, on_select, keep=candidates or num_clips,
-                                     title=load_meta(job_dir).get("title", ""), cache=job_dir / "signals.json",
-                                     trace=trace, topic=topic)
+            with timing.phase("select"):
+                clips = select_no_speech(video, num_clips, llm, on_select, keep=candidates or num_clips,
+                                         title=load_meta(job_dir).get("title", ""), cache=job_dir / "signals.json",
+                                         trace=trace, topic=topic)
         else:
             seen = scene_lines(video, job_dir, llm, report, trace)
             base = 0.4 if seen is not None else 0.0  # the scene pass had the first part of the bar
             report(Stage.selecting, base, f"Asking Gemma for moments about “{topic}”" if topic
                    else "Asking Gemma for highlights")
-            clips = select_highlights(segs, num_clips, llm, lambda p, m: on_select(base + (1 - base) * p, m),
-                                      keep=candidates or num_clips, trace=trace, topic=topic,
-                                      **({"scenes": seen} if seen else {}))  # only when there are any
-            judge_clips(segs, clips, num_clips, llm, report, trace, scenes=seen or None)
-    finally:
+            with timing.phase("select"):
+                clips = select_highlights(segs, num_clips, llm, lambda p, m: on_select(base + (1 - base) * p, m),
+                                          keep=candidates or num_clips, trace=trace, topic=topic,
+                                          **({"scenes": seen} if seen else {}))  # only when there are any
+            with timing.phase("judge"):
+                judge_clips(segs, clips, num_clips, llm, report, trace, scenes=seen or None, enough=judge_until)
+    except BaseException:
+        llm.unload()
+        raise
+    if not keep_loaded:
         llm.unload()
     if not clips and 0 < duration <= settings.max_clip_seconds:
         clips = [whole_video_clip(duration, trace, load_meta(job_dir).get("title", ""))]
@@ -123,8 +136,9 @@ def learn_pipeline(source: str, job_dir: Path, report: Reporter, llm: LLM | None
     try:
         if settings.scene_index != "off":  # screens/slides: what's shown is part of what's taught
             scene_lines(video, job_dir, llm, report, {})
-        notes = learn.build(segs, llm, duration, meta.get("title", ""),
-                            lambda p, m: report(Stage.writing, p, m))
+        with timing.phase("notes"):
+            notes = learn.build(segs, llm, duration, meta.get("title", ""),
+                                lambda p, m: report(Stage.writing, p, m))
     finally:
         llm.unload()
     learn.save(notes, job_dir, meta.get("url", ""))
@@ -133,14 +147,14 @@ def learn_pipeline(source: str, job_dir: Path, report: Reporter, llm: LLM | None
 
 
 def judge_clips(segs: list[Segment], clips: list[Clip], n: int, llm: LLM, report: Reporter, trace: dict,
-                scenes: list | None = None) -> None:
+                scenes: list | None = None, enough: int | None = None) -> None:
     """Clip judge on every candidate while Gemma is loaded (judge.py); a rejected pre-approved clip gives its place
     to the best spare that isn't rejected. Never fails prepare."""
     if not settings.judge_enabled or not clips or not any(s.words for s in segs):
         return
     try:
         counts = judge.review_all(segs, clips, llm, lambda p, m: report(Stage.selecting, 0.9 + 0.1 * p, m),
-                                  scenes=scenes)
+                                  scenes=scenes, enough=enough)
         trace["judge"] = {"verdicts": counts, "swapped": judge.rebalance(clips, n), "scenes": bool(scenes),
                           "validation": None,
                           "clips": [{"start": c.start, "end": c.end, "verdict": c.review.verdict,
@@ -169,8 +183,9 @@ def scene_lines(video: Path, job_dir: Path, llm: LLM, report: Reporter, trace: d
     if settings.scene_index == "off":
         return None
     try:
-        index = scenes.build(video, job_dir, llm, lambda p, m: report(Stage.selecting, 0.4 * p, m),
-                             title=load_meta(job_dir).get("title", ""))
+        with timing.phase("scenes"):
+            index = scenes.build(video, job_dir, llm, lambda p, m: report(Stage.selecting, 0.4 * p, m),
+                                 title=load_meta(job_dir).get("title", ""))
     except Exception as e:
         log.exception("scene index failed — selecting from the transcript only")
         trace["scene_index"] = {"mode": "failed", "reason": str(e)[:300]}
@@ -204,7 +219,7 @@ def produce(job_dir: Path, clips: list[Clip], report: Reporter, llm: LLM | None 
 
     need_cards = [c for c in todo if not c.inserts_checked] if settings.inserts_suggest else []
     if need_cards and settings.inserts_auto:  # Approved cards affect the video itself.
-        with model_lock or nullcontext():
+        with model_lock or nullcontext(), timing.phase("stat cards"):
             try:
                 for i, clip in enumerate(need_cards, 1):
                     report(Stage.rendering, 0.0, f"Short {clip.index}: stat cards ({i}/{len(need_cards)})")
@@ -220,7 +235,8 @@ def produce(job_dir: Path, clips: list[Clip], report: Reporter, llm: LLM | None 
     for i, clip in enumerate(to_render):
         report(Stage.rendering, i / len(to_render), f"Rendering short {clip.index} ({i + 1}/{len(to_render)})")
         try:
-            clip.file = render_clip(video, clip, segs, job_dir)
+            with timing.phase("render"):
+                clip.file = render_clip(video, clip, segs, job_dir)
             rendered.add(clip.index)
         except Exception as e:
             log.exception("render failed for clip %s", clip.index)
@@ -229,32 +245,54 @@ def produce(job_dir: Path, clips: list[Clip], report: Reporter, llm: LLM | None 
             on_clip(clip)
 
     need_posts = [c for c in todo if not c.content] if settings.content_enabled else []
-    if need_posts or need_cards:
-        meta, history = load_meta(job_dir), get_history()
-        with model_lock or nullcontext():
-            try:
-                for i, clip in enumerate(need_cards, 1):
-                    report(Stage.writing, 0.0, f"Short {clip.index}: stat cards ({i}/{len(need_cards)})")
-                    suggest_cards(clip, segs, llm)
-                for i, clip in enumerate(need_posts):
-                    ctx = ContentContext(clip=clip, text=clip_text(segs, clip), video_title=meta.get("title", ""),
-                                         channel=meta.get("channel", ""), url=meta.get("url", ""))
-                    clip.content = generate_all(
-                        ctx, llm, history, job_dir,
-                        lambda p, m, i=i, n=clip.index: report(
-                            Stage.writing, (i + p) / len(need_posts), f"Short {n}: {m}"))
-                    write_posts_md(clip, job_dir)
-                    if on_clip:
-                        on_clip(clip)
-            finally:
-                if settings.unload_llm_after_job:
-                    llm.unload()
-
-    for clip in todo:
-        if clip.file and (clip.index in rendered or not clip.cover or (settings.quote_cards and not clip.quote_cards)):
-            cover_for(video, clip, job_dir)
+    # covers + quote cards (CPU: frames, cut-out) are made while the model writes the posts (GPU): measured 30 s of
+    # covers and 49 s of posts for 4 shorts, one after the other. Renders are done, so nothing else uses the face
+    # detector meanwhile; on_clip snapshots may miss a cover, the job's final save has it.
+    need_covers = [c for c in todo if c.file and (c.index in rendered or not c.cover
+                                                   or (settings.quote_cards and not c.quote_cards))]
+    covers = threading.Thread(target=_covers, args=(video, need_covers, job_dir, timing.current()),
+                              name="covers", daemon=True)
+    covers.start()
+    try:
+        if need_posts or need_cards:
+            meta, history = load_meta(job_dir), get_history()
+            with model_lock or nullcontext():
+                try:
+                    for i, clip in enumerate(need_cards, 1):
+                        report(Stage.writing, 0.0, f"Short {clip.index}: stat cards ({i}/{len(need_cards)})")
+                        with timing.phase("stat cards"):
+                            suggest_cards(clip, segs, llm)
+                    for i, clip in enumerate(need_posts):
+                        ctx = ContentContext(clip=clip, text=clip_text(segs, clip), video_title=meta.get("title", ""),
+                                             channel=meta.get("channel", ""), url=meta.get("url", ""))
+                        with timing.phase("posts"):
+                            clip.content = generate_all(
+                                ctx, llm, history, job_dir,
+                                lambda p, m, i=i, n=clip.index: report(
+                                    Stage.writing, (i + p) / len(need_posts), f"Short {n}: {m}"))
+                            write_posts_md(clip, job_dir)
+                        if on_clip:
+                            on_clip(clip)
+                finally:
+                    if settings.unload_llm_after_job:
+                        llm.unload()
+    finally:  # what is left of the covers once the posts are written (all of them when there were none)
+        with timing.phase("covers"):
+            covers.join()
     report(Stage.done, 1.0, f"{sum(1 for c in todo if c.file)} shorts ready")
     return clips
+
+
+def _covers(video: Path, clips: list[Clip], job_dir: Path, clock: timing.Clock | None) -> None:
+    """Background thread of produce(): cover + quote cards per short. Its time is noted as "covers (alongside)",
+    included in the phases running meanwhile (posts), not a phase of its own."""
+    import time
+
+    began = time.monotonic()
+    for clip in clips:
+        cover_for(video, clip, job_dir)
+    if clock is not None and clips:
+        clock.notes["covers (alongside)"] = clock.notes.get("covers (alongside)", 0.0) + time.monotonic() - began
 
 
 def suggest_cards(clip: Clip, segs: list[Segment], llm: LLM) -> None:
@@ -296,12 +334,20 @@ def run_pipeline(source: str, job_dir: Path, num_clips: int, report: Reporter,
     """Auto mode = the autopilot (autopilot.py): 2×N candidates → the best N complete ones (judge trims applied) →
     render + posts → every short checked, captions moved off a face where the other position is clear →
     autopilot.json (what it chose, fixed and left for you). Nothing complete → NeedsReview (the job waits in
-    review instead of rendering cut-off clips)."""
+    review instead of rendering cut-off clips). The model stays loaded from selection to the posts."""
+    llm = llm or OllamaClient()
+    try:
+        return _autopilot_run(source, job_dir, num_clips, report, llm, topic, romanize, on_clip, whisper_model)
+    finally:
+        llm.unload()  # kept loaded from selection to the posts; never left behind (no-op when already gone)
+
+
+def _autopilot_run(source, job_dir, num_clips, report, llm, topic, romanize, on_clip, whisper_model) -> list[Clip]:
     from . import autopilot
 
-    llm = llm or OllamaClient()
     clips = prepare(source, job_dir, num_clips, report, llm, candidates=num_clips * CANDIDATE_FACTOR, topic=topic,
-                    romanize=romanize, **({"whisper_model": whisper_model} if whisper_model else {}))
+                    romanize=romanize, judge_until=num_clips, keep_loaded=True,
+                    **({"whisper_model": whisper_model} if whisper_model else {}))
     summary = autopilot.choose(clips, num_clips)
     if not summary["approved"]:
         summary["needs_you"] = [{"index": None, "text": "No complete moment found: pick the clips yourself"}]
@@ -310,8 +356,9 @@ def run_pipeline(source: str, job_dir: Path, num_clips: int, report: Reporter,
     clips = produce(job_dir, clips, report, llm, on_clip=on_clip)
     if not any(c.file for c in clips):
         raise RuntimeError("All renders failed: " + "; ".join(c.render_error or "" for c in clips)[:300])
-    summary["fixed"] = autopilot.check_and_fix(job_dir, clips, render_one,
-                                               lambda p, m: report(Stage.rendering, p, m))
+    with timing.phase("checks"):  # incl. re-renders with the captions moved
+        summary["fixed"] = autopilot.check_and_fix(job_dir, clips, render_one,
+                                                   lambda p, m: report(Stage.rendering, p, m))
     summary["needs_you"] = autopilot.needs_you(summary, clips)
     autopilot.write(job_dir, summary)
     return clips

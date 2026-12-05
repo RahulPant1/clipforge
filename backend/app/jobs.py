@@ -16,6 +16,7 @@ from pathlib import Path
 from .config import settings
 from .files import atomic_output
 from .models import Clip, Job, JobMode, JobStatus, NarrationBatch, NarrationItem, Stage, WhisperChoice
+from .pipeline import timing
 
 log = logging.getLogger(__name__)
 
@@ -308,6 +309,22 @@ class Worker:
             return
         d = self.store.dir(job_id)
 
+        with timing.recording() as clock:
+            ok = self._perform(kind, job_id, d, source, index, before)
+        if ok is not None:
+            self._save_timings(job_id, d, kind, clock, ok)
+
+    def _save_timings(self, job_id: str, d: Path, kind: str, clock: timing.Clock, ok: bool) -> None:
+        """timings.json + Job.timings (where the task's time went). Never fails the task."""
+        try:
+            if self.store.get(job_id) is not None:
+                self.store.update(job_id, timings=timing.save(d, kind, clock, ok))
+        except Exception:
+            log.exception("could not save timings for job %s", job_id)
+
+    def _perform(self, kind: str, job_id: str, d: Path, source: str, index: int,
+                 before: JobStatus | None) -> bool | None:
+        """One task: True = done, False = failed (the job shows the error), None = the job was deleted."""
         def report(stage: Stage, progress: float, message: str) -> None:
             named = {}
             cur = self.store.get(job_id)
@@ -342,7 +359,7 @@ class Worker:
                     self.store.update(job_id, source_archived=False)
                 clips = produce(d, clips, report, on_clip=publish, model_lock=GPU_LOCK)
                 self.store.update(job_id, status=JobStatus.done, stage=Stage.done, progress=1.0, clips=clips)
-                return
+                return True
 
             with GPU_LOCK:
                 # Re-read under the lock: a "new angle" request may have saved a post while we waited for the GPU
@@ -418,7 +435,7 @@ class Worker:
             if self.store.get(job_id) is None:  # deleted while running — drop it, don't resurrect its folder
                 log.warning("job %s was deleted during %s; discarding its output", job_id, kind)
                 shutil.rmtree(d, ignore_errors=True)
-                return
+                return None
             log.error("job %s %s failed\n%s", job_id, kind, traceback.format_exc())
             if kind == "narrate":
                 batch = self.store.get(job_id).narration.fail_pending(str(e)[:300] or "Narration failed")
@@ -430,6 +447,8 @@ class Worker:
                 self.store.update(job_id, status=JobStatus.failed, error=str(e), download_failure=kind)
             else:  # keep the job reviewable — nothing you edited is lost
                 self.store.update(job_id, status=before or JobStatus.review, error=str(e), message="")
+            return False
+        return True
 
 
 def _autopilot(job_dir: Path) -> dict | None:

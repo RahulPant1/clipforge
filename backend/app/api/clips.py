@@ -1,11 +1,14 @@
-"""Pick clips and render: edit/add clips, produce, re-render, hooks, stat cards, the clip judge, people and crop."""
+"""Pick clips and render: edit/add clips, produce, re-render, hooks, stat cards, the clip judge, where clips fit,
+people and crop."""
 import json
+import logging
 
 from fastapi import APIRouter, HTTPException
 
+from ..config import settings
 from ..jobs import GPU_LOCK
-from ..models import Clip, ClipAdd, ClipEdit, Insert, Job, ProduceRequest, RenderOptions, Segment
-from ..pipeline import inserts, judge, scenes
+from ..models import Clip, ClipAdd, ClipEdit, FitRequest, Insert, Job, ProduceRequest, RenderOptions, Segment
+from ..pipeline import fit, inserts, judge, scenes
 from ..pipeline.content import clip_text, load_meta
 from ..pipeline.hooks import write_variants
 from ..pipeline.jumpcut import clean_removed
@@ -146,6 +149,59 @@ def router(s: Services) -> APIRouter:
         if not job:
             raise HTTPException(404, "job not found")
         return {"validation": judge.validate(job.clips, job.num_clips)}
+
+    @router.get("/api/jobs/{job_id}/fit")
+    def job_fit(job_id: str) -> dict:
+        """Where each clip fits (fit.py): YouTube Shorts / Reels / X / LinkedIn, 1-10 with reasons. Rules on the clip
+        as it is now, plus the model's fit and why when it was asked (POST) for this span."""
+        job = store.get(job_id)
+        if not job:
+            raise HTTPException(404, "job not found")
+        d = store.dir(job_id)
+        try:
+            segs = [Segment(**x) for x in json.loads((d / "transcript.json").read_text())]
+        except (OSError, ValueError):
+            return {"clips": {}, "post_fit_min": settings.post_fit_min}
+        index = scenes.load(d)
+        return {"clips": {str(c.index): fit.score(c, segs, index) for c in job.clips},
+                "post_fit_min": settings.post_fit_min}
+
+    @router.post("/api/jobs/{job_id}/fit")
+    def explain_fit(job_id: str, body: FitRequest | None = None) -> dict:
+        """Ask the language model where clips fit and why (one GPU turn, ~3-8 s per clip warm): the clips given, else
+        the approved ones, else all. Saved on each clip as it is now; a failing clip is skipped."""
+        editable(job_id)
+        job = store.get(job_id)
+        wanted = (body.clips if body and body.clips else None) or [c.index for c in job.clips if c.approved] \
+            or [c.index for c in job.clips]
+        d = store.dir(job_id)
+        try:
+            segs = [Segment(**x) for x in json.loads((d / "transcript.json").read_text())]
+        except (OSError, ValueError):
+            raise HTTPException(400, "no transcript yet") from None
+        index = scenes.load(d)
+
+        def work(model) -> list[int]:
+            done = []
+            for number in wanted[:20]:
+                editable(job_id)
+                _, clip = clip_of(job_id, number)
+                try:
+                    result = fit.explain(clip, segs, model, index, think=settings.content_think)
+                except Exception:  # one clip failing must not lose the others
+                    logging.getLogger(__name__).exception("Fit for job %s clip %s failed", job_id, number)
+                    continue
+                try:  # onto the job as it is now (GPU_LOCK held by gemma_review)
+                    store.update_clip(job_id, number, lambda c, r=result: setattr(c, "fit", r))
+                    done.append(number)
+                except KeyError:
+                    continue
+            return done
+
+        done = s.gemma_review(work)
+        job = store.get(job_id)
+        return {"explained": done, "clips": {str(c.index): fit.score(c, segs, index) for c in job.clips},
+                "post_fit_min": settings.post_fit_min}
 
     @router.post("/api/jobs/{job_id}/clips/{index}/review", response_model=Job)
     def review_clip(job_id: str, index: int) -> Job:

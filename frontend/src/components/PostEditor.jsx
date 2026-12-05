@@ -25,7 +25,7 @@ export function CopyBtn({ text, label = 'Copy' }) {
 
 const fromPost = (p) => ({ text: p?.text || '', title: p?.title || '', parts: p?.parts?.length ? p.parts : [''] })
 
-export default function PostEditor({ job, clip, platform, busy, act }) {
+export default function PostEditor({ job, clip, platform, busy, act, fitScore, fitMin = 0 }) {
   const post = clip.content?.[platform]
   const [d, setD] = useState(fromPost(post))
   const [working, setWorking] = useState(false)
@@ -57,9 +57,11 @@ export default function PostEditor({ job, clip, platform, busy, act }) {
   if (!post) {
     return (
       <div className="editor empty-ed">
-        <span className="muted">No {platform} post yet.</span>
+        <span className="muted">{fitMin > 0 && fitScore != null && fitScore < fitMin && clip.file
+          ? `Not written: this clip fits ${platform === 'x' ? 'X' : platform} poorly (${fitScore}/10).`
+          : `No ${platform} post yet.`}</span>
         <button className="btn sm" disabled={busy || working} onClick={newAngle}>
-          {working ? 'Gemma is writing…' : '✍ Write it'}
+          {working ? 'Gemma is writing…' : fitMin > 0 && fitScore != null && fitScore < fitMin ? '✍ Write it anyway' : '✍ Write it'}
         </button>
       </div>
     )

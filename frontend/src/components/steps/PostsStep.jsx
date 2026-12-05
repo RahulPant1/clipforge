@@ -2,9 +2,11 @@ import { useState } from 'react'
 import { api } from '../../api.js'
 import { PLATFORMS } from '../../util.js'
 import PostEditor from '../PostEditor.jsx'
+import { FitBadges, useJobFit } from '../FitPanel.jsx'
 
 export default function PostsStep({ job, busy, act, go, selectedClip, onSelectClip }) {
   const [platform, setPlatform] = useState('youtube')
+  const fits = useJobFit(job)
   const clips = job.clips.filter((c) => c.approved && (c.file || Object.keys(c.content || {}).length))
 
   const count = (p, status) => clips.filter((c) => c.content?.[p] && (!status || c.content[p].status !== 'draft')).length
@@ -46,8 +48,11 @@ export default function PostsStep({ job, busy, act, go, selectedClip, onSelectCl
               )}
               <b>#{c.index} {c.title}</b>
               <span className="muted">“{c.hook}”</span>
+              {fits?.clips?.[c.index] && <span className="small">Fit here <FitBadges fit={fits.clips[c.index]} only={platform} />
+                {fits.clips[c.index].platforms[platform].why && <span className="muted"> {fits.clips[c.index].platforms[platform].why}</span>}</span>}
             </div>
-            <PostEditor job={job} clip={c} platform={platform} busy={busy} act={act} />
+            <PostEditor job={job} clip={c} platform={platform} busy={busy} act={act}
+              fitScore={fits?.clips?.[c.index]?.platforms?.[platform]?.score} fitMin={fits?.post_fit_min || 0} />
           </div>
         ))}
       </div>

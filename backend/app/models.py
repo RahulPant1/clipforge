@@ -200,6 +200,24 @@ class ClipReview(BaseModel):
     need_seconds: float | None = None  # the whole idea's length when it doesn't fit max_clip_seconds
 
 
+class PlatformScore(BaseModel):
+    model: int = Field(ge=1, le=10)  # the language model's fit for this platform
+    why: str = Field("", max_length=200)
+
+
+class PlatformFit(BaseModel):
+    """Where this clip fits, as the language model judged the span start-end (fit.py; a trim makes it outdated)."""
+    start: float
+    end: float
+    scores: dict[str, PlatformScore] = {}
+    model: str | None = None
+    at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+class FitRequest(BaseModel):
+    clips: list[int] = Field(default_factory=list, max_length=20)  # [] = the approved clips (else all)
+
+
 class Clip(BaseModel):
     index: int = 0
     start: float
@@ -220,6 +238,7 @@ class Clip(BaseModel):
     custom: bool = False  # added by you from the transcript
     removed: list[tuple[float, float]] = []  # words you struck in the transcript (SOURCE seconds) → cut out
     review: ClipReview | None = None  # clip judge (judge.py): verdict, checks, suggested fix
+    fit: PlatformFit | None = None  # where it fits per platform, model part (fit.py; rules are live)
     variants: list[HookVariant] = []  # alternative title + hook pairs to choose from (Pick step)
     cover: str | None = None  # short_N.cover.jpg once made (reel cover / thumbnail)
     cover_text: str = ""  # text printed on the cover ("" = Instagram cover_text, else the hook)

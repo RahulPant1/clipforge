@@ -237,6 +237,8 @@ export const api = {
   retryNarration: (id) => req(`/jobs/${id}/dub/batch/retry`, { method: 'POST' }),
   deleteDub: (id, index) => req(`/jobs/${id}/clips/${index}/dub`, { method: 'DELETE' }),
   reviewClip: (id, index) => req(`/jobs/${id}/clips/${index}/review`, { method: 'POST' }),
+  jobFit: (id) => req(`/jobs/${id}/fit`),
+  explainFit: (id, clips = []) => req(`/jobs/${id}/fit`, json('POST', { clips })),
   hookVariants: (id, index) => req(`/jobs/${id}/clips/${index}/hooks`, { method: 'POST' }),
   scenes: (id) => req(`/jobs/${id}/scenes`),
   suggestInserts: (id, index) => req(`/jobs/${id}/clips/${index}/inserts/suggest`, { method: 'POST' }),

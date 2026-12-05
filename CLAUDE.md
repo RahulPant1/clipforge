@@ -259,6 +259,17 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         moves audio into -filter_complex → [aout]; every branch aformat'ed to 48 kHz stereo fltp
                         (sidechaincompress refuses mixed formats). Starter whoosh/pop.wav made by numpy; drop your own
                         (same names, any format) to replace. options.sfx / options.music; SFX_DEFAULT / MUSIC_DEFAULT
+    fit.py              where a clip fits: score() = RULES per platform (youtube/instagram/x/linkedin, 1-10 + reasons) from
+                        facts(): length, wpm, hook (short / ? / number), judge verdict (current span only), numbers, on-screen
+                        share (scenes.json kinds), WORK/LESSON words (LinkedIn), OPINION/LISTING (X), quotable sentence,
+                        SWEAR (LinkedIn −3), no-speech. Live: GET /api/jobs/{id}/fit (never stored). explain() = one
+                        Gemma call per clip {platform: {fit, why}} (validated, plain(), ≤ WHY_MAX) → Clip.fit
+                        (PlatformFit, span-stamped; trim → outdated, rules only); final = mean of rule and model.
+                        POST /api/jobs/{id}/fit {clips} (gemma_review; default = approved clips). POST_FIT_MIN (0 = off):
+                        produce → generate_all(skip=fit.skip()) leaves those posts out; PostEditor "Write it anyway".
+                        FitPanel.jsx (Pick: badges, Why?, Ask Gemma) + FitBadges in Posts; tests: test_platform_fit. Library shorts by caption:
+                        hiring/interview clips → LinkedIn 7-8, opinion/list clips → X 8-9, a Hindi ad → LinkedIn 4; the
+                        "selling" clip got LinkedIn 2 for its swearing. Gemma: 3.4 s/clip warm, reasons specific
     voice.py            brand voice: your posts per platform (data/brand_voice.json, all jobs) → voice_block()
                         few-shot examples in PROMPT (≤5 per platform, borrows 2 from others if none); notes → Voice:
     tts.py              🗣 Voice Library (Qwen3-TTS reference cloning, NO training — never call a build "training"):
@@ -946,6 +957,9 @@ publish: PATCH post {status, url}: posted_at set on → posted (cleared when it 
        `python -m app.eval` compares models × prompts × think on one transcript → report.md + results.json.
 8. [x] Content: brand-voice profile (🎙 Brand voice screen: paste up to 5 posts per platform, or take your hand-edited /
        posted ones → few-shot examples in PROMPT; voice notes replace CONTENT_VOICE).
+8b.[x] Where this fits (fit.py, 2026-12-05). Next, in order: [ ] audience profiles per platform (who you talk to →
+       PLATFORM_NOTES + post prompts), [ ] whole-video content plan (which clips → which formats/platforms),
+       [ ] manual analytics (paste views/likes → tune fit). Calendar (9) stays low priority.
 9. [ ] Content: weekly posting calendar view (spread shorts + posts across days/platforms, .ics export).
 10. [x] Whisper detects the spoken language when no language is forced, and optional romanization turns
         Devanagari captions into Latin-script Hinglish.

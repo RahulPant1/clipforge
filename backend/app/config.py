@@ -90,6 +90,7 @@ class Settings(BaseSettings):
     # selection with think=false ignores the 20-59 s rule (picks 3-13 s single sentences) — keep it on there.
     select_think: bool | None = None
     content_think: bool | None = None
+    post_fit_min: int = 0  # produce: skip a platform's post when the clip fits it below this (fit.py; 0 = all)
     unload_llm_after_job: bool = True  # free VRAM so Whisper has room on the next job
 
     # Speech-to-text (faster-whisper)

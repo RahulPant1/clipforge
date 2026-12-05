@@ -17,7 +17,7 @@ from pathlib import Path
 
 from ..config import settings
 from ..models import Clip, LearnNotes, Segment, Stage
-from . import hinglish, inserts, judge, learn, scenes, timing, transcript_edit
+from . import fit, hinglish, inserts, judge, learn, scenes, timing, transcript_edit
 from .content import context_for, generate_all, load_meta, write_posts_md
 from .cover import make_cover
 from .download import download
@@ -262,13 +262,17 @@ def produce(job_dir: Path, clips: list[Clip], report: Reporter, llm: LLM | None 
                         report(Stage.writing, 0.0, f"Short {clip.index}: stat cards ({i}/{len(need_cards)})")
                         with timing.phase("stat cards"):
                             suggest_cards(clip, segs, llm)
+                    index = scenes.load(job_dir) if settings.post_fit_min > 0 else None
                     for i, clip in enumerate(need_posts):
                         ctx = context_for(clip, segs, meta)
+                        # only passed when POST_FIT_MIN is on, so writers without `skip` (tests) keep working
+                        poor = fit.skip(clip, segs, index, settings.post_fit_min)
                         with timing.phase("posts"):
                             clip.content = generate_all(
                                 ctx, llm, history, job_dir,
                                 lambda p, m, i=i, n=clip.index: report(
-                                    Stage.writing, (i + p) / len(need_posts), f"Short {n}: {m}"))
+                                    Stage.writing, (i + p) / len(need_posts), f"Short {n}: {m}"),
+                                **({"skip": poor} if poor else {}))
                             write_posts_md(clip, job_dir)
                         if on_clip:
                             on_clip(clip)

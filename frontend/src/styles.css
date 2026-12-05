@@ -896,3 +896,14 @@ main.rail-collapsed > aside { display: none; }
 .timing-videos { display: flex; gap: 10px; flex-wrap: wrap; }
 .timing-videos figure { margin: 0; }
 .timing-videos video { width: 180px; display: block; }
+
+/* Where this fits (components/FitPanel.jsx) */
+.fit-panel { margin: 0.5rem 0; }
+.fit-panel .review-head { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.fit-badges { display: inline-flex; gap: 0.3rem; margin-left: 0.3rem; }
+.fit-badge { display: inline-block; padding: 0 0.45em; border-radius: 0.8em; font-size: 0.8em; border: 1px solid var(--line);
+  white-space: nowrap; }
+.fit-badge.good { background: var(--good); color: var(--bg); border-color: var(--good); }
+.fit-badge.ok { background: var(--panel2); }
+.fit-badge.poor { color: var(--muted); }
+.fit-why { margin: 0.3rem 0 0; padding-left: 0; list-style: none; display: grid; gap: 0.3rem; font-size: 0.9em; }

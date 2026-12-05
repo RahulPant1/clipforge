@@ -347,9 +347,12 @@ def generate_post(platform: str, ctx: ContentContext, llm: LLM, history: Content
 
 
 def generate_all(ctx: ContentContext, llm: LLM, history: ContentHistory, job_dir: Path,
-                 on_progress: ProgressFn | None = None) -> dict[str, Post]:
+                 on_progress: ProgressFn | None = None, skip: set[str] = frozenset()) -> dict[str, Post]:
+    """A post per platform; `skip` = platforms the clip fits poorly (fit.skip, POST_FIT_MIN) — written on demand."""
     out: dict[str, Post] = {}
-    plats = [p for p in settings.content_platforms if p in ANGLES]
+    plats = [p for p in settings.content_platforms if p in ANGLES and p not in skip]
+    if not plats:
+        return out
     for i, p in enumerate(plats):
         if on_progress:
             on_progress(i / len(plats), f"Writing {NAMES[p]} post")

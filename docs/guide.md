@@ -263,6 +263,14 @@ job folder's `timings.json`.
 - **Posts for every platform:** for every short, Gemma writes platform-native posts —
   YouTube (title, description, tags, pinned comment), Instagram (caption + **carousel images**),
   X (single post or thread, 280-char safe), LinkedIn (hook-driven post)
+- **Where this fits:** every clip in **Pick clips** shows a 1-10 score for YouTube Shorts, Instagram Reels, X and
+  LinkedIn. The scores read the clip as it is now: its length, the hook, the clip judge's verdict, numbers, what is
+  on screen, work and career words (LinkedIn), opinions and lists (X), and swearing (marks LinkedIn down). It names
+  the platforms the clip is best on. **Why?** lists the reasons. **Ask Gemma why** has Gemma read the clip and give a
+  one-line reason per platform, mixed into the score. That takes about 3 s per clip once the model is loaded. A
+  trim marks Gemma's answer outdated. The Posts step shows the clip's fit next to each post. Set `POST_FIT_MIN`
+  (e.g. 5) in `backend/.env` to skip posts for platforms a clip fits below that score. **Write it anyway** writes
+  one on demand. The default writes every post.
 - **Variety engine:** 5–6 creative angles per platform (hot take, thread, POV, myth vs fact, framework, …)
   rotated so consecutive posts never feel templated; recent openers are banned; **🎲 New angle** button
 - **Export pack:** one zip with shorts, captions, post copy, carousels and a `titles.csv`

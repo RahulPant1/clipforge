@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../api.js'
 import { MAX_SHORT, clipText, fmtPrecise, moveEdge, timelineWindow } from '../../util.js'
 import CaptionEditor from '../CaptionEditor.jsx'
+import FitPanel, { useJobFit } from '../FitPanel.jsx'
 import NarrationBatch from '../NarrationBatch.jsx'
 import Timeline from '../Timeline.jsx'
 
@@ -109,7 +110,7 @@ function HookVariants({ job, clip, busy, act, onUse }) {
   )
 }
 
-function Candidate({ job, clip, others, transcript, wave, total, busy, act, reloadTranscript, sourcePlayer: video, playhead, seekSource, setPreviewRange }) {
+function Candidate({ job, clip, fit, others, transcript, wave, total, busy, act, reloadTranscript, sourcePlayer: video, playhead, seekSource, setPreviewRange }) {
   const [fixing, setFixing] = useState(false)
   const [title, setTitle] = useState(clip.title)
   const [hook, setHook] = useState(clip.hook)
@@ -211,6 +212,7 @@ function Candidate({ job, clip, others, transcript, wave, total, busy, act, relo
         </div>
 
         {!clip.visual && <ReviewPanel job={job} clip={clip} busy={busy} act={act} save={save} />}
+        <FitPanel job={job} clip={clip} fit={fit} busy={busy} />
 
         <label className="fl">
           Title
@@ -336,6 +338,7 @@ export default function PickStep({ job, busy, act, go, transcript, reloadTranscr
   const [audioChoice, setAudioChoice] = useState(null)
   const [wave, setWave] = useState(null)
   const [check, setCheck] = useState(null) // job-level validation from the clip judge
+  const fits = useJobFit(job)  // where each clip fits per platform (FitPanel)
   useEffect(() => {
     api.validation(job.id).then((r) => setCheck(r.validation)).catch(() => setCheck(null))
   }, [job.id, job.updated_at])
@@ -387,7 +390,7 @@ export default function PickStep({ job, busy, act, go, transcript, reloadTranscr
 
       <div className="cands">
         {shown.map((c) => (
-          <Candidate key={c.index} job={job} clip={c} transcript={transcript} wave={wave} total={total}
+          <Candidate key={c.index} job={job} clip={c} fit={fits?.clips?.[c.index]} transcript={transcript} wave={wave} total={total}
                      others={job.clips.filter((o) => o.index !== c.index).map((o) => [o.start, o.end])}
                      busy={busy} act={act} reloadTranscript={reloadTranscript}
                      sourcePlayer={sourcePlayer} playhead={playhead} seekSource={seekSource} setPreviewRange={setPreviewRange} />

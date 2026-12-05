@@ -485,7 +485,12 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         STORY_REACTION_CAMERA
     model_registry.py   app/model_registry.json: every model/tool, version, measured VRAM, licence + licence_checked
                         (true only with a licence_source). `python -m app.model_registry --check` lists entries blocking
-                        monetized use (non-commercial or unchecked: all of them until someone reads the licences)
+                        monetized use (non-commercial, unknown or unchecked; --app = only what the app runs) and the
+                        "conditional" ones with their conditions. All 40 read 2026-12-05 (sources per entry). Blocking
+                        in the app: rembg u2net_human_seg (trained on the NON-COMMERCIAL Supervisely Person set: covers,
+                        character sheets, outfit refs) and Demucs weights (unstated, optional). Conditional: LTX (free
+                        < USD 10M revenue), SDXL-Lightning (OpenRAIL++ use rules), CLIP-ViT-H (card: deployed use out
+                        of scope), IPAdapter_plus nodes (GPL-3.0 if bundled). Add an entry with every new model
     export.py           export pack zip (shorts, srt, posts, carousels, titles.csv)
     render.py           plan_cuts + plan_reframe → captions → ffmpeg
                         (fps → sendcmd+crop@track → select → scale/pad → ass; audio: asplit/atrim/concat) + thumbnail

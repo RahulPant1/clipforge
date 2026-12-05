@@ -71,6 +71,7 @@ class Settings(BaseSettings):
     # lines with subtext, gemma4 e4b stiff padded ones, qwen3.5:4b logic slips. Falls back to GEMMA_MODEL when the
     # model is not installed in Ollama. "" = always GEMMA_MODEL.
     story_model: str = "qwen3:8b"
+    story_seconds: int = 20  # story length when neither the brief nor the form says (story.target_seconds)
     ollama_num_ctx: int = 8192
     ollama_temperature: float = 0.3
     ollama_timeout: int = 900

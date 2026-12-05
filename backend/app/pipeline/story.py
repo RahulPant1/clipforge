@@ -10,7 +10,8 @@ is then fixed by rule, not trusted:
   - line splitting: each line goes through script_short.script_lines, the same splitter narration uses, so
     line_voices / scene_starts indices match the narration exactly;
   - shot starts: sorted, unique, first at line 0; shots with no line of their own are dropped;
-  - length: STORY_WORDS spoken words at most (~30 s at Kokoro pace).
+  - length: write() aims at a target in seconds (StoryOptions.seconds, "about 20 seconds" in the brief, else
+    STORY_SECONDS) and estimate_seconds() checks each draft; one off by more than LENGTH_SLACK is written again.
 The result plugs straight into a Script → Short request: text, line_voices, pauses, scene_starts, shots.
 """
 import json
@@ -24,9 +25,15 @@ from . import cast, shots
 from .llm import LLM
 from .script_short import script_lines
 
-STORY_WORDS = (30, 80)
-MIN_WORDS = 45  # run 8: 34 words + 0.3 s turn pauses = 12.4 s; 45-55 words + 0.5 s pauses ≈ 15-20 s
+STORY_WORDS = (30, 120)
 TURN_PAUSE = 0.5  # seconds before a line when the speaker changes (tense dialogue needs the beat)
+# Kokoro takes per line, measured on 39 story lines of 2-7 words (rmse 0.14 s): every line costs ~0.7 s of its own,
+# so "The Cake That Wasn't" (19 short lines, 61 words) ran 29 s when asked for about 20
+LINE_SECONDS, WORD_SECONDS = 0.70, 0.157
+WORDS_PER_LINE = 5  # the 2-14 word lines the prompt asks for average ~4-5 words
+SECONDS_RANGE = (10, 45)
+LENGTH_SLACK = 0.15  # a draft within ±15 % (at least ±3 s) of the target is kept
+ESTABLISH = 1.5  # = coverage.ESTABLISH_SECONDS: the silent lead-in under an opening wide shot
 
 
 # the face a speaker makes on a line (expressions.PRESETS names; "neutral" = the design's own face)
@@ -53,7 +60,7 @@ class _Shot(BaseModel):
 
 class _Story(BaseModel):
     title: str = Field(min_length=1, max_length=120)
-    lines: list[_Line] = Field(min_length=2, max_length=14)
+    lines: list[_Line] = Field(min_length=2, max_length=26)
     shots: list[_Shot] = Field(min_length=1, max_length=8)
 
 
@@ -75,7 +82,31 @@ def _schema(ids: list[str]) -> dict:
     }}
 
 
-def _prompt(brief: str, members, template: dict | None = None, previously: str = "") -> str:
+def estimate_seconds(lines: list[str], pauses: dict, lead_in: float = 0.0) -> float:
+    """How long the narration of these (already split) lines runs, pauses and lead-in included."""
+    speech = sum(LINE_SECONDS + WORD_SECONDS * len(line.split()) for line in lines)
+    return round(speech + sum(float(value) for value in pauses.values()) + lead_in, 1)
+
+
+def budget(seconds: float, cast_size: int, pause: float = TURN_PAUSE) -> tuple[int, int]:
+    """(lines, words) that fill `seconds`: a two-hander opens on a silent wide and changes speaker on most lines."""
+    lead = ESTABLISH if cast_size > 1 else 0.0
+    per_line = LINE_SECONDS + WORD_SECONDS * WORDS_PER_LINE + (0.8 * pause if cast_size > 1 else 0.0)
+    lines = max(3, round((seconds - lead) / per_line))
+    return lines, lines * WORDS_PER_LINE
+
+
+def target_seconds(brief: str, seconds: int | None = None) -> int:
+    """The length asked for: explicit, else "about 20 seconds" / "20 s" / "20-second" in the brief, else the default."""
+    if seconds:
+        return max(SECONDS_RANGE[0], min(SECONDS_RANGE[1], int(seconds)))
+    match = re.search(r"\b(\d{2})\s*(?:-|\s)?\s*(?:seconds?|secs?|s)\b", brief, re.IGNORECASE)
+    if match and SECONDS_RANGE[0] <= int(match.group(1)) <= SECONDS_RANGE[1]:
+        return int(match.group(1))
+    return settings.story_seconds
+
+
+def _prompt(brief: str, members, template: dict | None = None, previously: str = "", seconds: int = 20) -> str:
     people = [{"id": m.id, "name": m.name, "looks": m.description} for m in members]
     solo = len(members) == 1
     framing = ("Open with a wide shot of the character, then close-ups; add an insert of an object they mention "
@@ -83,10 +114,13 @@ def _prompt(brief: str, members, template: dict | None = None, previously: str =
                "Open with ONE two_shot of both characters (cast = both), then singles: a "
                "close_up or over_shoulder on whoever speaks and a reaction shot of the listener for the key line. ")
     extra = "".join(f"{part}\n" for part in ((template or {}).get("guidance", ""), previously) if part)
+    lines, words = budget(seconds, len(members), (template or {}).get("pause", TURN_PAUSE))
     return (
-        "Write a 15-30 second dialogue scene for a vertical short, from the brief below, using ONLY these "
-        f"characters. About 55 spoken words in total (never under {MIN_WORDS}), 8-12 lines, each line said by "
-        "one character (speaker = their id), 2-14 words. No narrator, no stage directions inside the lines.\n"
+        f"Write a {seconds}-second dialogue scene for a vertical short, from the brief below, using ONLY these "
+        f"characters. It must run about {seconds} seconds when spoken: {lines - 1}-{lines + 1} lines and about "
+        f"{words} spoken words in total. Each line is ONE short sentence (a line with two sentences counts as two "
+        "lines), said by one character (speaker = their id), 2-14 words. No narrator, no stage directions inside "
+        "the lines.\n"
         "Write it like a screenwriter, with subtext:\n"
         "- Start in the middle of the moment; the first line is a hook that raises a question.\n"
         "- Each character wants something different; the scene turns once and ends on a decision or reveal.\n"
@@ -187,10 +221,12 @@ def build(raw: dict, ids: list[str], *, two_shots: bool | None = None, look: str
     plan = [planned[start] for start in starts]
     voices = {index: cast.get(ident).voice for index, ident in enumerate(speakers) if cast.get(ident).voice}
     pauses = {index: pause for index in range(1, len(lines)) if speakers[index] != speakers[index - 1]}
+    opens_wide = plan[0].kind in ("two_shot", "wide", "establishing") and plan[0].speaker is None
     return {"title": story.title.strip(), "text": "\n".join(lines), "speakers": speakers, "moods": moods,
             "line_voices": voices,
             "pauses": pauses, "scene_starts": starts, "shots": [shot.model_dump() for shot in plan],
-            "words": words, "problems": shots.check(plan)}
+            "words": words, "seconds": estimate_seconds(lines, pauses, ESTABLISH if opens_wide else 0.0),
+            "problems": shots.check(plan)}
 
 
 def assign_expressions(plan: list[Shot], starts: list[int], speakers: list[str], moods: list[str]) -> list[Shot]:
@@ -262,17 +298,22 @@ def missing_beats(brief: str, text: str, llm: LLM) -> list[str]:
         return []
 
 
-def write(brief: str, ids: list[str], llm: LLM, *, template: dict | None = None, previously: str = "") -> dict:
-    """template: a story_templates.json format; previously: series context (series.previously)."""
+def write(brief: str, ids: list[str], llm: LLM, *, template: dict | None = None, previously: str = "",
+          seconds: int | None = None) -> dict:
+    """template: a story_templates.json format; previously: series context (series.previously); seconds: the
+    target length (else the brief's "about N seconds", else STORY_SECONDS)."""
     if not brief.strip():
         raise ValueError("Enter a brief")
     if not 1 <= len(ids) <= 4 or len(set(ids)) != len(ids):
         raise ValueError("Choose one to four different characters")
     members = [cast.get(ident) for ident in ids]
     shape = {"look": (template or {}).get("look"), "pause": (template or {}).get("pause", TURN_PAUSE)}
-    prompt = _prompt(brief, members, template, previously)
+    target = target_seconds(brief, seconds)
+    prompt = _prompt(brief, members, template, previously, target)
+    lines_wanted, _ = budget(target, len(members), shape["pause"])
+    slack = max(3.0, LENGTH_SLACK * target)
     best, best_score, feedback = None, None, ""
-    for attempt in range(3):  # a draft that misses the brief, repeats itself or runs short is written again
+    for attempt in range(3):  # a draft that misses the brief, repeats itself or misses the length is written again
         try:
             result = build(llm.chat_json(prompt + feedback, _schema(ids), temperature=0.6,
                                          think=settings.content_think), ids, **shape)
@@ -282,7 +323,9 @@ def write(brief: str, ids: list[str], llm: LLM, *, template: dict | None = None,
             continue
         result["missing"] = missing_beats(brief, result["text"], llm)
         result["repeats"] = repeats(result["text"])
-        score = (len(result["missing"]) + len(result["repeats"]), result["words"] < MIN_WORDS, -result["words"])
+        result["target_seconds"] = target
+        off = abs(result["seconds"] - target)
+        score = (len(result["missing"]) + len(result["repeats"]), off > slack, off)
         if best_score is None or score < best_score:
             best, best_score = result, score
         if score[:2] == (0, False):
@@ -292,8 +335,14 @@ def write(brief: str, ids: list[str], llm: LLM, *, template: dict | None = None,
             notes.append("it never made these parts of the brief happen: " + "; ".join(result["missing"]))
         if result["repeats"]:
             notes.append("it repeated lines: " + " / ".join(result["repeats"]))
-        if result["words"] < MIN_WORDS:
-            notes.append(f"it had only {result['words']} words; write a fuller scene of about 55 words: add lines, "
-                         "not longer speeches")
+        count = len(result["speakers"])
+        if result["seconds"] > target + slack:
+            notes.append(f"it runs about {result['seconds']:.0f} seconds with {count} lines but must run about "
+                         f"{target}: use {lines_wanted} lines (every line costs about a second, so cut lines, not "
+                         "just words)")
+        elif result["seconds"] < target - slack:
+            notes.append(f"it runs only about {result['seconds']:.0f} seconds ({result['words']} words, {count} "
+                         f"lines) but must run about {target}: write {lines_wanted} lines — add lines, not longer "
+                         "speeches")
         feedback = "\nYour last draft failed because " + "; and ".join(notes) + ". Write it again."
     return best

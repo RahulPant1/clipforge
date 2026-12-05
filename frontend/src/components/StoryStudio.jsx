@@ -21,7 +21,7 @@ function Result({ story }) {
       <video src={api.storyFile(story.id, 'short.mp4') + version} controls playsInline className="story-video" />
       <div>
         <h3>{result.title || 'Story'}</h3>
-        <p className="muted">{result.seconds} s · {result.words} words · {result.shots} shots · made in
+        <p className="muted">{result.seconds} s{result.target_seconds ? ` (aimed at ${result.target_seconds} s)` : ''} · {result.words} words · {result.shots} shots · made in
           {' '}{Math.round((result.make_seconds || 0) / 60)} min</p>
         <p>{failed.length === 0 ? '✓ Every shot passed its checks.'
           : `Needs a look: ${failed.map(([name, count]) => `${CHECK_NAMES[name] || name} (${count})`).join(', ')}`}</p>
@@ -48,6 +48,7 @@ export default function StoryStudio({ openId = null }) {
   const [expressive, setExpressive] = useState(false)
   const [templates, setTemplates] = useState([])
   const [talking, setTalking] = useState('auto')
+  const [seconds, setSeconds] = useState('')
   const [s2vProblem, setS2vProblem] = useState(null)
   const [template, setTemplate] = useState('dialogue')
   const [shows, setShows] = useState([])
@@ -101,7 +102,7 @@ export default function StoryStudio({ openId = null }) {
     setError('')
     try {
       const story = await api.startStory({ brief: brief.trim(), cast: chosen, motion, music, expressive,
-        template, series: show || undefined, talking })
+        template, series: show || undefined, talking, seconds: seconds ? Number(seconds) : undefined })
       setOpen(story.id)
       await refresh()
     } catch (e) { setError(e.message) }
@@ -154,6 +155,10 @@ export default function StoryStudio({ openId = null }) {
         <div className="row-btns story-options">
           <label>Motion <select value={motion} onChange={(e) => setMotion(e.target.value)}>
             {MOTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+          <label title="The writer aims at this length and rewrites a draft that runs over or short">Length
+            {' '}<select value={seconds} onChange={(e) => setSeconds(e.target.value)}>
+              <option value="">From the brief (else 20 s)</option>
+              {[15, 20, 30, 45].map((s) => <option key={s} value={s}>{s} s</option>)}</select></label>
           <label>Talking shots <select value={talking} onChange={(e) => setTalking(e.target.value)}
             disabled={!['ltx', 'wan'].includes(motion)}
             title={s2vProblem || 'The voice drives lips, head and gestures (Wan S2V): about 4 minutes per second of dialogue'}>

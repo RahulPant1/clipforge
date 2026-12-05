@@ -68,7 +68,7 @@ def test_write_calls_gemma_with_the_cast_and_rejects_bad_output():
         story.write("x", ["asha", "asha"], gemma)
     with pytest.raises(RuntimeError, match="invalid story"):
         story.build({"title": "x", "lines": [], "shots": []}, ["asha"])
-    long = {**RAW, "lines": [{"speaker": "asha", "text": "word " * 40 + "."}] * 3}
+    long = {**RAW, "lines": [{"speaker": "asha", "text": "word " * 40 + "."}] * 4}
     with pytest.raises(RuntimeError, match="too long"):
         story.build(long, ["asha", "kabir"])
 
@@ -120,7 +120,7 @@ def test_a_short_story_is_asked_for_again():
     gemma = Twice(None)
     assert story.write("passwords", ["asha", "kabir"], gemma)["words"] == story.build(RAW, ["asha", "kabir"])["words"]
     written = [prompt for prompt, schema in gemma.prompts if "lines" in schema["properties"]]
-    assert len(written) == 3 and "only 10 words" in written[1]  # still short: asked twice more
+    assert len(written) == 3 and "(10 words, 2 lines)" in written[1]  # still short: asked twice more
 
 
 def test_markdown_emphasis_is_stripped_from_lines():
@@ -206,3 +206,43 @@ def test_moods_follow_the_split_lines_and_become_shot_faces():
     assert faces == [{"asha": "surprised"}, {"asha": "happy"}, {}, {"kabir": "sad"}]
     with pytest.raises(ValueError):
         Shot(kind="close_up", cast=["asha"], expressions={"kabir": "happy"})
+
+
+def test_the_length_comes_from_the_form_the_brief_or_the_default():
+    assert story.target_seconds("anything", 30) == 30 and story.target_seconds("x", 90) == story.SECONDS_RANGE[1]
+    assert story.target_seconds("Comedy, about 20 seconds, 10 short lines.") == 20
+    assert story.target_seconds("a 15-second ad") == 15 and story.target_seconds("a 30 s scene") == 30
+    assert story.target_seconds("10 short lines, 3 cats") == story.settings.story_seconds  # no length in it
+
+
+def test_the_estimate_matches_the_measured_story():
+    """"The Cake That Wasn't": 19 short lines, 61 words, 9 turn pauses + the lead-in → 29.2 s measured."""
+    lines = ["I beat the eggs.", "They're slow.", "You don't beat eggs.", "You stir.", "They were tired.",
+             "I gave them a race.", "You won?", "They're scrambled.", "Let it rest.", "I tucked it in.",
+             "You gave it a blanket?", "It's baking.", "I whispered goodnight.", "It's asleep.", "It's a cake.",
+             "It doesn't sleep.", "But it's soft.", "It's warm.", "It's the best cake I've ever had."]
+    assert abs(story.estimate_seconds(lines, {i: 0.5 for i in range(9)}, 1.5) - 29.2) < 1.0
+    lines_20, words_20 = story.budget(20, 2)
+    assert 8 <= lines_20 <= 11 and words_20 == lines_20 * story.WORDS_PER_LINE
+
+
+def test_a_draft_over_the_length_is_cut_with_a_line_count():
+    rambling = {**RAW, "lines": [{"speaker": "asha" if i % 2 else "kabir", "text": f"Line {i} of the scene."}
+                                 for i in range(24)]}
+    good = {**RAW, "lines": [{"speaker": "asha" if i % 2 else "kabir", "text": f"Line {i} of it."} for i in range(9)]}
+
+    class Long(Gemma):
+        drafts = [rambling, good]
+
+        def chat_json(self, prompt, schema, temperature=None, think=None, images=None):
+            self.prompts.append((prompt, schema))
+            if "beats" in schema["properties"]:
+                return {"beats": []}
+            return self.drafts.pop(0)
+
+    writer = Long(None)
+    result = story.write("Kabir's password, about 20 seconds", ["asha", "kabir"], writer)
+    stories = [prompt for prompt, schema in writer.prompts if "lines" in schema["properties"]]
+    assert "Write a 20-second dialogue scene" in stories[0]
+    assert len(stories) == 2 and "with 24 lines but must run about 20" in stories[1]
+    assert result["target_seconds"] == 20 and abs(result["seconds"] - 20) <= 3

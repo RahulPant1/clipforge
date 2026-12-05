@@ -273,7 +273,11 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         drafts, keeps the best (Rhyme Time skipped its ending and looped a line); then
                         repaired by rule: lines split with script_lines (indices match narration), eyelines by side
                         (first speaker screen-left looking right), ONE human face per shot (two → over_shoulder of
-                        the line's speaker), scene_starts sorted from line 0, ≤ STORY_WORDS. → text, line_voices (cast
+                        the line's speaker), scene_starts sorted from line 0, ≤ STORY_WORDS. LENGTH: target_seconds()
+                        (form seconds | "about N seconds" in the brief | STORY_SECONDS 20); budget() → lines/words in
+                        the prompt; estimate_seconds() = Σ(0.70 + 0.157 × words) per line + pauses + lead-in (39
+                        Kokoro lines, rmse 0.14 s; "The Cake That Wasn't": 19 short lines = 29 s when asked for 20);
+                        a draft off by > 15 % (≥ 3 s) is rewritten with a line count. → text, line_voices (cast
                         Kokoro voices), pauses (0.3 s on a speaker change), scene_starts, shots, shots.check problems.
                         POST /api/script-shorts/story. benchmarks/story_e2e.py runs brief → short → Check shots
     face_id.py          cast check for shot QA: YuNet alignCrop + OpenCV SFace (Apache-2.0, data/models, fetched once).
@@ -352,7 +356,8 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         shot's state (images, motion, assets, talk, revisions, prompts, sets, preview_id, music,
                         lines with times, version). edit(out, change) = one change re-makes only what it touches:
                         line (re-record, other takes reused, mouths re-timed) | regenerate {what: image|motion} |
-                        shot (re-frame) | cut | delete | add; story.json/stills written only at the end, so a failed
+                        shot (re-frame) | cut | delete | add | remove_line (other takes reused, a shot left without
+                        a line goes, turn pauses re-set); story.json/stills written only at the end, so a failed
                         edit leaves the story as it was. StoryJobs: one at a time under gpu_work(wait=True), job.json
                         progress; status "editing" during an edit (restart → done + edit_error); a restart mid-make →
                         failed. API /api/stories (POST 202, GET list/one, POST {id}/edit 202, files/{name});

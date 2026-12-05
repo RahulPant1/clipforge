@@ -740,6 +740,7 @@ class StoryJobRequest(BaseModel):
     template: str = Field("dialogue", pattern=r"^[a-z0-9_-]{1,40}$")
     series: str | None = Field(None, pattern=r"^[a-f0-9]{10}$")
     talking: Literal["auto", "s2v", "mouth"] = "auto"
+    seconds: int | None = Field(None, ge=10, le=45)  # target length (else the brief's, else STORY_SECONDS)
 
 
 class CharacterDescription(BaseModel):
@@ -800,7 +801,8 @@ class SeriesRequest(BaseModel):
 
 class StoryEditRequest(BaseModel):
     """One change to a finished story (story_job.edit)."""
-    op: Literal["line", "regenerate", "shot", "cut", "delete", "add", "sound", "expression", "talking"]
+    op: Literal["line", "remove_line", "regenerate", "shot", "cut", "delete", "add", "sound", "expression",
+                "talking"]
     shot: int | None = Field(None, ge=0, le=40)
     line: int | None = Field(None, ge=0, le=60)
     text: str | None = Field(None, max_length=240)
@@ -818,6 +820,7 @@ class StoryEditRequest(BaseModel):
 class StoryRequest(BaseModel):
     brief: str = Field(min_length=1, max_length=1200)
     cast: list[str] = Field(min_length=1, max_length=4)
+    seconds: int | None = Field(None, ge=10, le=45)  # target length (else the brief's, else STORY_SECONDS)
 
 
 class StoryboardScene(BaseModel):

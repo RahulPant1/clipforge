@@ -58,6 +58,7 @@ Copy `backend/.env.example` → `backend/.env`. Key options:
 | `WATCH_DIR` | – | Folder to watch for new videos (off when unset); `WATCH_CLIPS`, `WATCH_MODE`, `WATCH_TOPIC` set the job |
 | `LIBRARY_DIR` | `data/library` | Where the history folders and spreadsheet go |
 | `STORY_MODEL` | `qwen3:8b` | Story and dialogue writer (falls back to Gemma when not installed) |
+| `STORY_SECONDS` | `20` | Story length when neither the form nor the brief gives one |
 | `IMAGE_MODEL` | `sdxl` | Stills: `sdxl` (Lightning, ~2 s) or `flux` (schnell, ~30 s, follows prompts better) |
 | `IMAGE_UPSCALE` | `false` | Real-ESRGAN 2× stills (+8 s each) |
 | `MOTION_ENGINE` | `ltx` | AI motion: `ltx` (LTX 2B, ~20 s per shot) or `wan` (Wan 2.2 5B, ~4 min, needs more RAM) |

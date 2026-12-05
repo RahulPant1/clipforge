@@ -35,7 +35,7 @@ function TalkingSwitch({ plan, busy, s2vProblem, edit }) {
   )
 }
 
-function LineRow({ line, index, names, busy, canAddShot, onSave, onAddShot }) {
+function LineRow({ line, index, names, busy, canAddShot, canRemove, onSave, onAddShot, onRemove }) {
   const [text, setText] = useState(line.text)
   useEffect(() => setText(line.text), [line.text])
   const changed = text.trim() && text.trim() !== line.text
@@ -49,6 +49,9 @@ function LineRow({ line, index, names, busy, canAddShot, onSave, onAddShot }) {
         onClick={() => onSave(index, text)}>Re-record</button>
       {canAddShot && <button type="button" className="btn ghost small" disabled={busy} title="Start a new shot here"
         onClick={() => onAddShot(index)}>＋ Shot</button>}
+      {canRemove && <button type="button" className="btn ghost small danger" disabled={busy}
+        title="Remove this line (the other takes are kept)" aria-label={`Remove line ${index + 1}`}
+        onClick={() => onRemove(index)}>✕</button>}
     </li>
   )
 }
@@ -78,8 +81,10 @@ function ShotCard({ story, plan, index, shot, starts, lines, names, busy, edit, 
         <ul className="editor-lines">
           {lines.slice(first, last).map((line, k) => (
             <LineRow key={first + k} line={line} index={first + k} names={names} busy={busy}
-              canAddShot={k > 0} onSave={(i, text) => edit({ op: 'line', line: i, text })}
-              onAddShot={(i) => edit({ op: 'add', line: i, kind: 'close_up' })} />
+              canAddShot={k > 0} canRemove={lines.length > 1}
+              onSave={(i, text) => edit({ op: 'line', line: i, text })}
+              onAddShot={(i) => edit({ op: 'add', line: i, kind: 'close_up' })}
+              onRemove={(i) => edit({ op: 'remove_line', line: i })} />
           ))}
         </ul>
         <div className="row-btns editor-actions">

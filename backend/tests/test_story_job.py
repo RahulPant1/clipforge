@@ -210,6 +210,37 @@ def test_the_edit_api_accepts_expression_and_talking_changes():
     assert StoryEditRequest(op="talking", mode="s2v").model_dump(exclude_none=True)["mode"] == "s2v"
 
 
+def test_removing_a_line_reuses_the_other_takes_and_drops_an_emptied_shot(story_folder):
+    folder, calls = story_folder
+    data = saved(folder)
+    data["pauses"] = {"0": 1.5, "1": 0.5, "2": 0.5, "3": 0.5, "4": 0.5}
+    data["line_voices"] = {str(i): f"v{i}" for i in range(5)}
+    data["motion"][1] = {"asset": "mb", "engine": "s2v"}
+    _write_json(folder / "story.json", data)
+    story_job.edit(folder, {"op": "remove_line", "line": 4})  # shot 3 said only "Five."
+    after = saved(folder)
+    assert after["text"] == "One.\nTwo.\nThree.\nFour." and after["scene_starts"] == [0, 2]
+    assert after["images"] == ["a", "b"] and len(after["revisions"]) == 2
+    assert calls["narrate"][-1][1] == "p1" and calls["stills"] == []  # other takes reused, no new pictures
+    assert calls["motion"] == [[1]] and after["revisions"] == [0, 1]  # the S2V shot before it: its voice changed
+    story_job.edit(folder, {"op": "remove_line", "line": 1})  # Tiko's "Two.": zara says lines 0 and 1 now
+    after = saved(folder)
+    assert after["speakers"] == ["zara", "zara", "tiko"] and after["scene_starts"] == [0, 1]
+    assert after["line_voices"] == {"0": "v0", "1": "v2", "2": "v3"}
+    assert after["pauses"] == {"0": 1.5, "2": 0.5}  # no turn between zara's two lines, the lead-in kept
+    with pytest.raises(ValueError):
+        story_job.edit(folder, {"op": "remove_line", "line": 9})
+
+
+def test_the_edit_api_accepts_removing_a_line_and_a_story_length():
+    from app.models import StoryEditRequest, StoryJobRequest
+
+    assert StoryEditRequest(op="remove_line", line=3).model_dump(exclude_none=True)["line"] == 3
+    assert StoryJobRequest(brief="x", cast=["zara"], seconds=30).seconds == 30
+    with pytest.raises(ValueError):
+        StoryJobRequest(brief="x", cast=["zara"], seconds=90)
+
+
 def test_edit_jobs_keep_the_story_when_an_edit_fails(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "data_dir", tmp_path)
 

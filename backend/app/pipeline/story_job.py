@@ -46,6 +46,7 @@ class StoryOptions:
     mouths: bool = True  # animated speakers get a talking mouth from their own lines (mouth.py)
     talking: str = "auto"  # speaking shots: s2v (voice-driven video, talking.py) | mouth (LTX + painted mouth) |
     # auto = s2v when talking.setup() allows it (files present, enough WSL RAM), else mouth
+    seconds: int | None = None  # target length (story.target_seconds: else the brief's "about N seconds", else 20)
 
 
 def _write(path: Path, data) -> None:
@@ -79,7 +80,7 @@ def make(brief: str, cast_ids: list[str], out: Path, options: StoryOptions | Non
     llm = factory(settings.story_model or None)
     try:
         planned = story.write(brief, cast_ids, llm, template=template,
-                              previously=series.previously(show) if show else "")
+                              previously=series.previously(show) if show else "", seconds=options.seconds)
     finally:
         llm.unload()
     timed("story", began)
@@ -577,7 +578,7 @@ def sound_cues(planned: dict, plan, meta: dict) -> list[dict]:
     return foley.cues_for(plan, planned["scene_starts"], meta["lines"], meta["duration"], planned.get("sound_off"))
 
 
-EDITS = ("line", "regenerate", "shot", "cut", "delete", "add", "sound", "expression", "talking")
+EDITS = ("line", "remove_line", "regenerate", "shot", "cut", "delete", "add", "sound", "expression", "talking")
 PER_SHOT = ("images", "motion", "assets", "talk", "revisions", "prompts", "mouth_marks", "boxes", "identity",
             "sound_off", "base_images")
 
@@ -585,6 +586,7 @@ PER_SHOT = ("images", "motion", "assets", "talk", "revisions", "prompts", "mouth
 def edit(out: Path, change: dict, progress=None) -> dict:
     """Change one thing in a finished story and re-make only what it touches, then re-cut and re-check.
       line        {line, text}: re-record that line (other takes reused), mouths re-timed
+      remove_line {line}: drop the line (other takes reused); a shot left with no line goes, turn pauses re-set
       regenerate  {shot, what: image|motion}: a new take of the shot (motion only keeps the still)
       shot        {shot, kind?, look?, action?}: re-frame the shot, then a new still + motion
       cut         {shot, line}: the shot starts at another line (its neighbour gives or takes the lines)
@@ -635,6 +637,39 @@ def edit(out: Path, change: dict, progress=None) -> dict:
         if (planned["motion"][scene] or {}).get("engine") == "s2v":
             planned["revisions"][scene] += 1
             motion.add(scene)
+    elif op == "remove_line":
+        line = change.get("line")
+        if not isinstance(line, int) or not 0 <= line < lines_total or lines_total < 2:
+            raise ValueError("Choose a line to remove (a story keeps at least one)")
+        owner = sum(start <= line for start in starts) - 1  # the shot it is said in
+        before = starts + [lines_total]
+        rows = planned["text"].split("\n")
+        rows.pop(line)
+        planned["text"] = "\n".join(rows)
+        for key in ("speakers", "moods"):
+            if len(planned.get(key) or []) == lines_total:
+                planned[key].pop(line)
+        planned["line_voices"] = _without_line(planned.get("line_voices") or {}, line)
+        planned["pauses"] = _turn_pauses(planned.get("pauses") or {}, planned["speakers"])
+        shifted = [start - (start > line) for start in starts] + [lines_total - 1]
+        emptied = [i for i in range(count) if before[i] < before[i + 1] and shifted[i] >= shifted[i + 1]]
+        for i in reversed(emptied):  # it only said that line (an opening wide over the lead-in was empty before)
+            plan.pop(i)
+            shifted.pop(i)
+            for key in PER_SHOT:
+                if key in planned and len(planned[key]) == count:
+                    planned[key].pop(i)
+        starts[:] = shifted[:-1]
+        starts[0] = 0
+        planned["words"] = sum(len(row.split()) for row in rows)
+        report("narration", 0.1, f"Removing line {line + 1}")
+        meta = _narrate(planned, previous=planned["preview_id"])
+        kept = [i for i in range(count) if i not in emptied]
+        talk = set(range(len(plan)))
+        for old in {owner, sum(start <= line - 1 for start in before[:-1]) - 1}:  # voice slices that changed
+            if old in kept and (planned["motion"][kept.index(old)] or {}).get("engine") == "s2v":
+                planned["revisions"][kept.index(old)] += 1
+                motion.add(kept.index(old))
     elif op in ("regenerate", "shot"):
         index = shot_index()
         if op == "shot":
@@ -755,6 +790,20 @@ def edit(out: Path, change: dict, progress=None) -> dict:
     return _finish(out, planned, plan, meta, report)
 
 
+def _without_line(by_line: dict, line: int) -> dict:
+    """A {line index: value} map (JSON keys are strings) with `line` dropped and later lines moved up."""
+    return {int(key) - (int(key) > line): value for key, value in by_line.items() if int(key) != line}
+
+
+def _turn_pauses(pauses: dict, speakers: list[str]) -> dict:
+    """Pauses re-set after a line goes: the story's turn pause wherever the speaker changes, the lead-in kept."""
+    from . import story
+
+    lead = {int(key): value for key, value in pauses.items() if int(key) == 0}
+    turn = max([float(value) for key, value in pauses.items() if int(key) != 0] or [story.TURN_PAUSE])
+    return {**lead, **{i: turn for i in range(1, len(speakers)) if speakers[i] != speakers[i - 1]}}
+
+
 def _read(path: Path, default):
     try:
         return json.loads(path.read_text(encoding="utf-8"))
@@ -820,6 +869,7 @@ def summary(out: Path) -> dict:
             "shots": len(checked["shots"]), "passed": checked["passed"], "failed": failed,
             "cast_min": round(min(casts), 3) if casts else None, "identity_check": identity_flags(planned),
             "talking": planned.get("talking"), "talking_note": planned.get("talking_note"),
+            "target_seconds": planned.get("target_seconds"),
             "talking_shots": sum(1 for item in planned.get("talk") or [] if item and item.get("kind") == "s2v"),
             "make_seconds": round(sum(v for k, v in timings.items() if k != "duration_s"), 1)}
 

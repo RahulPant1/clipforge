@@ -938,7 +938,7 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
             raise HTTPException(400, "An episode needs at least one of the series' characters")
         options = StoryOptions(motion=body.motion, lipsync=body.lipsync, music=body.music,
                                expressive=body.expressive, template=body.template, series=body.series,
-                               talking=body.talking)
+                               talking=body.talking, seconds=body.seconds)
         try:
             return story_jobs.submit(body.brief.strip(), body.cast, options, lambda fn: gpu_work(fn, wait=True))
         except RuntimeError as error:
@@ -1016,12 +1016,12 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
             writer = OllamaClient(model=settings.story_model) if settings.story_model and \
                 llm_factory is OllamaClient else llm
             try:
-                return story.write(body.brief, body.cast, writer)
+                return story.write(body.brief, body.cast, writer, seconds=body.seconds)
             except RuntimeError as error:
                 if writer is llm or "not found" not in str(error).lower():
                     raise
                 logging.info("Story model %s is not installed; writing with %s", settings.story_model, llm.model)
-                return story.write(body.brief, body.cast, llm)
+                return story.write(body.brief, body.cast, llm, seconds=body.seconds)
             finally:
                 if writer is not llm:
                     try:

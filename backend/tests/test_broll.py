@@ -7,6 +7,7 @@ import pytest
 
 from app.models import BrollPlacement, Clip, RenderOptions
 from app.pipeline import broll, render
+from tests.conftest import api_routes
 
 pytestmark = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
 
@@ -71,7 +72,7 @@ def test_library_suggests_relevant_files_and_attaches_only_the_chosen_asset(tmp_
     (folder / "interview-outside.mp4").symlink_to(other)
 
     app = create_app(start_worker=False)
-    endpoints = {route.name: route.endpoint for route in app.routes if hasattr(route, "endpoint")}
+    endpoints = {route.name: route.endpoint for route in api_routes(app) if hasattr(route, "endpoint")}
     store = app.state.store
     job = store.create("source", 1)
     clip = Clip(index=1, start=0, end=5, title="Interview practice", hook="", score=5, approved=True)

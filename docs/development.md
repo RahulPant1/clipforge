@@ -8,6 +8,15 @@ VS Code: open the folder via **Remote - WSL**; launch configs for API and CLI de
 works there too — the app loads cuBLAS from the pip wheel itself).
 See `CLAUDE.md` for architecture, conventions and the roadmap.
 
+## API layout
+`backend/app/main.py` is the composition root: `create_app()` builds the long-lived objects (job store, worker,
+library, watched folder, the one background queue and the job classes) into `api.deps.Services` and mounts one router
+per area from `backend/app/api/` (jobs, transcript, clips, content, dub, voices, revoice, studio, stories,
+explainers, characters, discover, brand, activity, system). To add an endpoint, put it in its area's module; a helper
+two areas need goes into `deps.py`. A new area is a new module plus an entry in `main.AREAS`;
+`tests/test_api_layout.py` fails if it is not mounted or if a route is shadowed by an earlier router.
+`app.main.app` is built on first access, so importing the module (as tests do) creates nothing.
+
 ## Tuning clip selection (prompt eval)
 Every job saves `candidates.json`: each pick Gemma made and what happened to it (kept, too short, invalid,
 lost to an overlapping better pick), plus per-chunk timings. To compare models, prompts or thinking on the

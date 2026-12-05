@@ -18,7 +18,18 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
   app/jobs.py           File-backed JobStore (data/jobs/<id>/job.json, update_clip for atomic edits;
                         every save/delete bumps `version` → changes(since, timeout) feeds SSE)
                         + single Worker thread with task kinds: run | produce | render
-  app/main.py           API routes under /api; create_app(pipeline=...) for tests
+  app/main.py           composition root: create_app(pipeline=, llm_factory=, start_worker=) builds JobStore, Worker,
+                        Library, Watcher, the one background Queue + job classes → api.deps.Services, then mounts
+                        AREAS (one router per area, in order = matching order). `app` is built on FIRST ACCESS
+                        (module __getattr__; uvicorn app.main:app works), never at import
+  app/api/              one module per area, `router(s: Services) -> APIRouter`, routes = closures over `s`:
+                        system brand voices activity studio stories explainers characters revoice jobs transcript
+                        clips content dub discover. deps.py = Services (store/worker/library/llm_factory/job classes
+                        + shared helpers: gpu_work, gemma_review, with_gemma, editable, clip_of, source_of, segs_of,
+                        mark_stale, source_for), SAFE_NAME, data_url, voice_or_404. A helper used by ONE area stays
+                        in that module; two or more → deps. New area = new module + add it to main.AREAS
+                        (test_api_layout: every module mounted, no route shadowed by an earlier router). FastAPI
+                        0.165 keeps included routers as objects in app.routes: tests use conftest.api_routes(app)
   app/create.py         "Start from an idea": recommend(brief, members) = rules, no model → story (names a cast member
                         or STORY words) | explainer (EXPLAIN words) | studio, + why + named cast. GET /api/create/
                         recommend → IdeaStart.jsx → the screen opens with seed {brief, cast} (App clears it on navigate).
@@ -544,8 +555,9 @@ README.md               short user overview; docs/ = guide (per Projects card), 
 - Run both: `bash scripts/dev.sh` → UI http://localhost:5173, API docs http://localhost:8000/docs
 - Tests: `cd backend && python -m pytest -q`
 - Tests never touch backend/data: conftest points data_dir/library_dir/broll_dir/watch_dir at a throwaway folder
-  AT IMPORT (app/main.py runs `app = create_app()` when imported — during collection, before any fixture — and that
-  app loaded real jobs and let startup recovery write real story records); the session fixture then uses its own
+  AT IMPORT (app/main.py used to run `app = create_app()` when imported — during collection, before any fixture —
+  and that app loaded real jobs and let startup recovery write real story records; `app` is now built lazily, the
+  redirect stays as a second guard); the session fixture then uses its own
   folder (background threads that outlive a test write there), Library fixes its folder at construction. A leak since 2026-11-23 had
   replaced library/history.json with test jobs; `python -m app.library --recover` rebuilds missing videos from
   each folder's info.md (hooks/keywords/YouTube titles are not in info.md)
@@ -594,7 +606,7 @@ publish: PATCH post {status, url}: posted_at set on → posted (cleared when it 
 - LLM calls go through the `LLM` protocol so tests use `FakeLLM` — never call Ollama in tests.
 - One bad Gemma window must not fail the job (log + skip). Validate every model field.
 - Job artifacts live in `backend/data/jobs/<id>/` : source.mp4, transcript.json, candidates.json,
-  signals.json (no-speech jobs only — also how main.py knows a job is no-speech), waveform.json (Pick timeline), short_N.{mp4,srt,jpg}, job.json.
+  signals.json (no-speech jobs only — also how the API knows a job is no-speech), waveform.json (Pick timeline), short_N.{mp4,srt,jpg}, job.json.
 - File serving only allows names matching `^[\w.\-]+$` (path traversal guard) — keep it.
 - Add/adjust tests with every pipeline change; keep `pytest` and `ruff` green.
 - **Timelines:** clip.start/end are SOURCE seconds. After jump cuts, captions use OUTPUT time —
@@ -649,7 +661,7 @@ publish: PATCH post {status, url}: posted_at set on → posted (cleared when it 
   `fonts.font_for(text, family)` (Nirmala UI from Windows, else Noto Sans <Script>, Mangal…); Pillow loads it with
   `fonts.pil_font()` (right face inside .ttc). Fixed Latin UI text ("swipe →") keeps the default font.
 - transcript.json is the one source for captions, .srt, posts and the UI: caption fixes edit it (never words copied
-  elsewhere). Word edits mark rendered shorts covering the change `stale` (main.mark_stale). Words keep Whisper's
+  elsewhere). Word edits mark rendered shorts covering the change `stale` (api.deps.Services.mark_stale). Words keep Whisper's
   leading space. Edits need the job editable (409 while busy).
 - Text-based cutting: `clip.removed` = struck word ranges in SOURCE seconds (survive trims; ranges outside the clip
   are ignored). A word is struck when its MIDDLE is inside a range (`is_struck`, same rule in CaptionEditor.jsx).

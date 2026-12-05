@@ -84,12 +84,15 @@ def test_tests_never_point_at_the_real_data_folder():
     assert settings.data_dir.resolve() != real and settings.library_dir is None
 
 
-def test_the_app_built_at_import_uses_the_throwaway_folder():
-    """app/main.py runs create_app() when imported (during collection, before any fixture)."""
+def test_importing_main_builds_nothing_and_app_is_built_on_first_access():
+    """app/main.py used to run create_app() at import (during test collection, before any fixture), against the
+    real data folder. Now `app` is built on first access (uvicorn app.main:app) — here, in the throwaway folder."""
     from pathlib import Path
 
     from app import main
 
     real = (Path(__file__).resolve().parents[1] / "data").resolve()
-    assert real not in main.app.state.store.root.resolve().parents
-    assert real not in main.app.state.library.root.resolve().parents
+    built = main.app
+    assert real not in built.state.store.root.resolve().parents
+    assert real not in built.state.library.root.resolve().parents
+    assert main.app is built  # once

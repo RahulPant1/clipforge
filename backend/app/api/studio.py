@@ -1,0 +1,281 @@
+"""Content Studio / Script → Short: scripts, themes, music, narration, storyboards, images, cuts."""
+
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse, Response
+
+from ..config import settings
+from ..models import (
+    RestoreScriptTake,
+    SaveVisual,
+    ScriptBrief,
+    ScriptBrollPlanRequest,
+    ScriptMusicGeneration,
+    ScriptMusicPreview,
+    ScriptMusicSuggestion,
+    ScriptNarrationRequest,
+    ScriptShortDraft,
+    ScriptShortRequest,
+    StudioLineEdit,
+    StudioPublishRequest,
+    ThemeAsset,
+    ThemeMatchRequest,
+    VisualBatch,
+)
+from ..pipeline import (
+    animate,
+    broll_plan,
+    chatterbox,
+    kokoro,
+    music,
+    narration_review,
+    script_short,
+    sfx,
+    storyboard,
+    studio,
+    themes,
+    visuals,
+)
+from .deps import Services
+
+
+def router(s: Services) -> APIRouter:
+    router = APIRouter()
+    storyboard_jobs = s.storyboard_jobs
+    studio_draft_jobs = s.studio_draft_jobs
+    gpu_work = s.gpu_work
+    gemma_review = s.gemma_review
+
+    @router.get("/api/script-shorts")
+    def list_script_shorts() -> dict:
+        return {"items": script_short.recent(), "assets": script_short.assets(),
+                "max_seconds": script_short.MAX_SECONDS, "image_generation": visuals.status(),
+                "kokoro_voices": kokoro.voices() + chatterbox.voices(), "music_generation": music.available()}
+
+    @router.get("/api/script-shorts/themes")
+    def theme_library() -> dict:
+        return {"items": themes.catalog()}
+
+    @router.post("/api/script-shorts/themes")
+    def save_theme_asset(body: ThemeAsset) -> dict:
+        try:
+            return themes.save(body)
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from None
+
+    @router.post("/api/script-shorts/themes/match")
+    def match_theme(body: ThemeMatchRequest) -> dict:
+        return gemma_review(lambda llm: themes.match(body, llm))
+
+    @router.post("/api/script-shorts/write")
+    def write_script(body: ScriptBrief) -> dict:
+        return gemma_review(lambda llm: storyboard.draft(
+            body.brief, llm, body.source_notes, landscape=body.aspect == "landscape",
+        ))
+
+    @router.post("/api/script-shorts/music/suggest")
+    def suggest_script_music(body: ScriptMusicSuggestion) -> dict:
+        return {"prompt": gemma_review(lambda llm: music.suggest(body.text, llm))}
+
+    @router.post("/api/script-shorts/music", status_code=201)
+    def generate_script_music(body: ScriptMusicGeneration) -> dict:
+        return {"track": gpu_work(lambda: music.generate(body.prompt, body.duration))}
+
+    @router.post("/api/script-shorts/music/preview")
+    def preview_script_mix(body: ScriptMusicPreview) -> Response:
+        try:
+            mixed = script_short.preview_mix(body.preview_id, body.music, body.music_gain_db)
+        except KeyError:
+            raise HTTPException(404, "Narration preview expired. Regenerate it before previewing the mix.") from None
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from None
+        except RuntimeError as error:
+            raise HTTPException(502, str(error)) from None
+        return Response(mixed, media_type="audio/mp4", headers={"Cache-Control": "no-store"})
+
+    @router.get("/api/sounds/music/{track}")
+    def preview_music(track: str) -> FileResponse:
+        path = sfx.music_path(track)
+        if path is None:
+            raise HTTPException(404, "Music track not found")
+        return FileResponse(path)
+
+    @router.post("/api/script-shorts/line")
+    def edit_studio_line(body: StudioLineEdit) -> dict:
+        lines = script_short.script_lines(body.text)
+        replacement = body.replacement.strip()
+        if body.line >= len(lines) or script_short.script_lines(replacement) != [replacement]:
+            raise HTTPException(400, "Replace the scene opening with one narration line")
+        lines[body.line] = replacement
+        text = "\n".join(lines)
+        if len(text) > 1200:
+            raise HTTPException(400, "Keep the script under 1,200 characters")
+        return {"text": text, "line": replacement}
+
+    @router.post("/api/script-shorts/publish-copy")
+    def suggest_studio_publish(body: StudioPublishRequest) -> dict:
+        return gemma_review(lambda llm: studio.suggest_publish(body, llm))
+
+    @router.post("/api/script-shorts/images")
+    def generate_script_images(body: VisualBatch) -> dict:
+        return {"images": gpu_work(lambda: visuals.generate(body.images))}
+
+    @router.get("/api/script-shorts/drafts/{draft_id}/image-job")
+    def storyboard_image_status(draft_id: str) -> dict:
+        try:
+            return {"job": storyboard_jobs.get(draft_id)}
+        except KeyError:
+            raise HTTPException(404, "Draft not found") from None
+
+    @router.post("/api/script-shorts/drafts/{draft_id}/image-job", status_code=202)
+    def queue_storyboard_images(draft_id: str, indexes: list[int]) -> dict:
+        try:
+            job = storyboard_jobs.submit(draft_id, indexes, lambda fn: gpu_work(fn, wait=True))
+            return {"job": job}
+        except KeyError:
+            raise HTTPException(404, "Draft not found") from None
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from None
+        except RuntimeError as error:
+            raise HTTPException(409, str(error)) from None
+
+    @router.get("/api/script-shorts/images/{ident}")
+    def preview_script_image(ident: str) -> FileResponse:
+        try:
+            return FileResponse(visuals.image_path(ident), media_type="image/png")
+        except KeyError:
+            raise HTTPException(404, "Generated image not found") from None
+
+    @router.post("/api/script-shorts/images/{ident}/reference")
+    def describe_script_reference(ident: str) -> dict:
+        return {"reference": gemma_review(lambda llm: themes.describe_reference(ident, llm))}
+
+    @router.post("/api/script-shorts/images/{ident}/broll")
+    def save_script_image(ident: str, body: SaveVisual) -> dict:
+        if body.motion == "ai-motion":  # image-to-video on the GPU (animate.py)
+            try:
+                visuals.image_path(ident)
+            except KeyError:
+                raise HTTPException(404, "Generated image not found") from None
+            result = gpu_work(lambda: animate.animate_many([(ident, body.prompt, body.seconds)],
+                                                           engine=settings.motion_engine, aspect=body.aspect))[0]
+            if "error" in result:
+                raise HTTPException(502, result["error"])
+            return {"id": result["asset"], "name": result["name"]}
+        try:
+            return visuals.save(ident, body.motion, body.aspect)
+        except KeyError:
+            raise HTTPException(404, "Generated image not found") from None
+        except (OSError, RuntimeError) as error:
+            raise HTTPException(502, str(error)) from None
+
+    @router.post("/api/script-shorts/studio-jobs", status_code=202)
+    def submit_studio_draft(body: ScriptBrief) -> dict:
+        try:
+            return studio_draft_jobs.submit(body, lambda fn: gemma_review(fn, wait=True))
+        except RuntimeError as error:
+            raise HTTPException(409, str(error)) from None
+
+    @router.get("/api/script-shorts/studio-jobs/{ident}")
+    def get_studio_draft_status(ident: str) -> dict:
+        try:
+            return studio_draft_jobs.get(ident)
+        except KeyError:
+            raise HTTPException(404, "Studio job not found") from None
+
+    @router.get("/api/script-shorts/studio-jobs/{ident}/outputs")
+    def list_studio_draft_outputs(ident: str) -> dict:
+        try:
+            return studio_draft_jobs.outputs(ident)
+        except KeyError:
+            raise HTTPException(404, "Studio job or draft not found") from None
+
+    @router.get("/api/script-shorts/drafts")
+    def list_script_drafts() -> dict:
+        return {"items": script_short.drafts()}
+
+    @router.post("/api/script-shorts/drafts")
+    def save_script_draft(body: ScriptShortDraft) -> dict:
+        return script_short.save_draft(body)
+
+    @router.get("/api/script-shorts/narration/{ident}")
+    def get_script_preview(ident: str) -> dict:
+        try:
+            return script_short.preview_view(ident)
+        except KeyError:
+            raise HTTPException(404, "Narration preview not found") from None
+
+    @router.post("/api/script-shorts/narration/{ident}/lines/{line_id}/retake")
+    def retake_script_line(ident: str, line_id: int, body: ScriptNarrationRequest) -> dict:
+        return gpu_work(lambda: script_short.retake(ident, line_id, body))
+
+    @router.get("/api/script-shorts/narration/{ident}/lines/{line_id}/audio")
+    def script_line_audio(ident: str, line_id: int) -> Response:
+        try:
+            return Response(script_short.line_audio(ident, line_id), media_type="audio/wav")
+        except KeyError:
+            raise HTTPException(404, "This narration take is no longer available") from None
+
+    @router.post("/api/script-shorts/narration/{ident}/lines/{line_id}/restore")
+    def restore_script_line(ident: str, line_id: int, body: RestoreScriptTake) -> dict:
+        return gpu_work(lambda: script_short.retake(ident, line_id, body, (body.take_preview_id, body.take_line)))
+
+    @router.post("/api/script-shorts/narration")
+    def preview_script_narration(body: ScriptNarrationRequest) -> dict:
+        return gpu_work(lambda: script_short.preview(body))
+
+    @router.get("/api/script-shorts/narration/{ident}/audio")
+    def script_narration_audio(ident: str) -> FileResponse:
+        try:
+            return FileResponse(script_short.preview_file(ident), media_type="audio/wav")
+        except KeyError:
+            raise HTTPException(404, "Narration preview not found") from None
+
+    @router.post("/api/script-shorts/broll-plan")
+    def suggest_script_broll(body: ScriptBrollPlanRequest) -> dict:
+        return {"scenes": gemma_review(lambda llm: broll_plan.plan(body.preview_id, body.assets, llm))}
+
+    @router.post("/api/script-shorts/narration/{ident}/lines/{line_id}/suggest")
+    def suggest_script_take(ident: str, line_id: int) -> dict:
+        try:
+            lines = script_short.preview_lines(ident)
+        except KeyError:
+            raise HTTPException(404, "Narration preview not found") from None
+        if not 0 <= line_id < len(lines) or not lines[line_id].get("issues"):
+            raise HTTPException(400, "Choose a flagged narration line")
+        line = lines[line_id]
+        return {"suggestion": gemma_review(
+            lambda llm: narration_review.suggest(line["text"], line["spoken"], line["heard"], llm),
+        )}
+
+    @router.post("/api/script-shorts/preview-scene/{index}")
+    def preview_script_scene(index: int, body: ScriptShortRequest) -> Response:
+        video = gpu_work(lambda: script_short.preview_scene(body, index))
+        return Response(video, media_type="video/mp4", headers={"Cache-Control": "no-store"})
+
+    @router.post("/api/script-shorts/preview-cut")
+    def preview_script_cut(body: ScriptShortRequest) -> Response:
+        video, boundaries, token = gpu_work(lambda: script_short.preview_cut(body))
+        headers = {"Cache-Control": "no-store", "X-Scene-Boundaries": ",".join(map(str, boundaries))}
+        if token:
+            headers["X-Cut-Token"] = token
+        return Response(video, media_type="video/mp4", headers=headers)
+
+    @router.post("/api/script-shorts/check-cut")
+    def check_script_cut(body: ScriptShortRequest) -> dict:
+        try:
+            return script_short.check_cut(body)
+        except ValueError as error:
+            raise HTTPException(409, str(error)) from None
+
+    @router.post("/api/script-shorts", status_code=201)
+    def create_script_short(body: ScriptShortRequest) -> dict:
+        return gpu_work(lambda: script_short.create(body))
+
+    @router.get("/api/script-shorts/{ident}/files/{name}")
+    def script_short_file(ident: str, name: str) -> FileResponse:
+        try:
+            return FileResponse(script_short.file(ident, name))
+        except KeyError:
+            raise HTTPException(404, "Script short file not found") from None
+
+    return router

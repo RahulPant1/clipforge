@@ -77,6 +77,7 @@ def test_story_endpoint_uses_the_story_model_and_falls_back(monkeypatch):
     from fastapi.testclient import TestClient
 
     from app import main
+    from app.api import stories as api_stories
     from app.config import settings
 
     used, unloaded = [], []
@@ -97,7 +98,7 @@ def test_story_endpoint_uses_the_story_model_and_falls_back(monkeypatch):
         def unload(self):
             unloaded.append(self.model)
 
-    monkeypatch.setattr(main, "OllamaClient", Client)
+    monkeypatch.setattr(api_stories, "OllamaClient", Client)
     client = TestClient(main.create_app(start_worker=False, llm_factory=Client))
     monkeypatch.setattr(settings, "story_model", "qwen3:8b")
     assert client.post("/api/script-shorts/story", json={"brief": "passwords", "cast": ["asha", "kabir"]}).json()[

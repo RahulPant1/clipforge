@@ -107,12 +107,13 @@ def test_events_endpoints(tmp_path, monkeypatch):
 
     from app.config import settings
     from app.main import create_app
+    from tests.conftest import api_routes
 
     monkeypatch.setattr(settings, "data_dir", tmp_path)
     app = create_app(pipeline=lambda *a: [], start_worker=False)
     with TestClient(app) as c:
         assert c.get("/api/jobs/nope/events").status_code == 404
-    routes = {r.path for r in app.routes}
+    routes = {r.path for r in api_routes(app)}
     assert {"/api/events", "/api/jobs/{job_id}/events"} <= routes
 
 

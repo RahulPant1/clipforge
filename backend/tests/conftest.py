@@ -14,6 +14,15 @@ _settings.data_dir = Path(tempfile.mkdtemp(prefix="clipforge-tests-"))
 _settings.library_dir = _settings.broll_dir = _settings.watch_dir = None
 
 
+def api_routes(app) -> list:
+    """Every route of the app, inside the included area routers too (app.routes holds the routers themselves)."""
+    def flat(routes):
+        for route in routes:
+            inner = getattr(route, "original_router", None)
+            yield from flat(inner.routes) if inner is not None else [route]
+    return list(flat(app.routes))
+
+
 def make_segs(n: int = 30, seg_len: float = 8.0) -> list[Segment]:
     """Synthetic transcript: n segments of 4 words each."""
     segs = []

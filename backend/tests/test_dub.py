@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from app.config import settings
 from app.models import Clip, DubLine, DubScript, RenderOptions, SceneAnchor, Segment, Word
 from app.pipeline import dub, tts
+from tests.conftest import api_routes
 
 needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
 
@@ -91,7 +92,7 @@ def test_repair_uses_context_and_preserves_script_until_review():
             return {"text": "The sentence continues after the clip starts."}
 
     app = create_app(start_worker=False, llm_factory=FakeNarrator)
-    endpoints = {route.name: route.endpoint for route in app.routes if hasattr(route, "endpoint")}
+    endpoints = {route.name: route.endpoint for route in api_routes(app) if hasattr(route, "endpoint")}
     store = app.state.store
     job = store.create("source", 1)
     clip = Clip(index=1, start=0.4, end=1.97, title="t", hook="", score=5, approved=True)
@@ -240,6 +241,7 @@ def test_dub_api(tmp_path, monkeypatch):
 
     monkeypatch.setattr(settings, "data_dir", tmp_path)
     from app import main
+    from app.api import dub as api_dub
 
     steps, _ = _fake_steps(tmp_path)
 
@@ -273,7 +275,7 @@ def test_dub_api(tmp_path, monkeypatch):
         response = c.get(f"{url}/lines/0/source-audio")
         assert response.status_code == 200 and response.headers["content-type"] == "audio/mpeg"
         assert c.get(f"{url}/lines/99/source-audio").status_code == 404
-        monkeypatch.setattr(main, "visible_speaker_turns", lambda *args: [(0, 0, 1.7)])
+        monkeypatch.setattr(api_dub, "visible_speaker_turns", lambda *args: [(0, 0, 1.7)])
         suggestion = c.post(f"{url}/speaker-suggestions").json()
         assert suggestion["speakers"] == {"0": "Left speaker"}
         assert c.put(url, json={"speakers": {"0": "Host"}}).status_code == 200
@@ -303,7 +305,7 @@ def test_batch_drafts_preview_and_activation(monkeypatch):
             return {"lines": [{"i": i, "text": f"Suggested narration {i}."} for i in ids]}
 
     app = create_app(start_worker=False, llm_factory=NarrationLLM)
-    endpoints = {route.name: route.endpoint for route in app.routes if hasattr(route, "endpoint")}
+    endpoints = {route.name: route.endpoint for route in api_routes(app) if hasattr(route, "endpoint")}
     store = app.state.store
     job = store.create("source", 2)
     clips = [
@@ -364,7 +366,7 @@ def test_background_narration_retries_only_failed_clips(monkeypatch, failure):
             pass
 
     app = create_app(start_worker=False, llm_factory=LocalLLM)
-    endpoints = {route.name: route.endpoint for route in app.routes if hasattr(route, "endpoint")}
+    endpoints = {route.name: route.endpoint for route in api_routes(app) if hasattr(route, "endpoint")}
     store, worker = app.state.store, app.state.worker
     job = store.create("source", 2)
     clips = [Clip(index=i, start=0, end=5, title="t", hook="h", score=5, approved=True) for i in (1, 2)]

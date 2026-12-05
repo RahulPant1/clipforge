@@ -512,6 +512,9 @@ README.md               short user overview; docs/ = guide (per Projects card), 
 ## Commands
 - Run both: `bash scripts/dev.sh` → UI http://localhost:5173, API docs http://localhost:8000/docs
 - Tests: `cd backend && python -m pytest -q`
+- Tests as CI sees them (no local models): `E=$(mktemp -d); COMFYUI_DIR=$E KOKORO_DIR=$E CHATTERBOX_DIR=$E
+  LIVEPORTRAIT_DIR=$E MUSETALK_DIR=$E python -m pytest -q`. A test whose result depends on what is installed
+  (Kokoro voices, the face adapter → two-shots, FLUX) must pin it with monkeypatch
 - Lint: `cd backend && ruff check app tests tts` (`--fix` to autofix)
 - CLI: `cd backend && python -m app.cli "<url>" --clips 3`
 - Frontend build check: `cd frontend && npm run build`

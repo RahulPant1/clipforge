@@ -226,10 +226,16 @@ def test_the_estimate_matches_the_measured_story():
     assert 8 <= lines_20 <= 11 and words_20 == lines_20 * story.WORDS_PER_LINE
 
 
-def test_a_draft_over_the_length_is_cut_with_a_line_count():
+def test_a_draft_over_the_length_is_cut_with_a_line_count(monkeypatch):
+    from app.pipeline import visuals
+
+    # build() keeps two-shots (and their lead-in) only with the face adapter installed: pin it, as CI has none
+    monkeypatch.setattr(visuals, "identity_setup", lambda: "not installed")
     rambling = {**RAW, "lines": [{"speaker": "asha" if i % 2 else "kabir", "text": f"Line {i} of the scene."}
                                  for i in range(24)]}
-    good = {**RAW, "lines": [{"speaker": "asha" if i % 2 else "kabir", "text": f"Line {i} of it."} for i in range(9)]}
+    # 10 lines x 5 words + turn pauses ≈ 19.4 s: inside the 15 % slack with or without a lead-in
+    good = {**RAW, "lines": [{"speaker": "asha" if i % 2 else "kabir", "text": f"Line {i} of the scene."}
+                             for i in range(10)]}
 
     class Long(Gemma):
         drafts = [rambling, good]

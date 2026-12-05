@@ -6,7 +6,8 @@ from the still AND the voice — lips, jaw, head, blinks, paws — and was the o
 
 Measured on the RTX 4060 (8 GB VRAM, WSL 12 GB), Q3_K_S + 4-step lightx2v LoRA, cfg 1:
   20 steps (no LoRA, cfg 6): 986 s for 1.55 s — best mouth shapes
-   8 steps: 341 s for 1.55 s — clear shapes, a bit subtler (the default, S2V_STEPS)
+   8 steps: 341 s for 1.55 s — clear shapes, a bit subtler
+   6 steps (the default, S2V_STEPS): 31 % faster than 8 on a 3 s line, same look
    4 steps: 210 s for 1.55 s — Zara's mouth barely moved
 Peak 5.4 GB GPU, 10.6 GB RAM (the 14B model lives mostly in RAM): setup() refuses below S2V_MIN_RAM_GB.
 

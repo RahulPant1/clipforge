@@ -62,7 +62,7 @@ Copy `backend/.env.example` → `backend/.env`. Key options:
 | `IMAGE_UPSCALE` | `false` | Real-ESRGAN 2× stills (+8 s each) |
 | `MOTION_ENGINE` | `ltx` | AI motion: `ltx` (LTX 2B, ~20 s per shot) or `wan` (Wan 2.2 5B, ~4 min, needs more RAM) |
 | `TALK_ENGINE` | `s2v` | Speaking shots: `s2v` (Wan 2.2 S2V from the voice) or `mouth` (painted mouth, CPU) |
-| `S2V_STEPS` | `8` | S2V quality vs time (20 = best, ~10 min per second of video) |
+| `S2V_STEPS` | `6` | S2V quality vs time (20 = best, ~10 min per second of video; 8 is a little more detailed, 31 % slower) |
 | `S2V_MIN_RAM_GB` | `11` | S2V needs at least this much WSL memory (`.wslconfig`); below it stories use the painted mouth |
 | `CAST_IDENTITY` | `true` | Face adapter for human cast in story shots |
 | `STORY_SOUNDS` | `true` | Action sounds (whisk, splash, door…) from each shot's action |

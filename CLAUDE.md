@@ -376,7 +376,7 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         shots, crowding), story.json mouth_marks; track_patch() follows that patch frame to frame
                         (Tiko, Rook's beak: no face for YuNet) and snaps to YuNet's mouth whenever a frontal face is
                         near (the patch alone drifted to Zara's nose under LTX motion). Run 3: 4/4 speaking shots
-    talking.py          voice-driven speaking shots: Wan 2.2 S2V 14B (Q3_K_S GGUF + 4-step lightx2v LoRA at S2V_STEPS 8,
+    talking.py          voice-driven speaking shots: Wan 2.2 S2V 14B (Q3_K_S GGUF + 4-step lightx2v LoRA at S2V_STEPS 6,
                         cfg 1) in ComfyUI — lips, head, blinks, paws from the voice. Trial (benchmarks/s2v_trial.py, data/
                         story-tests/talking-trial): the painted mouth was 0-42 ms from the voice yet read as out of sync
                         (LTX's own mouth moved too); S2V 20 steps 986 s / 8 steps 341 s / 4 steps 210 s for 1.55 s
@@ -1116,6 +1116,12 @@ still vs S2V frames): the cute look exists in the design sheet and the composed 
   - [ ] Memory: the ComfyUI process holds ~9.8 GB with the 14B S2V (the app itself 21 MB); the Q3 text encoder did
     not prevent swapping: peak swap 6.3 GB, free RAM 375 MB, talking shots 8-26 min instead of 5.5 → 117 min total
     (motion 113). Fix: WSL memory=14GB (of 16), else the Q2_K S2V (9.5 GB, quality cost) — measure.
+    Measured 2026-12-05 with memory=14GB: Zara's 2.97 s test line took 1104 s in S2V (1073 s at 12 GB; ~660 s
+    expected at 3.7 min/s): WSL swap peaked at 3.1 GB and Windows free RAM fell to 16 MB (9 samples < 300 MB),
+    so the 16 GB laptop itself pages. 14 GB alone does not help; next: fewer steps or a smaller S2V model.
+    S2V_STEPS 6, same line/seed (data/story-tests/s2v-steps: side_by_side.mp4 + frames.jpg): 759 s per take (8 steps
+    1104 s, −31 %); take 1 looks almost identical to 8 steps, but textcheck flagged 0.018 → a second take (866 s), so
+    that run took 1625 s. Mouth shapes at 6 steps still clear.
   - [x] Brief ending reversed: the brief ends with Tiko holding the cake; the draft ends on "we'll clean it together"
     and missing_beats passed it. missing_beats now asks for the ENDING on its own (must happen in the last two lines)
     and whether the events are in the brief's order. Not re-run on the GPU yet.

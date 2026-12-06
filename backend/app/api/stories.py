@@ -177,7 +177,7 @@ def router(s: Services) -> APIRouter:
             writer = OllamaClient(model=settings.story_model) if settings.story_model and \
                 llm_factory is OllamaClient else llm
             try:
-                return story.write(body.brief, body.cast, writer, seconds=body.seconds)
+                return story.write(body.brief, body.cast, writer, seconds=body.seconds, translator=llm)
             except RuntimeError as error:
                 if writer is llm or "not found" not in str(error).lower():
                     raise

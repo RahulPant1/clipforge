@@ -84,7 +84,7 @@ def make(brief: str, cast_ids: list[str], out: Path, options: StoryOptions | Non
     """Run the chain; progress(stage, fraction 0..1, message). Raises RuntimeError on a failed stage.
     story.json keeps everything an edit needs (images, motion clips, final assets, narration take, score)."""
     from ..models import Shot
-    from . import cast, coverage, music, series, sfx, shots, story
+    from . import cast, coverage, kokoro, music, series, sfx, shots, story
     from .llm import OllamaClient
 
     options = options or StoryOptions()
@@ -105,15 +105,21 @@ def make(brief: str, cast_ids: list[str], out: Path, options: StoryOptions | Non
     report("writing", 0.02, f"Writing episode {episode}" if show else "Writing the dialogue and shot list")
     began = time.monotonic()
     llm = factory(settings.story_model or None)
+    # Gemma puts Hindi-voiced characters' lines into Hindi (story.to_hindi); made only when one is in the cast
+    hindi = settings.story_model and story.hindi_speakers([cast.get(ident) for ident in cast_ids])
+    translator = factory(None) if hindi else None
     try:
-        planned = story.write(brief, cast_ids, llm, template=template,
+        planned = story.write(brief, cast_ids, llm, template=template, translator=translator,
                               previously=series.previously(show) if show else "", seconds=options.seconds)
     finally:
         llm.unload()
+        if translator is not None:
+            translator.unload()
     timed("story", began)
     plan = [Shot.model_validate(shot) for shot in planned["shots"]]
     if options.expressive:
-        planned["line_voices"] = {line: voice.replace("kokoro:", "chatterbox:")
+        # Chatterbox clones speak English only: Hindi voices stay Kokoro
+        planned["line_voices"] = {line: voice if kokoro.speaks_hindi(voice) else voice.replace("kokoro:", "chatterbox:")
                                   for line, voice in planned["line_voices"].items()}
     planned.update(brief=brief, cast=cast_ids, options=asdict(options), seed=seed, template=options.template,
                    series=options.series, episode=episode)

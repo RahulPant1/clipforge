@@ -15,6 +15,7 @@ is then fixed by rule, not trusted:
 The result plugs straight into a Script → Short request: text, line_voices, pauses, scene_starts, shots.
 """
 import json
+import logging
 import re
 
 from pydantic import BaseModel, Field, ValidationError
@@ -24,6 +25,8 @@ from ..models import Shot
 from . import cast, shots
 from .llm import LLM
 from .script_short import script_lines
+
+log = logging.getLogger(__name__)
 
 STORY_WORDS = (30, 120)
 TURN_PAUSE = 0.5  # seconds before a line when the speaker changes (tense dialogue needs the beat)
@@ -398,9 +401,10 @@ def ensure_ending(result: dict, ending: dict, brief: str, ids: list[str]) -> dic
 
 
 def write(brief: str, ids: list[str], llm: LLM, *, template: dict | None = None, previously: str = "",
-          seconds: int | None = None) -> dict:
+          seconds: int | None = None, translator: LLM | None = None) -> dict:
     """template: a story_templates.json format; previously: series context (series.previously); seconds: the
-    target length (else the brief's "about N seconds", else STORY_SECONDS)."""
+    target length (else the brief's "about N seconds", else STORY_SECONDS); translator: the model that puts
+    Hindi-voiced characters' lines into Hindi (to_hindi; default = llm)."""
     if not brief.strip():
         raise ValueError("Enter a brief")
     if not 1 <= len(ids) <= 4 or len(set(ids)) != len(ids):
@@ -445,4 +449,81 @@ def write(brief: str, ids: list[str], llm: LLM, *, template: dict | None = None,
                          f"lines) but must run about {target}: write {lines_wanted} lines — add lines, not longer "
                          "speeches")
         feedback = "\nYour last draft failed because " + "; and ".join(notes) + ". Write it again."
-    return best
+    if translator is not None and translator is not llm and hindi_speakers(members):
+        llm.unload()  # one model on the GPU at a time
+    return to_hindi(best, members, translator or llm)
+
+
+def hindi_speakers(members) -> dict:
+    from . import kokoro
+
+    return {m.id: m for m in members if kokoro.speaks_hindi(m.voice or "")}
+
+
+HINDI_PROMPT = """Rewrite each numbered line as everyday spoken Hindi, the way a family in Delhi talks. English words
+Indians use (app, phone, startup, rent) stay English but are written in Devanagari (ऐप, फ़ोन, स्टार्टअप, रेंट). Write in
+DEVANAGARI script only. Keep the meaning, the tone and the joke, keep names, keep each line ONE short sentence. Use the
+right grammatical gender for who is speaking and who is spoken to.
+
+Who speaks:
+{people}
+
+Lines (the others in the scene are given for context only; rewrite ONLY the numbered ones):
+{lines}"""
+
+
+def _one_sentence(text: str) -> str:
+    """"अच्छा। फिर?" → "अच्छा, फिर?": sentence ends inside a line become commas, so line indices stay put; a
+    leading "Name:" goes."""
+    text = re.sub(r"\s+", " ", text).strip().strip("\"'“”").strip()
+    text = re.sub(r"^[^\s:]+(?: [^\s:]+)?\s*:\s*", "", text).strip("\"'“” ")  # "चिंटू: …" (gemma4 named the speaker)
+    if not text:
+        return ""
+    end = text[-1] if text[-1] in ".!?।" else "।"
+    return re.sub(r"\s*[.!?।]+(?=\s*\S)", ",", text.rstrip(" .!?।")) + end
+
+
+def to_hindi(result: dict, members, llm: LLM) -> dict:
+    """A Hindi Kokoro voice pronounces Hindi only from Devanagari (Latin letters are read as English), so those
+    characters' lines are put into Hindi AFTER the story is written. Measured 2026-12-06: asked to write Devanagari
+    itself, qwen3:8b ignored it on three drafts (Dadi + Munna) or wrote gibberish ("क्या बर्बर बर्बर…"); a separate
+    rewrite of finished lines is natural on gemma4 ("मैंने कभी गोली भूली नहीं।") while qwen3:8b translated word for
+    word ("इंतजार करो" for "Wait") with the wrong gender. One sentence per line kept (script_lines splits on "।"); a
+    line that comes back empty or without Devanagari stays English (still spoken, by the English phonemes)."""
+    from . import kokoro
+
+    hindi = hindi_speakers(members)
+    lines = script_lines(result["text"])
+    wanted = [i for i, who in enumerate(result["speakers"]) if who in hindi and i < len(lines)
+              and not kokoro.DEVANAGARI.search(lines[i])]
+    if not wanted:
+        return result
+    names = {m.id: m.name for m in members}
+    people = "\n".join(f"- {m.name}: {m.description}" for m in members)
+    shown = "\n".join(f"{i + 1}. {names.get(who, who)}: {line}" if i in wanted else
+                      f"   ({names.get(who, who)}: {line})"
+                      for i, (line, who) in enumerate(zip(lines, result["speakers"], strict=False)))
+    schema = {"type": "object", "required": ["lines"], "properties": {"lines": {"type": "array", "items": {
+        "type": "object", "required": ["n", "hindi"],
+        "properties": {"n": {"type": "integer"}, "hindi": {"type": "string"}}}}}}
+    try:
+        raw = llm.chat_json(HINDI_PROMPT.format(people=people, lines=shown), schema, temperature=0.3,
+                            think=settings.content_think)
+    except RuntimeError as error:
+        log.warning("Hindi lines not written: %s", error)
+        result["hindi_failed"] = len(wanted)
+        return result
+    done = 0
+    for item in raw.get("lines") or []:
+        index = item.get("n") - 1 if isinstance(item.get("n"), int) else -1
+        text = _one_sentence(str(item.get("hindi") or ""))
+        if index in wanted and kokoro.DEVANAGARI.search(text) and len(text) <= 240:
+            lines[index] = text
+            wanted.remove(index)
+            done += 1
+    lead = result["seconds"] - estimate_seconds(script_lines(result["text"]), result["pauses"])
+    result.update(text="\n".join(lines), words=sum(len(line.split()) for line in lines),
+                  seconds=estimate_seconds(lines, result["pauses"], max(lead, 0.0)), hindi_lines=done)
+    if wanted:
+        result["hindi_failed"] = len(wanted)
+    return result

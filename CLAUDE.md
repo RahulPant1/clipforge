@@ -419,6 +419,18 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         <still>.depth.png cached; render() = cv2.remap dolly (scale ∝ nearness) + sideways orbit
                         (near and far slide apart) on a cosine cycle, so B-roll loops seamlessly; 192 frames in
                         ~2.4 s. visuals.save falls back to a slow push when depth is unavailable
+    kokoro.py           Kokoro presets (CPU, kokoro_onnx in its own venv): 5 English + 4 Hindi (hf_alpha, hf_beta, hm_omega,
+                        hm_psi; already in voices-v1.0.bin, added 2026-12-06). language_for(): a Hindi voice reads a
+                        Devanagari line with "hi" phonemes and a Latin-letter line with en-us (worker takes a language per
+                        item). Whisper read-back of "Arre beta, phone rakho aur khana khao": Devanagari + hi → "are beta
+                        phon rakho aur khana khaan"; Latin + hi → garbled ("ina bhi tahi…", espeak spells it)
+                        STORIES: story.to_hindi() AFTER write(): Gemma (translator=) rewrites the Hindi-voiced cast's
+                        lines in Devanagari (gender from the cast descriptions, other lines as context, one sentence
+                        each, "Name:" stripped; a line without Devanagari stays English). Asking the writer itself
+                        failed: qwen3:8b ignored it 3 drafts in a row or wrote "क्या बर्बर बर्बर…"; qwen3:8b as
+                        translator was word for word ("इंतजार करो" for "Wait"), wrong gender. gemma4 3 s warm.
+                        Expressive mode keeps Hindi voices on Kokoro (Chatterbox clones speak English only).
+                        Starter cast 2026-12-06: Dadi, Chintu, Munna, Sheru, Mithu (design, Hindi voices; data/cast.json)
     chatterbox.py       expressive narration presets (Chatterbox, MIT, retired research, PerTh watermark): own env
                         (CHATTERBOX_DIR, scripts/setup_chatterbox.sh; torch 2.6 cu124 + transformers 5.2 clash with
                         clipforge-tts; setuptools < 81 for perth). chatterbox:natural / :lively (built-in voice) and

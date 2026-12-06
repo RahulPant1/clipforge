@@ -1,0 +1,75 @@
+"""Kokoro presets: the Hindi voices read Devanagari lines with Hindi phonemes and Latin-letter lines as English
+(Hindi phonemes on Latin letters were garbled in a Whisper read-back); the worker gets a language per line."""
+import json
+import subprocess
+
+from app.config import settings
+from app.pipeline import kokoro
+
+
+def test_hindi_voices_pick_the_language_per_line():
+    assert kokoro.language_for("hf_beta", "अरे बेटा, फ़ोन रखो।") == "hi"
+    assert kokoro.language_for("hf_beta", "Arre beta, phone rakho.") == "en-us"
+    assert kokoro.language_for("bf_emma", "अरे बेटा") == "en-gb"  # an English voice keeps its own
+
+
+def test_speak_sends_each_lines_language(tmp_path, monkeypatch):
+    for name in ("venv/bin/python", "kokoro-v1.0.onnx", "voices-v1.0.bin"):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text("")
+    monkeypatch.setattr(settings, "kokoro_dir", tmp_path)
+    sent = {}
+
+    def run(command, input, **kw):
+        sent.update(json.loads(input))
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(kokoro.subprocess, "run", run)
+    assert any(v["id"] == "kokoro:hm_omega" for v in kokoro.voices())
+    kokoro.speak("kokoro:hm_omega", ["नमस्ते दोस्तों।", "Startup ka idea hai."], tmp_path, ["a.wav", "b.wav"])
+    assert [item["language"] for item in sent["items"]] == ["hi", "en-us"] and sent["voice"] == "hm_omega"
+
+
+def _member(ident, voice):
+    from app.models import CastMember
+
+    return CastMember(id=ident, name=ident.title(), kind="animated", description="d", voice=voice)
+
+
+class Translator:
+    def __init__(self, reply):
+        self.reply, self.prompts = reply, []
+
+    def chat_json(self, prompt, schema, temperature=None, think=None, images=None):
+        self.prompts.append(prompt)
+        return self.reply
+
+    def unload(self):
+        pass
+
+
+def test_only_hindi_voiced_lines_are_put_into_hindi_one_sentence_each():
+    from app.pipeline import story
+
+    members = [_member("dadi", "kokoro:hf_beta"), _member("zara", "kokoro:af_heart")]
+    result = {"text": "I never forget a pill.\nThen who reminds you?\nMy son.", "speakers": ["dadi", "zara", "dadi"],
+              "pauses": {1: 0.5, 2: 0.5}, "seconds": 0.0, "words": 9}
+    result["seconds"] = story.estimate_seconds(result["text"].split("\n"), result["pauses"]) + 1.5  # a lead-in
+    llm = Translator({"lines": [{"n": 1, "hindi": "मैं कभी गोली नहीं भूलती। कभी नहीं!"}, {"n": 2, "hindi": "किसने?"},
+                                {"n": 3, "hindi": "My son."}]})
+    out = story.to_hindi(result, members, llm)
+    lines = out["text"].split("\n")
+    assert lines == ["मैं कभी गोली नहीं भूलती, कभी नहीं!", "Then who reminds you?", "My son."]
+    assert story.script_lines(out["text"]) == lines  # the line indices (voices, pauses, shots) still match
+    assert out["hindi_lines"] == 1 and out["hindi_failed"] == 1  # line 3 came back in Latin letters: kept English
+    assert "1. Dadi: I never forget a pill." in llm.prompts[0] and "(Zara: Then who reminds you?)" in llm.prompts[0]
+    assert out["seconds"] == story.estimate_seconds(lines, result["pauses"], 1.5)
+
+
+def test_no_hindi_voice_means_no_translation_call():
+    from app.pipeline import story
+
+    llm = Translator({"lines": []})
+    result = {"text": "Hi.", "speakers": ["zara"], "pauses": {}, "seconds": 1.0, "words": 1}
+    assert story.to_hindi(result, [_member("zara", "kokoro:af_heart"), _member("tiko", "chatterbox:hf_beta")],
+                          llm) is result and llm.prompts == []

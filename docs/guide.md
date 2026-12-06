@@ -358,8 +358,12 @@ Script → short with your voice and local footage or generated images.
   second character in a Kokoro preset, and a pause before it. The first line's pause is a lead-in. Each
   voice is loaded once for all of its lines, and changing one line's voice or pause re-records only what
   changed. Captions and line-based scene starts follow the spoken words, and a lead-in stays in the first scene.
-- **Narration voice** lists your saved voices and, when installed, five local English Kokoro presets
-  (see [setup](setup.md#kokoro-narration-voices-cpu)).
+- **Narration voice** lists your saved voices and, when installed, the local Kokoro presets: five English voices
+  and four Hindi voices (two women, two men; see [setup](setup.md#kokoro-narration-voices-cpu)). A Hindi voice
+  pronounces Hindi only when the line is written in Devanagari ("अरे बेटा, फ़ोन रखो"). A line in Latin letters is
+  read as English in the same Indian voice. In **Stories**, a character with a Hindi voice speaks Hindi: the
+  story is written first, then the local model rewrites that character's lines in Devanagari. Characters
+  with English voices keep English lines, so one scene can mix both.
 
 ### Storyboard
 - Under **Storyboard → Generate a standalone image**, use a prompt to preview, regenerate and save

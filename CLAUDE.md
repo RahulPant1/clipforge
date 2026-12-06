@@ -433,6 +433,12 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         failed: qwen3:8b ignored it 3 drafts in a row or wrote "क्या बर्बर बर्बर…"; qwen3:8b as
                         translator was word for word ("इंतजार करो" for "Wait"), wrong gender. gemma4 3 s warm.
                         Expressive mode keeps Hindi voices on Kokoro (Chatterbox clones speak English only).
+                        The prompt marks each line "Name (to Other)" + Indian address rules (younger → आप to elders):
+                        the first real draft (2026-12-06) had Munna say "तू … भूलता" to Dadi; after: आप + feminine
+                        verbs. Labels the model copies back ("मुन्ना (दादी से): …") are stripped (_one_sentence).
+                        story.same_place(): a shot location "same"/"" = the shot before's (qwen wrote "same" → a
+                        second set was drawn). Draft "The Reminder App": 12 min, one set, every check passed, 26.5 s
+                        for 20 asked (Hindi lines run longer than their English drafts)
                         Starter cast 2026-12-06: Dadi, Chintu, Munna, Sheru, Mithu (design, Hindi voices; data/cast.json)
     chatterbox.py       expressive narration presets (Chatterbox, MIT, retired research, PerTh watermark): own env
                         (CHATTERBOX_DIR, scripts/setup_chatterbox.sh; torch 2.6 cu124 + transformers 5.2 clash with

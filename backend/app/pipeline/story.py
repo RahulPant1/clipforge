@@ -211,6 +211,24 @@ def grounded(props: list[str], text: str, people: tuple[str, ...] = ()) -> list[
     return kept
 
 
+SAME_PLACE = re.compile(r"(the )?(same( place| location| room| set| scene"
+                        r"| as (before|above|previous|the last|shot \d+))?"
+                        r"|as (before|above)|unchanged|ditto|cont(inued|\.)?|-)\.?", re.IGNORECASE)
+
+
+def same_place(plan: list[Shot]) -> list[Shot]:
+    """A shot whose location is empty or "same" / "same as before" is where the shot before it was: qwen3:8b wrote
+    "same" for 7 of 10 shots of "The Reminder App" (2026-12-06) and a second set called "same" was drawn."""
+    out, last = [], ""
+    for shot in plan:
+        place = shot.location.strip()
+        if last and (not place or SAME_PLACE.fullmatch(place)):
+            shot = shot.model_copy(update={"location": last})
+        out.append(shot)
+        last = shot.location.strip() or last
+    return out
+
+
 def build(raw: dict, ids: list[str], *, two_shots: bool | None = None, look: str | None = None,
           pause: float = TURN_PAUSE, brief: str = "") -> dict:
     """Validate and repair Gemma's story (pure: tested without a model). two_shots: keep shots with two humans
@@ -280,7 +298,7 @@ def build(raw: dict, ids: list[str], *, two_shots: bool | None = None, look: str
                           render="pan_zoom",
                           location=next((s.location for s in planned.values() if s.location), ""))
     starts = sorted(planned)[:6]
-    plan = fill_props([planned[start] for start in starts])
+    plan = fill_props(same_place([planned[start] for start in starts]))
     voices = {index: cast.get(ident).voice for index, ident in enumerate(speakers) if cast.get(ident).voice}
     pauses = {index: pause for index in range(1, len(lines)) if speakers[index] != speakers[index - 1]}
     opens_wide = plan[0].kind in ("two_shot", "wide", "establishing") and plan[0].speaker is None
@@ -462,8 +480,11 @@ def hindi_speakers(members) -> dict:
 
 HINDI_PROMPT = """Rewrite each numbered line as everyday spoken Hindi, the way a family in Delhi talks. English words
 Indians use (app, phone, startup, rent) stay English but are written in Devanagari (ऐप, फ़ोन, स्टार्टअप, रेंट). Write in
-DEVANAGARI script only. Keep the meaning, the tone and the joke, keep names, keep each line ONE short sentence. Use the
-right grammatical gender for who is speaking and who is spoken to.
+DEVANAGARI script only. Keep the meaning, the tone and the joke, keep names, keep each line ONE short sentence.
+Grammar: each line says who speaks and to whom. Verbs and adjectives take the gender of the person they are about,
+from the descriptions below (a grandmother: "आप कभी नहीं भूलतीं", not "भूलता"). Respect as Indian families speak:
+a grandchild or anyone younger says आप to an elder (a grandparent, parent, teacher, boss); an elder says तू or तुम
+to a child or grandchild; friends of the same age say तुम or तू.
 
 Also list every English word you wrote in Devanagari with its usual English spelling (english_words), e.g.
 {{"hindi": "स्टार्टअप", "english": "startup"}}; names too ({{"hindi": "डाडीकेयर", "english": "DadiCare"}}).
@@ -479,7 +500,8 @@ def _one_sentence(text: str) -> str:
     """"अच्छा। फिर?" → "अच्छा, फिर?": sentence ends inside a line become commas, so line indices stay put; a
     leading "Name:" goes."""
     text = re.sub(r"\s+", " ", text).strip().strip("\"'“”").strip()
-    text = re.sub(r"^[^\s:]+(?: [^\s:]+)?\s*:\s*", "", text).strip("\"'“” ")  # "चिंटू: …" (gemma4 named the speaker)
+    # "चिंटू: …", "मुन्ना (दादी से): …": gemma4 copies the speaker labels of the prompt
+    text = re.sub(r"^[^:.!?।\"“]{1,40}:\s*", "", text).strip("\"'“” ")
     if not text:
         return ""
     end = text[-1] if text[-1] in ".!?।" else "।"
@@ -503,9 +525,19 @@ def to_hindi(result: dict, members, llm: LLM) -> dict:
         return result
     names = {m.id: m.name for m in members}
     people = "\n".join(f"- {m.name}: {m.description}" for m in members)
-    shown = "\n".join(f"{i + 1}. {names.get(who, who)}: {line}" if i in wanted else
-                      f"   ({names.get(who, who)}: {line})"
-                      for i, (line, who) in enumerate(zip(lines, result["speakers"], strict=False)))
+    speakers = result["speakers"]
+
+    def to_whom(i: int) -> str:  # the other one of two; else whoever spoke last before (or next after) this line
+        others = [m.id for m in members if m.id != speakers[i]]
+        if len(others) == 1:
+            return names[others[0]]
+        around = [*range(i - 1, -1, -1), *range(i + 1, len(speakers))]
+        near = [speakers[k] for k in around if speakers[k] != speakers[i]]
+        return names.get(near[0], near[0]) if near else "everyone"
+
+    shown = "\n".join(f"{i + 1}. {names.get(who, who)} (to {to_whom(i)}): {line}" if i in wanted else
+                      f"   ({names.get(who, who)} to {to_whom(i)}: {line})"
+                      for i, (line, who) in enumerate(zip(lines, speakers, strict=False)))
     pair = {"type": "object", "required": ["n", "hindi"],
             "properties": {"n": {"type": "integer"}, "hindi": {"type": "string"}}}
     spelling = {"type": "object", "required": ["hindi", "english"],

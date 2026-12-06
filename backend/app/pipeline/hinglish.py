@@ -57,6 +57,7 @@ LOANWORDS = {
     "फाउंडर": "founder", "टीम": "team", "अपडेट": "update", "डाउनलोड": "download", "बैटरी": "battery",
     "चार्जर": "charger", "नंबर": "number", "स्कोर": "score", "फेल": "fail", "रिजल्ट": "result", "रिपोर्ट": "report",
     "कार्ड": "card", "पेमेंट": "payment", "ऑर्डर": "order", "डिलीवरी": "delivery", "वाईफाई": "WiFi",
+    "कैलेंडर": "calendar", "लिस्ट": "list", "अलार्म": "alarm", "शॉपिंग": "shopping", "ऑफर": "offer",
 }
 EDGE = " .,!?।॥\"'“”‘’…:;()-–—"
 

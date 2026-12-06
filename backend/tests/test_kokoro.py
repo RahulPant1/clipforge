@@ -65,7 +65,8 @@ def test_only_hindi_voiced_lines_are_put_into_hindi_one_sentence_each():
     assert lines == ["मैं कभी गोली नहीं भूलती, कभी नहीं!", "Then who reminds you?", "My son."]
     assert story.script_lines(out["text"]) == lines  # the line indices (voices, pauses, shots) still match
     assert out["hindi_lines"] == 1 and out["hindi_failed"] == 1  # line 3 came back in Latin letters: kept English
-    assert "1. Dadi: I never forget a pill." in llm.prompts[0] and "(Zara: Then who reminds you?)" in llm.prompts[0]
+    assert "1. Dadi (to Zara): I never forget a pill." in llm.prompts[0]
+    assert "(Zara to Dadi: Then who reminds you?)" in llm.prompts[0]
     assert out["seconds"] == story.estimate_seconds(lines, result["pauses"], 1.5)
     assert out["caption_spellings"] == {"गोली": "pill"}  # only single words the lines really say
 
@@ -77,6 +78,9 @@ def test_hinglish_captions_spell_english_words_the_english_way():
         " phone", " app,", " beta.", ' "customer?"', " OK"]
     assert hinglish.caption_word(" डाडीकेयर!", {"डाडीकेयर": "DadiCare"}) == " DadiCare!"
     assert hinglish.caption_word(" पास") == " paas"  # also a Hindi word ("near"): never turned into "pass"
+    from app.pipeline import story
+
+    assert story._one_sentence("मुन्ना (दादी से): आप कभी नहीं भूलतीं।") == "आप कभी नहीं भूलतीं।"
 
 
 def test_no_hindi_voice_means_no_translation_call():
@@ -104,3 +108,13 @@ def test_story_captions_hindi_lines_in_hinglish_unless_asked(story_folder):  # n
     assert calls["stills"] == calls["motion"] == calls["narrate"] == []  # a re-cut only
     with pytest.raises(ValueError):
         story_job.edit(folder, {"op": "captions", "script": "klingon"})
+
+
+def test_a_shot_written_as_the_same_place_stays_on_the_set_before():
+    from app.models import Shot
+    from app.pipeline import story
+
+    plan = [Shot(kind="wide", location="a kitchen"), Shot(kind="close_up", location="same"),
+            Shot(kind="close_up", location="Same as before."), Shot(kind="close_up", location=""),
+            Shot(kind="wide", location="the garden"), Shot(kind="wide", location="the same place")]
+    assert [s.location for s in story.same_place(plan)] == ["a kitchen"] * 4 + ["the garden"] * 2

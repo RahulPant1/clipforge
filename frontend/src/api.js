@@ -250,7 +250,9 @@ export const api = {
   editCover: (id, index, body) => req(`/jobs/${id}/clips/${index}/cover`, json('POST', body)),
   editQuote: (id, index, text) => req(`/jobs/${id}/clips/${index}/quote`, json('POST', { text })),
   rerender: (id, index) => req(`/jobs/${id}/clips/${index}/render`, { method: 'POST' }),
-  regenerate: (id, index, platform) => req(`/jobs/${id}/clips/${index}/content/${platform}`, { method: 'POST' }),
+  regenerate: (id, index, platform, angle) => req(`/jobs/${id}/clips/${index}/content/${platform}`,
+    angle ? json('POST', { angle }) : { method: 'POST' }),
+  jobPlan: (id) => req(`/jobs/${id}/plan`),
   editPost: (id, index, platform, changes) =>
     req(`/jobs/${id}/clips/${index}/content/${platform}`, json('PATCH', changes)),
 

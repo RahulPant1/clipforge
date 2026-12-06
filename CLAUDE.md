@@ -278,6 +278,15 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         "people" out, "job" in); fit.score marks inactive (never best); fit.explain prompt gets the profile.
                         Real check (Emma Grede clip, LinkedIn, "final-year engineering students / first job"): fit 6 → 8,
                         the post opens on their interview situation. No profile = the prompts and scores as before
+    content_plan.py     whole-video plan (rules on fit.py, no model): make(approved clips) → per platform the clips with fit
+                        ≥ GOOD 7 (an active platform with none gets its best ≥ OKAY 5), best first ("post first"); angle
+                        = one of content.ANGLES from Facts (list → X thread / IG listicle / LinkedIn framework|mistakes,
+                        number → stat_hook / number / data_insight, lesson, opinion → hot_take / contrarian / challenge,
+                        on-screen → POV), next-best when one is taken on that platform; extras (carousel, quote card);
+                        post missing|planned|other_angle; left_out with why; summary. fit.ORDINAL: a list needs two
+                        DIFFERENT ordinals ("my first job… the first day" is not one). GET /api/jobs/{id}/plan;
+                        POST .../content/{platform} {angle} writes in that angle (generate_post(angle=); else history).
+                        ContentPlan.jsx at the top of Posts ("Write it this way"); tests: test_content_plan
     voice.py            brand voice: your posts per platform (data/brand_voice.json, all jobs) → voice_block()
                         few-shot examples in PROMPT (≤5 per platform, borrows 2 from others if none); notes → Voice:
     tts.py              🗣 Voice Library (Qwen3-TTS reference cloning, NO training — never call a build "training"):
@@ -966,7 +975,7 @@ publish: PATCH post {status, url}: posted_at set on → posted (cleared when it 
 8. [x] Content: brand-voice profile (🎙 Brand voice screen: paste up to 5 posts per platform, or take your hand-edited /
        posted ones → few-shot examples in PROMPT; voice notes replace CONTENT_VOICE).
 8b.[x] Where this fits (fit.py, 2026-12-05). Next, in order: [x] audience profiles per platform (audience.py,
-       2026-12-06), [ ] whole-video content plan (which clips → which formats/platforms),
+       2026-12-06), [x] whole-video content plan (content_plan.py, 2026-12-06),
        [ ] manual analytics (paste views/likes → tune fit). Calendar (9) stays low priority.
 9. [ ] Content: weekly posting calendar view (spread shorts + posts across days/platforms, .ics export).
 10. [x] Whisper detects the spoken language when no language is forced, and optional romanization turns

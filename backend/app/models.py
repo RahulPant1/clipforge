@@ -443,6 +443,10 @@ class BrandVoice(BaseModel):
     examples: dict[str, list[str]] = {}  # platform -> your best posts on that platform
 
 
+class AngleRequest(BaseModel):
+    angle: str | None = Field(None, max_length=40)  # a content.ANGLES key; unknown → the variety engine picks
+
+
 class PlatformAudience(BaseModel):
     """Who you reach on one platform (audience.py): used by the fit scores and the post prompts."""
     active: bool = True  # you post here; off = no posts written for it, its fit shown greyed

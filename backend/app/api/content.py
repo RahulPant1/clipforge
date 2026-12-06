@@ -1,4 +1,4 @@
-"""Posts per platform (edit, new angle), reel covers and quote cards."""
+"""Posts per platform (edit, new angle, the content plan), reel covers and quote cards."""
 import json
 import shutil
 from datetime import UTC, datetime
@@ -6,8 +6,8 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, HTTPException
 
 from ..jobs import GPU_LOCK
-from ..models import Clip, CoverEdit, Job, JobStatus, Post, PostEdit, QuoteEdit, Segment
-from ..pipeline import cover, quote, transcript_edit
+from ..models import AngleRequest, Clip, CoverEdit, Job, JobStatus, Post, PostEdit, QuoteEdit, Segment
+from ..pipeline import content_plan, cover, quote, scenes, transcript_edit
 from ..pipeline.content import ANGLES, context_for, generate_post, load_meta, write_posts_md
 from ..pipeline.history import get_history
 from ..pipeline.presets import get_preset
@@ -65,9 +65,23 @@ def router(s: Services) -> APIRouter:
         write_posts_md(next(c for c in job.clips if c.index == index), store.dir(job_id))
         return out["post"]
 
+    @router.get("/api/jobs/{job_id}/plan")
+    def job_plan(job_id: str) -> dict:
+        """Content plan for the approved clips (content_plan.py): which go where, in which angle, what first."""
+        job = store.get(job_id)
+        if not job:
+            raise HTTPException(404, "job not found")
+        d = store.dir(job_id)
+        try:
+            segs = [Segment(**x) for x in json.loads((d / "transcript.json").read_text())]
+        except (OSError, ValueError):
+            raise HTTPException(400, "no transcript yet") from None
+        return content_plan.make([c for c in job.clips if c.approved], segs, scenes.load(d))
+
     @router.post("/api/jobs/{job_id}/clips/{index}/content/{platform}", response_model=Post)
-    def regenerate_post(job_id: str, index: int, platform: str) -> Post:
-        """New creative angle for one platform of one clip (variety engine picks an unused angle)."""
+    def regenerate_post(job_id: str, index: int, platform: str, body: AngleRequest | None = None) -> Post:
+        """New creative angle for one platform of one clip: the one asked for (the content plan's), else the variety
+        engine picks an unused angle."""
         job = store.get(job_id)
         if not job or job.status != JobStatus.done:
             raise HTTPException(404, "finished job not found")
@@ -90,7 +104,7 @@ def router(s: Services) -> APIRouter:
                 ctx = context_for(clip, segs, meta)
                 old = clip.content.get(platform)
                 post = generate_post(platform, ctx, llm_factory(), get_history(), d,
-                                     exclude_angle=old.angle if old else None)
+                                     exclude_angle=old.angle if old else None, angle=body.angle if body else None)
             except Exception as e:
                 if store.get(job_id) is None:
                     raise KeyError(job_id) from e  # deleted while generating — not Gemma's fault

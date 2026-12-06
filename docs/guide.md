@@ -277,6 +277,15 @@ job folder's `timings.json`.
   points where a clip's words match that audience ("matches your audience: job"). Gemma's reasons are judged for that
   audience too. A platform you don't post on gets no posts, and its badge is greyed. Nothing filled in = everyone,
   as before.
+- **Content plan (top of Posts):** the whole video at a glance. For each platform it lists the approved shorts that
+  fit it well (7+ of 10), best first, marked **post first**. A platform you post on whose shorts all score lower
+  still gets its best one if that scores 5 or more. Each one gets a format that suits what the clip has: a list
+  becomes an X thread, an Instagram listicle or a LinkedIn framework. A number leads an X post or a YouTube title.
+  A lesson becomes a LinkedIn lesson. An opinion becomes a hot take. Shorts on one platform get different formats.
+  The plan also names extras that apply (the Instagram carousel, quote cards). It shows whether each post is
+  already written that way. **Write it this way** rewrites the post in that format. Shorts that fit nowhere well
+  are listed under **Left out**, with the reason. The plan uses rules only, so it is instant and follows every
+  trim or edit.
 - **Variety engine:** 5–6 creative angles per platform (hot take, thread, POV, myth vs fact, framework, …)
   rotated so consecutive posts never feel templated; recent openers are banned; **🎲 New angle** button
 - **Export pack:** one zip with shorts, captions, post copy, carousels and a `titles.csv`

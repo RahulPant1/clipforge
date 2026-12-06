@@ -43,8 +43,10 @@ LESSON = {"learned", "learnt", "lesson", "lessons", "mistake", "mistakes", "advi
 OPINION = ("nobody", "everyone", "most people", "the truth", "actually", "wrong", "myth", "unpopular", "overrated",
            "underrated", "stop ", "never ", "always ", "should", "biggest", "secret", "the problem", "i think",
            "in my opinion", "hot take", "honestly", "the real reason", "lie", "scam")
-LISTING = re.compile(r"\b(first|second|third|step \w+|number (one|two|three|1|2|3)|(two|three|four|five|\d) "
-                     r"(reasons|steps|ways|things|tips|rules|mistakes|lessons|questions|parts))\b", re.I)
+ORDINAL = re.compile(r"\b(first|second|third|fourth|fifth|step (?:one|two|three|four|\d)|"
+                     r"number (?:one|two|three|1|2|3))\b", re.I)  # a list = two DIFFERENT ones ("my first story": no)
+COUNTED = re.compile(r"\b(two|three|four|five|six|seven|\d) (reasons|steps|ways|things|tips|rules|mistakes|lessons|"
+                     r"questions|parts|habits|signs)\b", re.I)
 SWEAR = re.compile(r"\b(fuck\w*|shit\w*|bitch\w*|asshole|bastard|damn)\b", re.I)
 NUMBER = re.compile(r"\d|%|\b(hundred|thousand|million|billion|lakh|crore|percent)\b", re.I)
 VISUAL_KINDS = {"screen", "slides", "demo", "product", "people", "outdoor"}
@@ -132,7 +134,8 @@ def facts(clip: Clip, segs: list[Segment], scenes=None) -> Facts:
         verdict=clip.review.verdict if current(clip) else None, numbers=bool(NUMBER.search(text)) and not no_speech,
         visual=round(visual, 2), work=sum(token in WORK for token in tokens),
         lesson=any(token in LESSON for token in tokens), opinion=sum(lower.count(word) for word in OPINION),
-        listing=bool(LISTING.search(text)), quotable=quotable, swearing=bool(SWEAR.search(text)),
+        listing=len({m.lower() for m in ORDINAL.findall(text)}) >= 2 or bool(COUNTED.search(text)),
+        quotable=quotable, swearing=bool(SWEAR.search(text)),
         tokens=[] if no_speech else text.split())
 
 

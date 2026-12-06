@@ -327,8 +327,10 @@ def opener(post: Post) -> str:
 # ------------------------------------------------------------------ generation
 
 def generate_post(platform: str, ctx: ContentContext, llm: LLM, history: ContentHistory,
-                  job_dir: Path, exclude_angle: str | None = None) -> Post:
-    angle = history.pick_angle(platform, list(ANGLES[platform]), {exclude_angle} if exclude_angle else None)
+                  job_dir: Path, exclude_angle: str | None = None, angle: str | None = None) -> Post:
+    """angle: a given creative angle (the content plan's), else the variety engine picks an unused one."""
+    if angle not in ANGLES[platform]:
+        angle = history.pick_angle(platform, list(ANGLES[platform]), {exclude_angle} if exclude_angle else None)
     prompt = build_prompt(platform, angle, ctx, history.recent_openers(platform), load_voice())
     raw = llm.chat_json(prompt, SCHEMAS[platform], temperature=settings.content_temperature,
                         think=settings.content_think)

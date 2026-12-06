@@ -910,3 +910,13 @@ main.rail-collapsed > aside { display: none; }
 .audiences .audience { margin-bottom: 0.8rem; }
 .audiences .audience.off { opacity: 0.6; }
 .fit-badge.inactive { opacity: 0.35; text-decoration: line-through; }
+.content-plan { margin: 0.5rem 0 1rem; padding: 0.6rem 0.8rem; border: 1px solid var(--line); border-radius: 8px; }
+.content-plan .review-head { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.content-plan .review-head .linkbtn { font-size: 14px; color: inherit; text-decoration: none; }
+.plan-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.6rem; margin-top: 0.5rem; }
+.plan-col h4 { margin: 0 0 0.3rem; }
+.plan-col.inactive { opacity: 0.5; }
+.plan-item { padding: 0.4rem 0; border-top: 1px solid var(--line); display: grid; gap: 0.15rem; }
+.plan-item .linkbtn { font-size: 13px; color: inherit; }
+.plan-item .fit-badge { margin-left: 0.3rem; }
+.plan-item button.small { margin-left: 0.4rem; font-size: 11px; padding: 1px 6px; }

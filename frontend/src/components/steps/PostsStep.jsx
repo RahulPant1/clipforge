@@ -3,6 +3,7 @@ import { api } from '../../api.js'
 import { PLATFORMS } from '../../util.js'
 import PostEditor from '../PostEditor.jsx'
 import { FitBadges, useJobFit } from '../FitPanel.jsx'
+import ContentPlan from '../ContentPlan.jsx'
 
 export default function PostsStep({ job, busy, act, go, selectedClip, onSelectClip }) {
   const [platform, setPlatform] = useState('youtube')
@@ -22,6 +23,9 @@ export default function PostsStep({ job, busy, act, go, selectedClip, onSelectCl
           </p>
         </div>
       </div>
+
+      <ContentPlan job={job} busy={busy} act={act}
+        onPick={(key, index) => { setPlatform(key); onSelectClip(index) }} />
 
       <div className="ptabs big">
         {PLATFORMS.map((p) => (

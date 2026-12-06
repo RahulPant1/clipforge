@@ -9,6 +9,7 @@ produce: render approved clips → generate optional posts and covers
 """
 import json
 import logging
+import shutil
 import threading
 from collections.abc import Callable
 from contextlib import nullcontext
@@ -20,10 +21,10 @@ from ..models import Clip, LearnNotes, Segment, Stage
 from . import fit, hinglish, inserts, judge, learn, post_language, scenes, timing, transcript_edit
 from .content import context_for, generate_all, load_meta, write_posts_md
 from .cover import make_cover
-from .download import download
+from .download import download, download_audio
 from .highlights import select_highlights
 from .history import get_history
-from .ingest_cache import restore_transcript, source_for
+from .ingest_cache import restore_transcript, source_cached, source_for
 from .llm import LLM, OllamaClient
 from .nospeech import probe_duration, select_no_speech
 from .presets import get_preset
@@ -50,13 +51,24 @@ def ingest(source: str, job_dir: Path, report: Reporter, llm: LLM,
     asked. Shared by prepare() (shorts) and learn_pipeline() (study notes)."""
     job_dir.mkdir(parents=True, exist_ok=True)
 
-    if source.startswith(("http://", "https://")) and not (job_dir / "source.mp4").is_file():
+    link = source.startswith(("http://", "https://"))
+    if link and not (job_dir / "source.mp4").is_file():
         report(Stage.downloading, 0, "Getting source video")
-    with timing.phase("download"):
-        video = source_for(source, job_dir, lambda url, staged: download(
-            url, staged, lambda p, m: report(Stage.downloading, p, m)))
+    early = None
+    if (link and settings.transcribe_while_downloading and not (job_dir / "source.mp4").is_file()
+            and not (job_dir / "transcript.json").is_file() and not source_cached(source)):
+        video, early = _overlapped(source, job_dir, report, llm, whisper_model)
+    else:
+        with timing.phase("download"):
+            video = source_for(source, job_dir, lambda url, staged: download(
+                url, staged, lambda p, m: report(Stage.downloading, p, m)))
 
     def build_transcript(staged: Path) -> None:
+        if early is not None:  # Whisper already heard the same audio track while the video downloaded
+            for name in ("transcript_info.json", "transcript.json"):
+                if (early / name).is_file():
+                    (staged / name).write_bytes((early / name).read_bytes())
+            return
         llm.unload()  # Whisper may need the memory held by a previous interactive model call.
         report(Stage.transcribing, 0, f"Loading Whisper ({whisper_model or settings.whisper_model})")
         raw = transcribe(video, staged, lambda p, m: report(Stage.transcribing, p, m),
@@ -65,12 +77,63 @@ def ingest(source: str, job_dir: Path, report: Reporter, llm: LLM,
             transcript_edit.save(staged, raw)
 
     with timing.phase("transcribe"):
-        restore_transcript(video, job_dir, build_transcript, whisper_model=whisper_model)
+        try:
+            restore_transcript(video, job_dir, build_transcript, whisper_model=whisper_model)
+        finally:
+            if early is not None:
+                shutil.rmtree(early, ignore_errors=True)
         segs = load_segments(job_dir)
         if romanize and segs and hinglish.romanize(job_dir):  # Hindi in Devanagari → Hinglish before anything reads it
             report(Stage.transcribing, 1.0, "Hindi → Hinglish (Latin letters)")
             segs = transcript_edit.load(job_dir)
     return video, segs, probe_duration(video)
+
+
+def _overlapped(source: str, job_dir: Path, report: Reporter, llm: LLM,
+                whisper_model: str | None) -> tuple[Path, Path | None]:
+    """A link's video downloads in a thread while Whisper transcribes its audio-only download (the same m4a stream
+    format_selector merges in, so the word times match the video): download + transcribe → about the longer of the
+    two (full trial: 118 s + 110 s for a 44-min video). → (video, folder with the transcript | None). A failing
+    audio path is logged and skipped (Whisper then runs on the video as before); a failing video download fails
+    the job as it always did."""
+    state: dict = {"progress": 0.0}
+
+    def fetch() -> None:
+        try:
+            state["video"] = source_for(source, job_dir, lambda url, staged: download(
+                url, staged, lambda p, m: state.update(progress=p)))
+        except BaseException as error:  # handed to the job's own thread below
+            state["error"] = error
+
+    thread = threading.Thread(target=fetch, name="clipforge-video-download", daemon=True)
+    thread.start()
+
+    def heard(p: float, message: str) -> None:
+        note = "" if "video" in state or "error" in state else f" · video {state['progress']:.0%} downloaded"
+        report(Stage.transcribing, p, message + note)
+
+    early: Path | None = job_dir / ".early-transcript"
+    with timing.phase("transcribe"):
+        try:
+            report(Stage.downloading, 0.0, "Getting the audio first")
+            audio = download_audio(source, early)
+            llm.unload()  # Whisper may need the memory held by a previous interactive model call
+            heard(0.0, f"Loading Whisper ({whisper_model or settings.whisper_model})")
+            raw = transcribe(audio, early, heard, **({"whisper_model": whisper_model} if whisper_model else {}))
+            if not (early / "transcript.json").exists():
+                transcript_edit.save(early, raw)
+        except Exception as error:  # cancel.Cancelled is a BaseException: a stop still stops
+            log.warning("Transcribing while downloading did not work (%s); Whisper runs on the video", error)
+            shutil.rmtree(early, ignore_errors=True)
+            early = None
+    with timing.phase("download"):  # only the wait left after Whisper finished
+        while thread.is_alive():
+            report(Stage.downloading, state["progress"], "Downloading video (transcript ready)" if early
+                   else "Downloading video")
+            thread.join(timeout=2)
+    if "error" in state:
+        raise state["error"]
+    return state["video"], early
 
 
 def prepare(source: str, job_dir: Path, num_clips: int, report: Reporter,

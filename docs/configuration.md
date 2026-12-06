@@ -11,7 +11,7 @@ first table. Per-short and per-story choices (captions, music, quality…) are m
 | `GEMMA_MODEL` | `gemma3:4b` | Any Gemma tag in `ollama list` |
 | `STORY_MODEL` | `qwen3:8b` | Story and dialogue writer (falls back to Gemma when not installed) |
 | `WHISPER_MODEL` | `small` | `medium` is better for Hindi/Hinglish |
-| `ENCODER` | `libx264` | `h264_nvenc` for fast GPU encoding |
+| `ENCODER` | `auto` | `auto` = NVIDIA GPU encoding (`h264_nvenc`) when a test encode works, else `libx264`; set either one to force it |
 | `CONTENT_LANGUAGE` | `English` | e.g. `Hinglish`, `Hindi` |
 | `CONTENT_VOICE` | friendly creator | Describe your tone |
 | `BRAND_HANDLE` | – | e.g. `@rahul.builds` (CTAs + carousel footer) |
@@ -56,6 +56,7 @@ Tuning knobs. The defaults come from measurements on real footage; change one on
 | Variable | Default | Notes |
 |---|---|---|
 | `WHISPER_DEVICE` | `cuda` | `cpu` + `WHISPER_COMPUTE_TYPE=int8` without GPU |
+| `TRANSCRIBE_WHILE_DOWNLOADING` | `true` | Links: Whisper transcribes an audio-only download while the video downloads (about 60 s saved on a 44-min video) |
 | `MAX_CLIP_SECONDS` | `59` | Keep < 60 to avoid Content ID blocking |
 | `JUMPCUT_ENABLED` | `true` | Remove silences + filler words |
 | `MAX_PAUSE` | `0.4` | Pauses longer than this (s) are cut |
@@ -108,6 +109,7 @@ Tuning knobs. The defaults come from measurements on real footage; change one on
 | `STORY_EXPRESSIONS` | `true` | Faces from each line's mood, warped onto the stills |
 | `STORY_LOOKS` | `true` | Held props in characters' hands and states such as flour on a face, from the story's actions and lines |
 | `STORY_REACTION_CAMERA` | `true` | Silent reaction shots with an expression get camera-only motion |
+| `STORY_S2V_KEY_SHOTS` | `2` | Talking shots "Key lines only": how many speaking shots get S2V (the punchline, the opening speaker, emotional lines first) |
 | `STORY_AUTOFIX` | `2` | Shots per story retaken automatically when a check fails (`0` = off) |
 | `STORY_AUTOFIX_S2V` | `false` | Also retake voice-driven talking shots automatically (10-20 min each) |
 | `EXPLAINER_MARKER_SOUND` | `true` | Quiet marker scratch while the whiteboard hand draws |

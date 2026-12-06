@@ -465,6 +465,9 @@ Indians use (app, phone, startup, rent) stay English but are written in Devanaga
 DEVANAGARI script only. Keep the meaning, the tone and the joke, keep names, keep each line ONE short sentence. Use the
 right grammatical gender for who is speaking and who is spoken to.
 
+Also list every English word you wrote in Devanagari with its usual English spelling (english_words), e.g.
+{{"hindi": "स्टार्टअप", "english": "startup"}}; names too ({{"hindi": "डाडीकेयर", "english": "DadiCare"}}).
+
 Who speaks:
 {people}
 
@@ -503,9 +506,12 @@ def to_hindi(result: dict, members, llm: LLM) -> dict:
     shown = "\n".join(f"{i + 1}. {names.get(who, who)}: {line}" if i in wanted else
                       f"   ({names.get(who, who)}: {line})"
                       for i, (line, who) in enumerate(zip(lines, result["speakers"], strict=False)))
-    schema = {"type": "object", "required": ["lines"], "properties": {"lines": {"type": "array", "items": {
-        "type": "object", "required": ["n", "hindi"],
-        "properties": {"n": {"type": "integer"}, "hindi": {"type": "string"}}}}}}
+    pair = {"type": "object", "required": ["n", "hindi"],
+            "properties": {"n": {"type": "integer"}, "hindi": {"type": "string"}}}
+    spelling = {"type": "object", "required": ["hindi", "english"],
+                "properties": {"hindi": {"type": "string"}, "english": {"type": "string"}}}
+    schema = {"type": "object", "required": ["lines", "english_words"], "properties": {
+        "lines": {"type": "array", "items": pair}, "english_words": {"type": "array", "items": spelling}}}
     try:
         raw = llm.chat_json(HINDI_PROMPT.format(people=people, lines=shown), schema, temperature=0.3,
                             think=settings.content_think)
@@ -521,6 +527,15 @@ def to_hindi(result: dict, members, llm: LLM) -> dict:
             lines[index] = text
             wanted.remove(index)
             done += 1
+    said = " ".join(lines)
+    spellings = {}
+    for item in raw.get("english_words") or []:  # captions in Hinglish spell these the English way
+        hindi, english = str(item.get("hindi") or "").strip(" .,!?।"), str(item.get("english") or "").strip(" .,!?")
+        if (hindi and len(hindi) <= 40 and not re.search(r"[A-Za-z\s]", hindi) and hindi in said
+                and re.fullmatch(r"[A-Za-z][A-Za-z'\-]{0,29}", english)):
+            spellings[hindi] = english
+    if spellings:
+        result["caption_spellings"] = spellings
     lead = result["seconds"] - estimate_seconds(script_lines(result["text"]), result["pauses"])
     result.update(text="\n".join(lines), words=sum(len(line.split()) for line in lines),
                   seconds=estimate_seconds(lines, result["pauses"], max(lead, 0.0)), hindi_lines=done)

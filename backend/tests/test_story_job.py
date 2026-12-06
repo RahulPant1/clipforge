@@ -571,3 +571,92 @@ def test_retry_runs_the_last_edit_again(monkeypatch, tmp_path):
         time.sleep(0.01)
     record = jobs.get(ident)
     assert seen == [{"op": "final"}] * 2 and record["last_edit"] is None and record["result"]["title"] == "Final"
+
+
+def test_key_lines_get_the_voice_driven_render_the_rest_painted_mouths(monkeypatch):
+    from app.models import Shot
+
+    plan = [Shot(kind="two_shot", cast=["zara", "tiko"]), Shot(kind="close_up", cast=["zara"], speaker="zara"),
+            Shot(kind="close_up", cast=["tiko"], speaker="tiko"), Shot(kind="reaction", cast=["zara"]),
+            Shot(kind="close_up", cast=["zara"], speaker="zara"), Shot(kind="close_up", cast=["tiko"], speaker="tiko")]
+    planned = {"scene_starts": [0, 1, 3, 5, 6, 8], "speakers": ["zara", "zara", "tiko", "tiko", "zara", "tiko",
+                                                                "zara", "zara", "tiko"],
+               "moods": ["neutral", "neutral", "neutral", "neutral", "neutral", "neutral", "angry", "neutral",
+                         "neutral"], "talking": "s2v", "options": {"talking": "key"}}
+    # punchline (last line, shot 5) → the hook (first speaking shot 1) → the angry line (shot 4)
+    assert story_job.key_shots(planned, plan, 3) == [5, 1, 4]
+    assert story_job.key_shots(planned, plan) == [5, 1]  # STORY_S2V_KEY_SHOTS = 2
+    assert [story_job.shot_talking(planned, plan, i) for i in range(6)] == [None, "s2v", "mouth", None, "mouth", "s2v"]
+    planned["options"]["talking"] = "s2v"
+    assert [story_job.shot_talking(planned, plan, i) for i in range(6)] == [None, "s2v", "s2v", None, "s2v", "s2v"]
+    planned["talking"] = "mouth"
+    assert story_job.shot_talking(planned, plan, 5) == "mouth"
+
+
+def test_key_lines_cost_a_fraction_of_all_voice_driven(tmp_path, monkeypatch):
+    from app.pipeline import talking
+
+    monkeypatch.setattr(talking, "setup", lambda: None)
+    every = story_job.estimate(20, 2, "s2v", "ltx", root=tmp_path)
+    key = story_job.estimate(20, 2, "key", "ltx", root=tmp_path)
+    assert key["talking"] == "s2v" and key["talking_shots"] == 2 < every["talking_shots"]
+    assert key["minutes"][1] < every["minutes"][0]
+    monkeypatch.setattr(talking, "setup", lambda: "not enough WSL memory")
+    assert story_job.estimate(20, 2, "key", "ltx", root=tmp_path)["talking"] == "mouth"
+
+
+def test_switching_to_key_lines_remakes_only_the_shots_that_change(story_folder, monkeypatch):
+    folder, calls = story_folder
+    monkeypatch.setattr(story_job, "talking_mode",
+                        lambda options: ("mouth", None) if options.talking == "mouth" else ("s2v", None))
+    monkeypatch.setattr(settings, "story_s2v_key_shots", 1)
+    data = saved(folder)
+    data["talking"], data["options"]["talking"] = "s2v", "s2v"
+    _write_json(folder / "story.json", data)
+    story_job.edit(folder, {"op": "talking", "mode": "key"})  # shot 1 (zara: last line) keeps S2V; shot 2 → mouth
+    after = saved(folder)
+    assert after["options"]["talking"] == "key" and after["talking"] == "s2v"
+    assert calls["motion"] == [[2]] and after["revisions"] == [0, 0, 1]
+    with pytest.raises(ValueError, match="already"):
+        story_job.edit(folder, {"op": "talking", "mode": "key"})
+
+
+def test_a_planned_final_version_starts_when_its_time_comes(monkeypatch, tmp_path):
+    import time
+
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    edits = []
+
+    def fake_edit(out, change, progress):
+        edits.append(change["op"])
+        return {"title": "Final", "seconds": 14.0}
+
+    jobs = story_job.StoryJobs(make_fn=fake_make, edit_fn=fake_edit, fix_fn=lambda folder, edit, progress: False)
+    ident = jobs.submit("a kitchen", ["asha"], story_job.StoryOptions(), lambda fn: fn())["id"]
+    wait(jobs, ident, "done")
+    tonight = time.time() + 3600
+    record = jobs.schedule(ident, {"op": "final"}, tonight)
+    assert record["scheduled"] == {"at": round(tonight), "change": {"op": "final"}}
+    assert jobs.scheduled() == [{"id": ident, "label": "Spare key", "at": round(tonight), "op": "final"}]
+    with pytest.raises(ValueError):
+        jobs.schedule(ident, {"op": "final"}, time.time() + 5 * 86400)
+    assert jobs.due() == [] and edits == []  # not yet
+    assert "scheduled" not in json.loads((jobs.folder(ident) / "job.json").read_text())  # its own file
+    restarted = story_job.StoryJobs(make_fn=fake_make, edit_fn=fake_edit,
+                                    fix_fn=lambda folder, edit, progress: False)  # survives a restart
+    assert restarted.due(now=tonight + 1) == [ident]
+    for _ in range(200):
+        if restarted.get(ident).get("edits"):
+            break
+        time.sleep(0.01)
+    assert edits == ["final"] and "scheduled" not in restarted.get(ident)
+    assert restarted.due(now=tonight + 60) == []  # once only
+    restarted.schedule(ident, {"op": "final"}, tonight)
+    restarted.edit(ident, {"op": "final"}, lambda fn: fn())  # made now by hand: the plan goes
+    for _ in range(200):
+        if restarted.get(ident)["status"] == "done":
+            break
+        time.sleep(0.01)
+    assert restarted.scheduled() == []
+    with pytest.raises(RuntimeError):
+        restarted.unschedule(ident)

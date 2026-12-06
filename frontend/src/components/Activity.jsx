@@ -149,6 +149,25 @@ export default function Activity({ data, onOpen, onDismissed, onChanged }) {
           </li>
         ))}
       </ol>
+      {data.scheduled?.length > 0 && <>
+        <h3>Planned</h3>
+        <ol className="activity-list">
+          {data.scheduled.map((item) => (
+            <li key={`planned-${item.id}`} className="activity-item queued">
+              <div>
+                <strong>{item.op === 'final' ? 'Final version' : 'Story edit'}</strong> · {item.label}
+                <div className="small muted">Starts {new Date(item.at * 1000).toLocaleString([], { weekday: 'short',
+                  hour: '2-digit', minute: '2-digit' })}</div>
+              </div>
+              <span>
+                <button type="button" className="btn ghost sm" onClick={() => onOpen({ screen: 'story', id: item.id })}>Open</button>
+                <button type="button" className="btn ghost sm"
+                  onClick={() => api.unscheduleStoryEdit(item.id).then(onChanged).catch(onChanged)}>Cancel</button>
+              </span>
+            </li>
+          ))}
+        </ol>
+      </>}
     </section>
     </>
   )

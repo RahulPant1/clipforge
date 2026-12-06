@@ -11,35 +11,92 @@ const LOOKS = [['', 'Eyeline: keep'], ['screen_right', 'Looks right'], ['screen_
   ['camera', 'Looks at camera']]
 const kindName = (kind) => (KINDS.find(([value]) => value === kind) || [kind, kind])[1]
 
-// Switch every speaking shot between voice-driven S2V (one mouth moved by the voice, slow) and the painted mouth over
-// AI motion (quick, but the motion model may move its own mouth too). Stills and silent shots are kept.
+// How speaking shots move their lips: every one voice-driven (S2V, one mouth moved by the voice, slow), only the key
+// lines (the punchline, the opening speaker: backend story_job.key_shots), or the painted mouth over AI motion
+// (quick, but the motion model may move its own mouth too). Stills and silent shots are kept; only shots whose way
+// of talking changes are re-made.
+const TALKING = { s2v: 'every line voice-driven (S2V)', key: 'key lines voice-driven', mouth: 'painted mouth' }
+
 function TalkingSwitch({ plan, busy, s2vProblem, edit }) {
   const speaking = plan.shots.filter((shot) => shot.speaker).length
   const ai = ['ltx', 'wan'].includes(plan.options?.motion || 'ltx')
   if (!speaking || !ai) return null
-  const current = plan.talking === 's2v' ? 's2v' : 'mouth'
-  const other = current === 's2v' ? 'mouth' : 's2v'
-  const blocked = other === 's2v' && s2vProblem
+  const current = plan.talking !== 's2v' ? 'mouth' : plan.options?.talking === 'key' ? 'key' : 's2v'
+  const key = Math.min(2, speaking)
+  const minutes = { s2v: speaking * 5, key: key * 5 }
   return (
     <div className="row-btns editor-actions" aria-label="Talking shots">
-      <span className="small">Talking shots: <strong>{current === 's2v' ? 'voice-driven (S2V)'
-        : 'painted mouth'}</strong></span>
-      <button type="button" className="btn ghost small" disabled={busy || Boolean(blocked)}
-        title={blocked || (other === 's2v'
-          ? 'The voice moves lips, head and gestures: one mouth, in sync. About 5 minutes per shot.'
-          : 'Quick: a mouth painted over the AI motion. The motion model may move a second mouth.')}
-        onClick={() => edit({ op: 'talking', mode: other })}>
-        {other === 's2v' ? `Switch to voice-driven (~${speaking * 5} min)` : 'Switch to painted mouth (quick)'}
+      <span className="small">Talking shots: <strong>{TALKING[current]}</strong></span>
+      {['s2v', 'key', 'mouth'].filter((mode) => mode !== current && !(mode === 'key' && speaking < 2)).map((mode) => (
+        <button key={mode} type="button" className="btn ghost small" disabled={busy || Boolean(mode !== 'mouth' && s2vProblem)}
+          title={mode !== 'mouth' && s2vProblem ? s2vProblem : mode === 's2v'
+            ? 'The voice moves lips, head and gestures on every speaking shot. About 5 minutes per shot.'
+            : mode === 'key' ? `Voice-driven on the ${key} key shots (the punchline and the opening line); the rest get painted mouths.`
+            : 'Quick: a mouth painted over the AI motion. The motion model may move a second mouth.'}
+          onClick={() => edit({ op: 'talking', mode })}>
+          {mode === 'mouth' ? 'Painted mouths (quick)' : mode === 'key'
+            ? `Key lines only (~${minutes.key} min)` : `Every line voice-driven (~${minutes.s2v} min)`}
+        </button>
+      ))}
+      <span className="small muted">Re-makes only the speaking shots that change; stills and silent shots are kept.</span>
+    </div>
+  )
+}
+
+// "Make the final version" at a time of your choosing (tonight by default), so the GPU is free while you work. The
+// plan survives a restart; a time that passed while ClipForge was closed runs when it is next running.
+function PlanFinal({ story, busy, onChanged }) {
+  const [time, setTime] = useState('23:00')
+  const [error, setError] = useState('')
+  const planned = story.scheduled
+  const run = async (call) => {
+    setError('')
+    try { await call(); onChanged() } catch (e) { setError(e.message) }
+  }
+  if (planned) {
+    const when = new Date(planned.at * 1000)
+    return <p className="small">Planned for <strong>{when.toLocaleString([], { weekday: 'short', hour: '2-digit',
+      minute: '2-digit' })}</strong>.{' '}
+      <button type="button" className="btn ghost small" disabled={busy}
+        onClick={() => run(() => api.unscheduleStoryEdit(story.id))}>Cancel the plan</button>
+      {error && <span className="error"> {error}</span>}</p>
+  }
+  const at = () => {
+    const [hours, minutes] = time.split(':').map(Number)
+    const day = new Date()
+    day.setHours(hours, minutes, 0, 0)
+    if (day <= new Date()) day.setDate(day.getDate() + 1)
+    return day.getTime() / 1000
+  }
+  return (
+    <p className="small">or later, so the GPU stays free:{' '}
+      <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="Start the final version at" />
+      {' '}<button type="button" className="btn ghost small" disabled={busy || !time}
+        onClick={() => run(() => api.scheduleStoryEdit(story.id, { op: 'final' }, at()))}>Plan it</button>
+      {error && <span className="error"> {error}</span>}</p>
+  )
+}
+
+// Hindi lines (Devanagari, read by a Hindi voice) are captioned in Hinglish by default: most viewers read it faster.
+// Switching only re-cuts the short (seconds); the voice is unchanged.
+function CaptionScript({ plan, busy, edit }) {
+  if (!/[\u0900-\u097F]/.test(plan.text || '')) return null
+  const latin = (plan.caption_script || 'latin') === 'latin'
+  return (
+    <div className="row-btns editor-actions" aria-label="Caption script">
+      <span className="small">Hindi captions: <strong>{latin ? 'Hinglish (are beta)' : 'Devanagari (अरे बेटा)'}</strong></span>
+      <button type="button" className="btn ghost small" disabled={busy}
+        onClick={() => edit({ op: 'captions', script: latin ? 'as_written' : 'latin' })}>
+        {latin ? 'Show in Devanagari' : 'Show in Hinglish'}
       </button>
-      <span className="small muted">Re-makes the {speaking} speaking shot{speaking === 1 ? '' : 's'};
-        {' '}stills and silent shots are kept.</span>
+      <span className="small muted">Re-cuts the short only; the voice stays the same.</span>
     </div>
   )
 }
 
 // A quick draft (camera moves, painted mouths) → the final version: only the motion is rendered again, with the
 // motion and talking mode the story was asked for. Script, voices, stills, faces and music are kept.
-function DraftBar({ story, plan, busy, s2vProblem, edit }) {
+function DraftBar({ story, plan, busy, s2vProblem, edit, onChanged }) {
   const [minutes, setMinutes] = useState(null)
   const wanted = plan.draft
   useEffect(() => {
@@ -60,7 +117,9 @@ function DraftBar({ story, plan, busy, s2vProblem, edit }) {
       <button type="button" className="btn" disabled={busy} onClick={() => edit({ op: 'final' })}>
         Make the final version{minutes ? ` (~${minutes[0]}–${minutes[1]} min)` : ''}</button>
       <span className="small muted"> Renders every shot's motion with {wanted.motion.toUpperCase()}
-        {s2v ? ' and voice-driven talking shots (S2V)' : ' and painted mouths'}; everything else is kept.</span>
+        {s2v ? (wanted.talking === 'key' ? ' and voice-driven key lines (S2V)' : ' and voice-driven talking shots (S2V)')
+          : ' and painted mouths'}; everything else is kept.</span>
+      <PlanFinal story={story} busy={busy} onChanged={onChanged} />
     </div>
   )
 }
@@ -292,8 +351,9 @@ export default function StoryEditor({ story, cast, sounds, faces, looks, s2vProb
       </div>}
       {error && <p className="banner error">{error}</p>}
       <NeedsYou items={story.result?.needs_you} autofixed={story.result?.autofixed} busy={busy} edit={edit} />
-      <DraftBar story={story} plan={plan} busy={busy} s2vProblem={s2vProblem} edit={edit} />
+      <DraftBar story={story} plan={plan} busy={busy} s2vProblem={s2vProblem} edit={edit} onChanged={onChanged} />
       <TalkingSwitch plan={plan} busy={busy} s2vProblem={s2vProblem} edit={edit} />
+      <CaptionScript plan={plan} busy={busy} edit={edit} />
       {plan.shots.map((shot, index) => (
         <ShotCard key={`${index}-${plan.version}`} story={story} plan={plan} index={index} shot={shot}
           starts={plan.scene_starts} lines={plan.lines} names={names} busy={busy} edit={edit} library={sounds}

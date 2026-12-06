@@ -19,10 +19,36 @@ from .reframe import ReframePlan, plan_reframe
 log = logging.getLogger(__name__)
 
 
-def _encoder_args() -> list[str]:
-    if "nvenc" in settings.encoder:
-        return ["-c:v", settings.encoder, "-preset", "p5", "-cq", "23"]
-    return ["-c:v", settings.encoder, "-preset", "veryfast", "-crf", "21"]
+_NVENC: list[bool] = []  # the probe's answer, once per process
+
+
+def nvenc_works() -> bool:
+    """A 0.2 s test encode with h264_nvenc: listed in `ffmpeg -encoders` is not enough (no NVIDIA driver in WSL,
+    or an ffmpeg built without the runtime library, fails only when it encodes)."""
+    if not _NVENC:
+        try:
+            res = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-f", "lavfi", "-i",
+                                  "color=c=black:s=256x256:r=30:d=0.2", "-c:v", "h264_nvenc", "-f", "null", "-"],
+                                 capture_output=True, timeout=20)
+            _NVENC.append(res.returncode == 0)
+        except (OSError, subprocess.TimeoutExpired):
+            _NVENC.append(False)
+        log.info("NVENC %s", "available: shorts encode on the GPU" if _NVENC[0] else "not available: libx264")
+    return _NVENC[0]
+
+
+def video_encoder() -> str:
+    """ENCODER, with auto resolved: h264_nvenc when it works here, else libx264."""
+    if settings.encoder == "auto":
+        return "h264_nvenc" if nvenc_works() else "libx264"
+    return settings.encoder
+
+
+def _encoder_args(encoder: str | None = None) -> list[str]:
+    encoder = encoder or video_encoder()
+    if "nvenc" in encoder:
+        return ["-c:v", encoder, "-preset", "p5", "-cq", "23"]
+    return ["-c:v", encoder, "-preset", "veryfast", "-crf", "21"]
 
 
 # Output formats: canvas size and file-name suffix. 9:16 is the short itself (short_N.mp4); the others are feed
@@ -328,11 +354,15 @@ def _encode(video: Path, clip: Clip, plan: CutPlan, job_dir: Path, name: str, si
         start, length = preview_range
         cmd += ["-ss", f"{start:.3f}", "-t", f"{min(length, total - start):.3f}",
                 "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24"]
-    else:
-        cmd += _encoder_args()
-    cmd += ["-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart"]
+    audio = ["-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart"]
+    encoder = None if preview_range is not None else video_encoder()
     with atomic_output(job_dir / f"{name}.mp4") as staged:
-        res = subprocess.run([*cmd, str(staged.relative_to(job_dir))], cwd=job_dir, capture_output=True, text=True)
+        res = subprocess.run([*cmd, *(_encoder_args(encoder) if encoder else []), *audio,
+                              str(staged.relative_to(job_dir))], cwd=job_dir, capture_output=True, text=True)
+        if res.returncode != 0 and encoder and "nvenc" in encoder:  # e.g. no free NVENC session while S2V runs
+            log.warning("NVENC failed for %s, encoding on the CPU: %s", name, res.stderr.strip()[-200:])
+            res = subprocess.run([*cmd, *_encoder_args("libx264"), *audio, str(staged.relative_to(job_dir))],
+                                 cwd=job_dir, capture_output=True, text=True)
         if res.returncode != 0:
             raise RuntimeError(f"ffmpeg failed for {name}: {res.stderr.strip()[-500:]}")
         levels.level(staged)  # one loudness for every short (SHORTS_LOUDNESS_LUFS); audio only, video copied

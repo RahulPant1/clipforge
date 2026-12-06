@@ -37,6 +37,7 @@ from . import (
     chatterbox,
     dub,
     foley,
+    hinglish,
     kokoro,
     narration_review,
     script_graphics,
@@ -548,6 +549,9 @@ def _render_cut(request: ScriptShortRequest, scene_index: int | None = None):
         _check_duration(duration, request)
         frames = _scene_frames(narration, len(request.assets), request.scene_starts, request.scene_offsets)
         words = [Word.model_validate(word) for word in narration["words"]]
+        if request.caption_script == "latin":  # captions/.srt only: the narration was recorded from Devanagari
+            words = [word.model_copy(update={"word": hinglish.caption_word(word.word, request.caption_spellings)})
+                     for word in words]
         landscape = request.aspect == "landscape"
         graphics = script_graphics.make_ass(request.graphics, narration, height=608 if landscape else 1920) \
             if request.graphics else None
@@ -588,6 +592,10 @@ def _cut_key(request: ScriptShortRequest) -> str | None:
         skip = {"cut_token", "title", "publish", "draft_id", "previous_id", "shots"}
         if request.known_faces is None:  # cuts made before known faces keep their key
             skip.add("known_faces")
+        if request.caption_script == "as_written":  # and before the caption script
+            skip.update({"caption_script", "caption_spellings"})
+        elif not request.caption_spellings:
+            skip.add("caption_spellings")
         mix = request.model_dump(mode="json", exclude=skip)
         style = [brand.load().model_dump(mode="json"), repr(get_preset(request.caption_preset)),
                  settings.script_captions_avoid_faces, _room_kinds(request)]

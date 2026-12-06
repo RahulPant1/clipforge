@@ -5,6 +5,7 @@ import subprocess
 
 from app.config import settings
 from app.pipeline import kokoro
+from tests.test_story_job import story_folder  # noqa: F401  (fixture)
 
 
 def test_hindi_voices_pick_the_language_per_line():
@@ -56,7 +57,9 @@ def test_only_hindi_voiced_lines_are_put_into_hindi_one_sentence_each():
               "pauses": {1: 0.5, 2: 0.5}, "seconds": 0.0, "words": 9}
     result["seconds"] = story.estimate_seconds(result["text"].split("\n"), result["pauses"]) + 1.5  # a lead-in
     llm = Translator({"lines": [{"n": 1, "hindi": "मैं कभी गोली नहीं भूलती। कभी नहीं!"}, {"n": 2, "hindi": "किसने?"},
-                                {"n": 3, "hindi": "My son."}]})
+                                {"n": 3, "hindi": "My son."}],
+                      "english_words": [{"hindi": "गोली", "english": "pill"}, {"hindi": "ऐप", "english": "app"},
+                                        {"hindi": "कभी नहीं", "english": "never"}]})
     out = story.to_hindi(result, members, llm)
     lines = out["text"].split("\n")
     assert lines == ["मैं कभी गोली नहीं भूलती, कभी नहीं!", "Then who reminds you?", "My son."]
@@ -64,6 +67,16 @@ def test_only_hindi_voiced_lines_are_put_into_hindi_one_sentence_each():
     assert out["hindi_lines"] == 1 and out["hindi_failed"] == 1  # line 3 came back in Latin letters: kept English
     assert "1. Dadi: I never forget a pill." in llm.prompts[0] and "(Zara: Then who reminds you?)" in llm.prompts[0]
     assert out["seconds"] == story.estimate_seconds(lines, result["pauses"], 1.5)
+    assert out["caption_spellings"] == {"गोली": "pill"}  # only single words the lines really say
+
+
+def test_hinglish_captions_spell_english_words_the_english_way():
+    from app.pipeline import hinglish
+
+    assert [hinglish.caption_word(w) for w in [" फ़ोन", " ऐप,", " बेटा।", ' "कस्टमर?"', " OK"]] == [
+        " phone", " app,", " beta.", ' "customer?"', " OK"]
+    assert hinglish.caption_word(" डाडीकेयर!", {"डाडीकेयर": "DadiCare"}) == " DadiCare!"
+    assert hinglish.caption_word(" पास") == " paas"  # also a Hindi word ("near"): never turned into "pass"
 
 
 def test_no_hindi_voice_means_no_translation_call():
@@ -73,3 +86,21 @@ def test_no_hindi_voice_means_no_translation_call():
     result = {"text": "Hi.", "speakers": ["zara"], "pauses": {}, "seconds": 1.0, "words": 1}
     assert story.to_hindi(result, [_member("zara", "kokoro:af_heart"), _member("tiko", "chatterbox:hf_beta")],
                           llm) is result and llm.prompts == []
+
+
+def test_story_captions_hindi_lines_in_hinglish_unless_asked(story_folder):  # noqa: F811
+    import json
+
+    import pytest
+
+    from app.pipeline import story_job
+
+    assert story_job.caption_script({"text": "Hi."}) == "as_written"  # nothing Hindi: the cut key is unchanged
+    assert story_job.caption_script({"text": "अरे बेटा।"}) == "latin"
+    assert story_job.caption_script({"text": "अरे बेटा।", "caption_script": "as_written"}) == "as_written"
+    folder, calls = story_folder
+    story_job.edit(folder, {"op": "captions", "script": "as_written"})
+    assert json.loads((folder / "story.json").read_text())["caption_script"] == "as_written"
+    assert calls["stills"] == calls["motion"] == calls["narrate"] == []  # a re-cut only
+    with pytest.raises(ValueError):
+        story_job.edit(folder, {"op": "captions", "script": "klingon"})

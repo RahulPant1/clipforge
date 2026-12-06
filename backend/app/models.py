@@ -826,7 +826,7 @@ class StoryJobRequest(BaseModel):
     expressive: bool = False
     template: str = Field("dialogue", pattern=r"^[a-z0-9_-]{1,40}$")
     series: str | None = Field(None, pattern=r"^[a-f0-9]{10}$")
-    talking: Literal["auto", "s2v", "mouth"] = "auto"
+    talking: Literal["auto", "s2v", "key", "mouth"] = "auto"
     seconds: int | None = Field(None, ge=10, le=45)  # target length (else the brief's, else STORY_SECONDS)
     draft: bool = False  # quick draft first (camera moves + painted mouths); "final" edit renders S2V/LTX
     quality: Literal["fast", "balanced", "best"] | None = None  # story_job.PRESETS; set = overrides the three above
@@ -891,7 +891,7 @@ class SeriesRequest(BaseModel):
 class StoryEditRequest(BaseModel):
     """One change to a finished story (story_job.edit)."""
     op: Literal["line", "remove_line", "regenerate", "shot", "cut", "delete", "add", "sound", "expression",
-                "talking", "final"]
+                "talking", "final", "captions"]
     shot: int | None = Field(None, ge=0, le=40)
     line: int | None = Field(None, ge=0, le=60)
     text: str | None = Field(None, max_length=240)
@@ -906,7 +906,14 @@ class StoryEditRequest(BaseModel):
     on: bool | None = None  # sound: switch it on or off
     cast: str | None = Field(None, pattern=r"^[\w\-]{1,40}$")  # expression: whose face
     name: str | None = Field(None, max_length=30)  # expression: which one ("" = the design's own)
-    mode: Literal["s2v", "mouth"] | None = None  # talking: how speaking shots move their lips
+    mode: Literal["s2v", "key", "mouth"] | None = None  # talking: how speaking shots move their lips
+    script: Literal["latin", "as_written"] | None = None  # captions: Hindi lines as Hinglish or in Devanagari
+
+
+class StoryScheduleRequest(BaseModel):
+    """Run one edit of a finished story later ("Make the final version tonight")."""
+    change: StoryEditRequest
+    at: float  # epoch seconds, within three days
 
 
 class StoryRequest(BaseModel):
@@ -991,6 +998,11 @@ class ScriptCaptionOptions(BaseModel):
     caption_style: Literal["karaoke", "simple", "none"] = "simple"
     caption_preset: str | None = Field(None, max_length=80)
     caption_position: Literal["bottom", "middle"] | None = None
+    # "latin": Devanagari caption words shown as Hinglish ("अरे बेटा" → "are beta"); the voice still reads Devanagari
+    caption_script: Literal["as_written", "latin"] = "as_written"
+    # with "latin": English words written in Devanagari → their spelling ("स्टार्टअप" → "startup"; story.to_hindi)
+    caption_spellings: dict[Annotated[str, Field(max_length=40)], Annotated[str, Field(max_length=30)]] = Field(
+        default_factory=dict, max_length=200)
 
 
 class SoundCue(BaseModel):

@@ -6,7 +6,16 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse
 
 from ..config import settings
-from ..models import CastMember, SeriesRequest, Shot, StoryboardRequest, StoryEditRequest, StoryJobRequest, StoryRequest
+from ..models import (
+    CastMember,
+    SeriesRequest,
+    Shot,
+    StoryboardRequest,
+    StoryEditRequest,
+    StoryJobRequest,
+    StoryRequest,
+    StoryScheduleRequest,
+)
 from ..pipeline import cast, expressions, series, shots, story, storyboard
 from ..pipeline.llm import OllamaClient
 from ..pipeline.story_job import StoryOptions
@@ -89,8 +98,8 @@ def router(s: Services) -> APIRouter:
             except KeyError:
                 raise HTTPException(400, "quality is fast, balanced or best") from None
             talking, motion, draft = chosen["talking"], chosen["motion"], chosen["draft"]
-        if talking not in ("auto", "s2v", "mouth"):
-            raise HTTPException(400, "talking is auto, s2v or mouth")
+        if talking not in ("auto", "s2v", "key", "mouth"):
+            raise HTTPException(400, "talking is auto, s2v, key or mouth")
         return story_job.estimate(story_mod.target_seconds(brief, seconds), cast_size, talking, motion, music,
                                   expressive, draft=draft)
 
@@ -141,6 +150,27 @@ def router(s: Services) -> APIRouter:
         """Re-make one part of a finished story (a line, a shot, a cut) in the background; poll GET."""
         try:
             return story_jobs.edit(ident, body.model_dump(exclude_none=True), lambda fn: gpu_work(fn, wait=True))
+        except KeyError:
+            raise HTTPException(404, "Story not found") from None
+        except RuntimeError as error:
+            raise HTTPException(409, str(error)) from None
+
+    @router.put("/api/stories/{ident}/schedule")
+    def schedule_story_edit(ident: str, body: StoryScheduleRequest) -> dict:
+        """Plan an edit (the final version) for later, e.g. tonight: the GPU stays free until then."""
+        try:
+            return story_jobs.schedule(ident, body.change.model_dump(exclude_none=True), body.at)
+        except KeyError:
+            raise HTTPException(404, "Story not found") from None
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from None
+        except RuntimeError as error:
+            raise HTTPException(409, str(error)) from None
+
+    @router.delete("/api/stories/{ident}/schedule")
+    def unschedule_story_edit(ident: str) -> dict:
+        try:
+            return story_jobs.unschedule(ident)
         except KeyError:
             raise HTTPException(404, "Story not found") from None
         except RuntimeError as error:

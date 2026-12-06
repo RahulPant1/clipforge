@@ -205,6 +205,7 @@ export default function StoryStudio({ openId = null, seed = null }) {
             disabled={!['ltx', 'wan'].includes(motion)}
             title={s2vProblem || 'The voice drives lips, head and gestures (Wan S2V): about 4 minutes per second of dialogue'}>
             <option value="auto">{s2vProblem ? 'Quick (S2V unavailable)' : 'Natural (voice-driven, slow)'}</option>
+            {!s2vProblem && <option value="key">Key lines voice-driven, the rest quick</option>}
             <option value="mouth">Quick (painted mouth)</option></select></label>
           <label title="Camera moves and painted mouths first (minutes); render the slow AI motion once the story is right">
             <input type="checkbox" checked={draft} onChange={(e) => setDraft(e.target.checked)} /> Quick draft first</label>

@@ -65,23 +65,32 @@ def source_for(source: str, job_dir: Path, fetch: Callable[[str, Path], Path]) -
         if not meta.exists():
             meta.write_text(json.dumps({"title": local.stem, "channel": "", "url": ""}), encoding="utf-8")
     elif not video.is_file():
-        host = urlsplit(source).hostname
-        identity = video_key(source) if host in {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"} else ""
-        if not identity.startswith("yt:"):
-            identity = source
-        cookies = settings.ytdlp_cookies
-        cookie_profile = _digest(cookies) if cookies and cookies.is_file() else None
 
         def download(staged: Path) -> None:
             result = fetch(source, staged)
             if result.stat().st_size == 0:
                 raise RuntimeError("The downloaded source video is empty")
 
-        entry = _cached("sources", _key("download-v1", identity, settings.max_height, cookie_profile), download)
+        entry = _cached("sources", _download_key(source), download)
         if (entry / meta.name).is_file():
             _copy(entry / meta.name, meta)
         _copy(entry / video.name, video, link=True)
     return video
+
+
+def _download_key(url: str) -> str:
+    host = urlsplit(url).hostname
+    identity = video_key(url) if host in {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"} else ""
+    if not identity.startswith("yt:"):
+        identity = url
+    cookies = settings.ytdlp_cookies
+    cookie_profile = _digest(cookies) if cookies and cookies.is_file() else None
+    return _key("download-v1", identity, settings.max_height, cookie_profile)
+
+
+def source_cached(url: str) -> bool:
+    """This link's video is already in the shared cache (no download needed)."""
+    return (settings.data_dir / "cache" / "sources" / _download_key(url)).is_dir()
 
 
 def restore_transcript(video: Path, job_dir: Path, build: Callable[[Path], None], *,

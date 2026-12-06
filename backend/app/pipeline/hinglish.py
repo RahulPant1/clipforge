@@ -33,6 +33,33 @@ VOWELS = {"अ": "a", "आ": "aa", "इ": "i", "ई": "ee", "उ": "u", "ऊ": "
 MATRAS = {"ा": "aa", "ि": "i", "ी": "ee", "ु": "u", "ू": "oo", "ृ": "ri", "े": "e", "ै": "ai", "ॅ": "e",
           "ॉ": "o", "ो": "o", "ौ": "au"}
 HALANT, NUKTA_SIGN, ANUSVARA, CHANDRABINDU, VISARGA = "्", "़", "ं", "ँ", "ः"
+# English words Indians say, as Hindi text writes them (nukta dropped: see _plain) → how Hinglish writes them.
+# Phonetic rules give "aip", "kastamar", "ophis". Left out on purpose: words that are ALSO Hindi words
+# (पास near/pass, बस enough/bus, सर head/sir, यू).
+LOANWORDS = {
+    "फोन": "phone", "ऐप": "app", "ऐप्स": "apps", "स्टार्टअप": "startup", "ऑफिस": "office", "सॉरी": "sorry",
+    "थैंक्स": "thanks", "थैंक": "thank", "ओके": "okay", "प्लीज": "please", "स्कूल": "school", "टेस्ट": "test",
+    "मैथ्स": "maths", "एग्जाम": "exam", "टीचर": "teacher", "मोबाइल": "mobile", "इंटरनेट": "internet",
+    "वीडियो": "video", "फोटो": "photo", "सेल्फी": "selfie", "ऑनलाइन": "online", "यूजर": "user", "यूजर्स": "users",
+    "कस्टमर": "customer", "कस्टमर्स": "customers", "इन्वेस्टर": "investor", "इन्वेस्टर्स": "investors",
+    "फंडिंग": "funding", "फंड": "fund", "आइडिया": "idea", "प्लान": "plan", "डेटा": "data", "डाटा": "data",
+    "गूगल": "Google", "रेंट": "rent", "टाइम": "time", "मैडम": "madam", "बॉस": "boss", "मीटिंग": "meeting",
+    "प्रोजेक्ट": "project", "लैपटॉप": "laptop", "कंप्यूटर": "computer", "रिमाइंडर": "reminder", "मैसेज": "message",
+    "कॉल": "call", "बैंक": "bank", "अकाउंट": "account", "पासवर्ड": "password", "केक": "cake", "पार्टी": "party",
+    "बर्थडे": "birthday", "डॉक्टर": "doctor", "मेडिसिन": "medicine", "टीवी": "TV", "क्रिकेट": "cricket",
+    "मैच": "match", "गेम": "game", "होमवर्क": "homework", "क्लास": "class", "ट्रेन": "train", "टिकट": "ticket",
+    "होटल": "hotel", "पिज्जा": "pizza", "कॉफी": "coffee", "चॉकलेट": "chocolate", "आइसक्रीम": "ice cream",
+    "कूल": "cool", "स्मार्ट": "smart", "प्रॉब्लम": "problem", "हेलो": "hello", "हैलो": "hello", "बाय": "bye",
+    "मम्मी": "mummy", "पापा": "papa", "अंकल": "uncle", "आंटी": "aunty", "कंपनी": "company", "सैलरी": "salary",
+    "जॉब": "job", "इंटरव्यू": "interview", "मार्केटिंग": "marketing", "प्रोडक्ट": "product", "लॉन्च": "launch",
+    "पिच": "pitch", "डील": "deal", "प्रॉफिट": "profit", "मार्केट": "market", "पोस्ट": "post", "लाइक": "like",
+    "फॉलो": "follow", "सब्सक्राइब": "subscribe", "वायरल": "viral", "ट्रेंड": "trend", "रील": "reel",
+    "फाउंडर": "founder", "टीम": "team", "अपडेट": "update", "डाउनलोड": "download", "बैटरी": "battery",
+    "चार्जर": "charger", "नंबर": "number", "स्कोर": "score", "फेल": "fail", "रिजल्ट": "result", "रिपोर्ट": "report",
+    "कार्ड": "card", "पेमेंट": "payment", "ऑर्डर": "order", "डिलीवरी": "delivery", "वाईफाई": "WiFi",
+}
+EDGE = " .,!?।॥\"'“”‘’…:;()-–—"
+
 OTHER = {"।": ".", "॥": ".", "ॐ": "om", "ऽ": "", **{chr(0x0966 + d): str(d) for d in range(10)}}
 LABIAL = ("p", "ph", "b", "bh", "m", "f")
 
@@ -193,3 +220,22 @@ def state(job_dir: Path) -> str:
         return "hinglish"
     segs = transcript_edit.load(job_dir)
     return "devanagari" if segs and is_devanagari(segs) else ""
+
+
+def _plain(word: str) -> str:
+    return word.replace("\u093c", "")  # फ़ोन and फोन are the same word
+
+
+def caption_word(word: str, spellings: dict[str, str] | None = None) -> str:
+    """One caption word in Hinglish: an English word written in Devanagari keeps its English spelling (the story's own
+    `spellings` from the Hindi rewrite first, then LOANWORDS), anything else goes through to_latin. Whisper's leading
+    space and the punctuation around the word are kept."""
+    if not DEVANAGARI.search(word or ""):
+        return word
+    core = word.strip(EDGE)
+    if not core:
+        return to_latin(word)
+    head, tail = word[:word.index(core)], word[word.index(core) + len(core):]
+    known = {_plain(key): value for key, value in (spellings or {}).items()}
+    english = known.get(_plain(core)) or LOANWORDS.get(_plain(core))
+    return to_latin(head) + (english or to_latin(core)) + to_latin(tail)

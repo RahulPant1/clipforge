@@ -26,7 +26,7 @@ def router(s: Services) -> APIRouter:
         except Exception as e:
             llm = {"ok": False, "error": str(e)}
         return {"api": "ok", "ollama": llm, "whisper": settings.whisper_model,
-                "encoder": settings.encoder}
+                "encoder": settings.encoder}  # "auto" stays "auto" here: the probe runs at the first render
 
     @router.get("/api/system/check")
     def ready_check() -> dict:

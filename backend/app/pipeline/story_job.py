@@ -21,7 +21,7 @@ import time
 from contextvars import ContextVar
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
-from threading import Lock
+from threading import Lock, Thread
 from uuid import uuid4
 
 from .. import cancel
@@ -47,6 +47,7 @@ class StoryOptions:
     coverage: bool = True  # split scenes longer than their footage into covered parts (coverage.py)
     mouths: bool = True  # animated speakers get a talking mouth from their own lines (mouth.py)
     talking: str = "auto"  # speaking shots: s2v (voice-driven video, talking.py) | mouth (LTX + painted mouth) |
+    # key = S2V on the key lines only (key_shots), painted mouths elsewhere |
     # auto = s2v when talking.setup() allows it (files present, enough WSL RAM), else mouth
     seconds: int | None = None  # target length (story.target_seconds: else the brief's "about N seconds", else 20)
     draft: bool = False  # quick draft: camera moves + painted mouths (CPU, minutes); "final" edit renders the motion
@@ -381,11 +382,11 @@ def _motion(planned: dict, plan, indices: list[int], meta: dict, options: StoryO
 
     edges = _edges(meta, planned["scene_starts"])
     lengths = [round(b - a, 2) for a, b in zip(edges, edges[1:], strict=False)]
-    voiced = [i for i in indices if planned.get("talking") == "s2v" and plan[i].speaker]
+    voiced = [i for i in indices if shot_talking(planned, plan, i) == "s2v"]
     if voiced:  # speaking shots: the voice drives the whole frame (lips, head, gestures)
         indices = [i for i in indices if i not in voiced] + _speak(planned, plan, voiced, meta, edges, report)
     if options.motion in animate.ENGINES:
-        steady = [i for i in indices if camera_only(plan[i], planned.get("talking"))]
+        steady = [i for i in indices if camera_only(plan[i], shot_talking(planned, plan, i))]
         for i in indices:  # Check shots judges a camera move as a reaction, AI motion by its own bands
             _set_render(planned, plan, i, "pan_zoom" if i in steady else "ltx")
         if steady:
@@ -433,6 +434,41 @@ def _motion(planned: dict, plan, indices: list[int], meta: dict, options: StoryO
                 "pan-zoom" if plan[i].kind in ("wide", "establishing") else "push")
             saved = visuals.save(planned["images"][i], move)  # the file is kept: a draft's mouths are painted on it
             planned["motion"][i] = {"asset": saved["id"], "name": saved["name"], "engine": "camera"}
+
+
+def key_shots(planned: dict, plan, limit: int | None = None) -> list[int]:
+    """The speaking shots worth a voice-driven render when only a few can have one (talking "key"), in order of
+    worth: the shot with the LAST line (the punchline / decision), the FIRST speaking shot (the hook), then shots
+    whose lines carry a mood (story.MOODS other than neutral), then the longest-speaking. ≤ limit
+    (STORY_S2V_KEY_SHOTS)."""
+    limit = settings.story_s2v_key_shots if limit is None else limit
+    starts, speakers = planned["scene_starts"], planned.get("speakers") or []
+    moods = planned.get("moods") or []
+    total = len(speakers)
+
+    def lines_of(i: int) -> range:
+        return range(starts[i], starts[i + 1] if i + 1 < len(starts) else total)
+
+    speaking = [i for i, shot in enumerate(plan) if shot.speaker and i < len(starts)]
+    said = {i: [k for k in lines_of(i) if k < total and speakers[k] == plan[i].speaker] for i in speaking}
+    speaking = [i for i in speaking if said[i]]
+    if not speaking or limit <= 0:
+        return []
+    last = next((i for i in reversed(speaking) if total - 1 in said[i]), speaking[-1])
+    moody = [i for i in speaking if any(k < len(moods) and moods[k] not in ("", "neutral") for k in said[i])]
+    rest = sorted(speaking, key=lambda i: -len(said[i]))
+    return list(dict.fromkeys([last, speaking[0], *moody, *rest]))[:limit]
+
+
+def shot_talking(planned: dict, plan, i: int) -> str | None:
+    """How shot i speaks: "s2v" (voice-driven), "mouth" (AI motion + painted mouth), None = nobody speaks."""
+    if not plan[i].speaker:
+        return None
+    if planned.get("talking") != "s2v":
+        return "mouth"
+    if (planned.get("options") or {}).get("talking") == "key":
+        return "s2v" if i in key_shots(planned, plan) else "mouth"
+    return "s2v"
 
 
 def _motion_entry(item: dict) -> dict:
@@ -592,6 +628,11 @@ def estimate(seconds: int, cast_size: int, talking: str = "auto", motion: str = 
     afterwards (the motion only: writing, voices, pictures and music are already done)."""
     from . import animate, story
 
+    if talking in ("auto", "key"):
+        from . import talking as talking_mod
+
+        if talking == "key" and talking_mod.setup() is not None:
+            talking = "mouth"
     if talking == "auto":
         from . import talking as talking_mod
 
@@ -602,11 +643,15 @@ def estimate(seconds: int, cast_size: int, talking: str = "auto", motion: str = 
     lead = story.ESTABLISH if cast_size > 1 else 0.0
     shots = max(4, min(14, round(seconds / 2.4) + 1 + max(0, cast_size - 2)))  # coverage: ~1 shot per 2.4 s
     speaking = max(1, round(shots * (0.7 if cast_size > 1 else 0.9)))
+    key = talking == "key"
+    if key:
+        talking = "s2v" if motion in animate.ENGINES else "mouth"
+    voiced = min(speaking, settings.story_s2v_key_shots) if key else speaking
     rest = (learned["rest"] or REST_SECONDS) + (60 if expressive else 0) - (0 if music else 80)
     if talking == "s2v":
         rate = learned["s2v_rate"] or S2V_RATE_8 * settings.s2v_steps / 8
         footage = max(1.0, seconds - lead) * 0.8  # silent reactions and the lead-in are not voice-driven
-        moving = rate * footage + LTX_SHOT * (shots - speaking)
+        moving = rate * footage * voiced / speaking + LTX_SHOT * (shots - voiced)
     elif motion in animate.ENGINES:
         moving = LTX_SHOT * shots
     else:
@@ -615,12 +660,12 @@ def estimate(seconds: int, cast_size: int, talking: str = "auto", motion: str = 
     if draft:
         return {"minutes": _range(rest + CAMERA_SHOT * shots), "final_minutes": _range(moving + FINISH_SECONDS),
                 "draft": True, "talking": talking, "shots": shots, "seconds": seconds,
-                "talking_shots": speaking if talking == "s2v" else 0,
+                "talking_shots": voiced if talking == "s2v" else 0,
                 "basis": learned["s2v_stories"] if talking == "s2v" and learned["s2v_rate"] else 0,
                 "ram_gb": _ram_gb()}
     return {"minutes": _range(total), "talking": talking,
-            "shots": shots, "talking_shots": speaking if talking == "s2v" else 0, "seconds": seconds,
-            "per_talking_shot": round(moving / speaking / 60) if talking == "s2v" else None,
+            "shots": shots, "talking_shots": voiced if talking == "s2v" else 0, "seconds": seconds,
+            "per_talking_shot": round(rate * footage / speaking / 60) if talking == "s2v" else None,
             "basis": learned["s2v_stories"] if talking == "s2v" and learned["s2v_rate"] else 0,
             "ram_gb": _ram_gb()}
 
@@ -682,7 +727,7 @@ def talking_mode(options: StoryOptions) -> tuple[str, str | None]:
     if options.talking == "mouth" or options.motion not in animate.ENGINES:
         return "mouth", None if options.talking == "mouth" else "S2V talking shots need AI motion (LTX or Wan)"
     problem = talking.setup()
-    if problem and options.talking == "s2v":
+    if problem and options.talking in ("s2v", "key"):
         raise ValueError(problem)
     return ("mouth", problem) if problem else ("s2v", None)
 
@@ -752,7 +797,8 @@ def _finish(out: Path, planned: dict, plan, meta: dict, report, timings: dict | 
         pauses=planned["pauses"], assets=planned["assets"], scene_starts=planned["scene_starts"], shots=plan,
         caption_style="karaoke", title=planned["title"], preview_id=planned["preview_id"], music=music_track,
         music_gain_db=-4 if music_track else 0, sound_cues=planned["sound_cues"],
-        known_faces=known_faces(planned, len(plan)))
+        known_faces=known_faces(planned, len(plan)), caption_script=caption_script(planned),
+        caption_spellings=planned.get("caption_spellings") or {})
     began = time.monotonic()
     video, starts, token = script_short.preview_cut(request)
     timings["cut_s"] = round(time.monotonic() - began, 1)
@@ -770,6 +816,16 @@ def _finish(out: Path, planned: dict, plan, meta: dict, report, timings: dict | 
     _write(out / "timings.json", timings)
     _write(out / "story.json", planned)
     return summary(out)
+
+
+def caption_script(planned: dict) -> str:
+    """Hindi lines (Devanagari, story.to_hindi) are captioned in Hinglish unless the story asks for Devanagari:
+    most viewers read Hinglish faster. A story without Devanagari keeps "as_written" (and its cut key)."""
+    from .kokoro import DEVANAGARI
+
+    if not DEVANAGARI.search(planned.get("text") or ""):
+        return "as_written"
+    return planned.get("caption_script") or "latin"
 
 
 def known_faces(planned: dict, count: int) -> list[list[list[float]] | None] | None:
@@ -809,7 +865,7 @@ def sound_cues(planned: dict, plan, meta: dict) -> list[dict]:
 
 
 EDITS = ("line", "remove_line", "regenerate", "shot", "cut", "delete", "add", "sound", "expression", "talking",
-         "final")
+         "final", "captions")
 PER_SHOT = ("images", "motion", "assets", "talk", "revisions", "prompts", "mouth_marks", "boxes", "identity",
             "sound_off", "base_images", "faces")
 
@@ -839,6 +895,7 @@ def _edit(out: Path, change: dict, progress=None) -> dict:
       expression  {shot, cast, name}: the face a character makes ("" = the design's own) on the same still → motion
       talking     {mode: s2v|mouth}: re-make every speaking shot voice-driven (S2V) or with the painted mouth;
                   silent shots and every still are kept
+      captions    {script: latin|as_written}: Hindi lines captioned in Hinglish or in Devanagari (re-cut only)
       final       {}: a quick draft → the final version: every shot's motion rendered with the motion and talking
                   mode the story was asked for (S2V / LTX); script, voices, stills, faces and music are kept
     Nothing on disk changes unless the whole edit succeeds (story.json and the stills are written at the end)."""
@@ -995,6 +1052,10 @@ def _edit(out: Path, change: dict, progress=None) -> dict:
             ruled = cue in foley.match(shot.action, shot.location)
             off[index] = sorted(set(off[index]) | {cue}) if ruled else sorted(set(off[index]) - {cue})
         plan[index] = shot.model_copy(update={"sounds": added})
+    elif op == "captions":
+        if change.get("script") not in ("latin", "as_written"):
+            raise ValueError("Choose Hinglish or Devanagari captions")
+        planned["caption_script"] = change["script"]
     elif op == "expression":
         from . import expressions
 
@@ -1012,17 +1073,18 @@ def _edit(out: Path, change: dict, progress=None) -> dict:
         talk.add(index)
     elif op == "talking":
         wanted = change.get("mode")
-        if wanted not in ("s2v", "mouth"):
-            raise ValueError("Choose voice-driven (s2v) or painted-mouth (mouth) talking shots")
+        if wanted not in ("s2v", "key", "mouth"):
+            raise ValueError("Choose voice-driven (s2v), key lines only (key) or painted-mouth (mouth) talking shots")
         mode, note = talking_mode(replace(options, talking=wanted))  # ValueError: S2V can't run here
-        if mode != wanted:
+        if mode != ("mouth" if wanted == "mouth" else "s2v"):
             raise ValueError(note or "Voice-driven talking shots are not available for this story")
-        if mode == planned.get("talking"):
-            raise ValueError(f"Talking shots already use {'S2V' if mode == 's2v' else 'the painted mouth'}")
-        options = replace(options, talking=mode)
-        planned["options"]["talking"] = mode
+        before = [shot_talking(planned, plan, i) for i in range(count)]
+        options = replace(options, talking=wanted)
+        planned["options"]["talking"] = wanted
         planned["talking"], planned["talking_note"] = mode, None
-        speaking = [i for i, shot in enumerate(plan) if shot.speaker]
+        speaking = [i for i in range(count) if shot_talking(planned, plan, i) != before[i]]
+        if not speaking:
+            raise ValueError("Every speaking shot already talks that way")
         for i in speaking:
             planned["revisions"][i] += 1
         report("motion", 0.05, f"Re-making {len(speaking)} speaking shot{'s' if len(speaking) != 1 else ''}")
@@ -1053,7 +1115,7 @@ def _edit(out: Path, change: dict, progress=None) -> dict:
         os.link(out / "short.mp4", out / "draft.mp4")
     planned.setdefault("edits", []).append({"op": op, "at": round(time.time()), **{
         key: value for key, value in change.items()
-        if key in ("shot", "line", "what", "kind", "look", "cast", "name", "mode")}})
+        if key in ("shot", "line", "what", "kind", "look", "cast", "name", "mode", "script")}})
     return _finish(out, planned, plan, meta, report)
 
 
@@ -1139,6 +1201,8 @@ def summary(out: Path) -> dict:
             "cast_min": round(min(casts), 3) if casts else None, "identity_check": identity_flags(planned),
             "talking": planned.get("talking"), "talking_note": planned.get("talking_note"),
             "target_seconds": planned.get("target_seconds"), "draft": bool(planned.get("draft")),
+            "caption_script": caption_script(planned),
+            "talking_choice": (planned.get("options") or {}).get("talking"),
             "talking_shots": sum(1 for item in planned.get("talk") or [] if item and item.get("kind") == "s2v"),
             "needs_you": needs_you(checked, planned),
             "autofixed": sum(1 for item in planned.get("autofix") or [] if item.get("kept")),
@@ -1146,7 +1210,14 @@ def summary(out: Path) -> dict:
 
 
 class StoryJobs:
-    """Background story jobs in data/stories/<id>/job.json (one at a time; `run` wraps the GPU lock)."""
+    """Background story jobs in data/stories/<id>/job.json (one at a time; `run` wraps the GPU lock).
+
+    SCHEDULED edits ("Make the final version tonight"): job.json scheduled = {at, change}; the clock thread
+    (start_clock, every CLOCK_SECONDS) queues it once `at` has passed and the story is not busy — after a restart
+    too (a time already past runs at the next tick). `runner` = how it holds the GPU (create_app sets gpu_work)."""
+
+    CLOCK_SECONDS = 30
+    MAX_AHEAD = 3 * 86400
 
     def __init__(self, make_fn=None, edit_fn=None, queue=None, fix_fn=None):
         from ..activity import Queue
@@ -1157,6 +1228,8 @@ class StoryJobs:
         self._make = make_fn or make
         self._edit = edit_fn or edit
         self._fix = fix_fn or autofix  # retakes failing shots after a make / the final version (story_fix.py)
+        self.runner = None  # scheduled edits: lambda fn: gpu_work(fn, wait=True) (create_app)
+        self._clock: Thread | None = None
         self._recover()
 
     @staticmethod
@@ -1171,19 +1244,24 @@ class StoryJobs:
     def _save(self, ident: str, record: dict) -> None:
         folder = self.folder(ident)
         folder.mkdir(parents=True, exist_ok=True)
-        _write(folder / "job.json", record)
+        _write(folder / "job.json", {key: value for key, value in record.items() if key != "scheduled"})
 
     def get(self, ident: str) -> dict:
         path = self.folder(ident) / "job.json"
         if not path.is_file():
             raise KeyError(ident)
-        return json.loads(path.read_text(encoding="utf-8"))
+        return self._with_plan(json.loads(path.read_text(encoding="utf-8")))
+
+    def _with_plan(self, record: dict) -> dict:
+        record.pop("scheduled", None)
+        planned = self.planned_edit(record["id"]) if record.get("id") else None
+        return {**record, "scheduled": planned} if planned else record
 
     def list(self) -> list[dict]:
         records = []
         for path in self.root().glob("*/job.json") if self.root().is_dir() else []:
             try:
-                records.append(json.loads(path.read_text(encoding="utf-8")))
+                records.append(self._with_plan(json.loads(path.read_text(encoding="utf-8"))))
             except (OSError, ValueError):
                 continue
         return sorted(records, key=lambda record: record.get("created", 0), reverse=True)
@@ -1224,11 +1302,81 @@ class StoryJobs:
                 raise RuntimeError("Wait until this story is finished before editing it.")
             record.update(status="editing", stage="queued", progress=0.0, message="Waiting for the GPU",
                           edit_error=None, last_edit=change, resumable=0, stopped=False)
+            if ((record.pop("scheduled", None) or {}).get("change") or {}).get("op") == change.get("op"):
+                self._plan_file(ident).unlink(missing_ok=True)  # done now instead of later
             self._save(ident, record)
         title = (record.get("result") or {}).get("title") or record["brief"][:60]
         self._queue.submit(self._process_edit, ident, change, run, kind="story_edit", ident=ident,
                            label=f"{title}: {change.get('op')}", on_cancel=lambda: self._stopped(ident, edit=True))
         return record
+
+    def _plan_file(self, ident: str) -> Path:
+        return self.folder(ident) / "scheduled.json"  # its own file: a running edit rewrites job.json
+
+    def planned_edit(self, ident: str) -> dict | None:
+        return _read(self._plan_file(ident), None)
+
+    def schedule(self, ident: str, change: dict, at: float) -> dict:
+        """Run `change` at `at` (epoch seconds; ≤ MAX_AHEAD from now) instead of now; replaces an earlier one."""
+        now = time.time()
+        if not now - 60 <= at <= now + self.MAX_AHEAD:
+            raise ValueError("Choose a time within the next three days")
+        with self._lock:
+            record = self.get(ident)
+            if record.get("status") not in ("done", "editing"):
+                raise RuntimeError("Wait until this story is finished before planning an edit.")
+            _write(self._plan_file(ident), {"at": round(at), "change": change})
+        return self.get(ident)
+
+    def unschedule(self, ident: str) -> dict:
+        with self._lock:
+            path = self._plan_file(ident)
+            if not path.is_file():
+                raise RuntimeError("Nothing is planned for this story.")
+            path.unlink()
+        return self.get(ident)
+
+    def scheduled(self) -> list[dict]:
+        """Planned edits, soonest first: {id, label, at, op} (Activity)."""
+        items = [{"id": record["id"], "label": (record.get("result") or {}).get("title") or record["brief"][:60],
+                  "at": record["scheduled"]["at"], "op": record["scheduled"]["change"].get("op")}
+                 for record in self.list() if record.get("scheduled")]
+        return sorted(items, key=lambda item: item["at"])
+
+    def due(self, now: float | None = None) -> list[str]:
+        """Queue every planned edit whose time has come (the story must be finished, not mid-edit)."""
+        now = time.time() if now is None else now
+        started = []
+        for record in self.list():
+            planned = record.get("scheduled")
+            if not planned or planned["at"] > now or record.get("status") != "done":
+                continue
+            with self._lock:  # taken off first: a failing edit is reported, never retried every tick
+                self._plan_file(record["id"]).unlink(missing_ok=True)
+            try:
+                self.edit(record["id"], planned["change"], self.runner or (lambda fn: fn()))
+                started.append(record["id"])
+            except (RuntimeError, KeyError) as error:
+                with self._lock:
+                    fresh = json.loads((self.folder(record["id"]) / "job.json").read_text(encoding="utf-8"))
+                    fresh["edit_error"] = f"The planned edit could not start: {error}"
+                    self._save(record["id"], fresh)
+        return started
+
+    def start_clock(self) -> None:
+        if self._clock is not None:
+            return
+
+        def tick():
+            while True:
+                try:
+                    self.due()
+                except Exception:  # the clock must keep going
+                    log.exception("Planned story edits failed to start")
+                time.sleep(self.CLOCK_SECONDS)
+
+        self._clock = Thread(target=tick, name="clipforge-story-clock", daemon=True)
+        self._clock.start()
 
     def _stopped(self, ident: str, edit: bool) -> None:
         """Stopped before it started: a make → failed (stopped), an edit → the story as it was."""

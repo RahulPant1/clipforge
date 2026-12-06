@@ -85,6 +85,14 @@ def _offline_defaults(monkeypatch, tmp_path):
 
     monkeypatch.setattr(emoji, "_download", _no_download)
     monkeypatch.setattr(emoji, "SYSTEM_FONTS", [])
+    from app.pipeline import orchestrator
+
+    # never fetch a link's audio from YouTube in tests (ingest's transcribe-while-downloading): the overlapped path
+    # falls back to the faked download + transcribe; test_ingest_cache fakes it to test the overlap itself
+    def _no_audio(url, directory):
+        raise RuntimeError("no downloads in tests")
+
+    monkeypatch.setattr(orchestrator, "download_audio", _no_audio)
     # never start the real ComfyUI (GPU) in tests: an installed one made building a design character run the real
     # 2x upscaler. Setup checks see an empty install, as in CI; a test that needs a client asks for fake_comfy
     monkeypatch.setattr(settings, "comfyui_dir", tmp_path / "no-comfyui")

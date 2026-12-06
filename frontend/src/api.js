@@ -111,6 +111,8 @@ export const api = {
   createSeries: (body) => req('/series', json('POST', body)),
   editStory: (id, change) => req(`/stories/${id}/edit`, json('POST', change)),
   retryStoryEdit: (id) => req(`/stories/${id}/edit/retry`, { method: 'POST' }),
+  scheduleStoryEdit: (id, change, at) => req(`/stories/${id}/schedule`, json('PUT', { change, at })),
+  unscheduleStoryEdit: (id) => req(`/stories/${id}/schedule`, { method: 'DELETE' }),
   storyFile: (id, name) => `/api/stories/${id}/files/${name}`,
   saveScriptImage: (id, motion, aspect, prompt = '') => req(`/script-shorts/images/${id}/broll`, json('POST', { motion, aspect, prompt })),
   planScriptBroll: (previewId, assets) =>

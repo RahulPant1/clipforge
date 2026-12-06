@@ -223,3 +223,27 @@ def test_cuda_preload_never_breaks_transcription(tmp_path, monkeypatch, caplog):
     assert transcribe.preload_cuda_wheels() == []  # only attempted once per process
     sys.modules.pop("fakenvidia.lib", None)
     sys.modules.pop("fakenvidia", None)
+
+
+def test_auto_encoder_uses_nvenc_only_when_a_test_encode_works(monkeypatch):
+    from app.pipeline import render
+
+    monkeypatch.setattr(settings, "encoder", "auto")
+    monkeypatch.setattr(render, "_NVENC", [True])
+    assert render.video_encoder() == "h264_nvenc" and "-cq" in render._encoder_args()
+    monkeypatch.setattr(render, "_NVENC", [False])
+    assert render.video_encoder() == "libx264" and "-crf" in render._encoder_args()
+    monkeypatch.setattr(settings, "encoder", "libx264")
+    monkeypatch.setattr(render, "_NVENC", [True])
+    assert render.video_encoder() == "libx264"  # a forced choice wins
+
+
+@needs_ffmpeg
+def test_a_failing_gpu_encode_falls_back_to_the_cpu(tmp_path, segs, monkeypatch):
+    from app.pipeline import render
+
+    monkeypatch.setattr(render, "video_encoder", lambda: "broken_nvenc")  # what NVENC with no free session does
+    video = _video(tmp_path, 12)
+    clip = Clip(index=1, start=2.0, end=8.0, title="t", hook="", score=7)
+    out = tmp_path / render_clip(video, clip, segs, tmp_path)
+    assert _probe(out, "stream=codec_name").splitlines()[0] == "h264"

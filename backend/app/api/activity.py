@@ -72,6 +72,7 @@ def router(s: Services) -> APIRouter:
         plus `attention` = finished work that needs you (failed, waiting for review, checks still failing)."""
         jobs = store.list()
         return {**activity(background, jobs, details), "gpu_busy": GPU_LOCK.locked(),
+                "scheduled": story_jobs.scheduled(),
                 "attention": attention(jobs, story_jobs.list(), explainer_jobs.list(), set(dismissed()))}
 
     @router.post("/api/activity/stop")

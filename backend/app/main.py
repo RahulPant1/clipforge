@@ -65,6 +65,8 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
         studio_draft_jobs=StudioDraftJobs(queue=background), story_jobs=StoryJobs(queue=background),
         character_tasks=character_studio.Tasks(queue=background), explainer_jobs=ExplainerJobs(queue=background))
 
+    services.story_jobs.runner = lambda fn: services.gpu_work(fn, wait=True)  # planned edits ("tonight")
+
     for job in store.waiting():  # a batch queued before a restart carries on, in the same order
         src = services.source_for(job)
         if src:
@@ -78,6 +80,7 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
             worker.start()
             library.start()
             services.watcher.start()
+            services.story_jobs.start_clock()
         yield
         services.watcher.stop()
 

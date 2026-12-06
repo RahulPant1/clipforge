@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     story_expressions: bool = True  # faces from each line's mood, warped onto the stills (expressions.py)
     story_looks: bool = True  # held props in hand, flour on a face… from the story's words (looks.py)
     story_reaction_camera: bool = True  # parallax, not AI motion: silent reactions, mouthless speakers
+    # talking "key": at most this many speaking shots are voice-driven (S2V, 8-30 min each here); the rest get AI
+    # motion + the painted mouth. key_shots() picks the punchline, the opening speaker, then emotional lines
+    story_s2v_key_shots: int = 2
     story_autofix: int = 2  # shots per story retaken automatically when a check fails (story_fix.py); 0 = off
     story_autofix_s2v: bool = False  # also retake voice-driven talking shots (~10-20 min each on an 8 GB GPU)
     explainer_marker_sound: bool = True  # a quiet marker scratch while the whiteboard hand draws
@@ -149,7 +152,10 @@ class Settings(BaseSettings):
     filler_words: set[str] = {"um", "umm", "uh", "uhh", "uhm", "erm", "er", "ah", "hmm", "mm", "mhm"}
 
     # Render
-    encoder: str = "libx264"  # libx264 | h264_nvenc
+    # auto = NVENC when a one-time test encode works (render.video_encoder), else libx264 | libx264 | h264_nvenc
+    encoder: str = "auto"
+    # links: Whisper transcribes an audio-only download while the video downloads (orchestrator.ingest)
+    transcribe_while_downloading: bool = True
     output_fps: int = 30
 
     # Reframe (speaker-following crop)

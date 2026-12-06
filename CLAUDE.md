@@ -117,6 +117,9 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         (NewJob checkbox, HINGLISH_DEFAULT) → prepare(romanize=True) right after transcribe, so selection,
                         captions, .srt and posts all read Latin. Original kept in transcript.native.json;
                         POST /jobs/{id}/script {hinglish} switches either way (marks shorts stale)
+                        caption_word(word, spellings): English words in Devanagari keep their English spelling
+                        (the story's caption_spellings from to_hindi's english_words, then LOANWORDS; words that are
+                        also Hindi — पास, बस, सर — left out) → Script/Story captions with caption_script "latin"
     vocabulary.py       names/terms (data/vocabulary.json, all jobs) → faster-whisper `hotwords` for new transcripts
     llm.py              OllamaClient (chat_json with schema, unload, health) + LLM Protocol
     comfy.py            the ONLY ComfyUI code: Graph (g.add(type, **inputs) → Node, node[i] = output i, g.save() marks
@@ -522,6 +525,15 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         progress; status "editing" during an edit (restart → done + edit_error); a restart mid-make →
                         failed. API /api/stories (POST 202, GET list/one, POST {id}/edit 202, files/{name});
                         StoryStudio.jsx + StoryEditor.jsx ("Stories" in the rail). benchmarks/story_e2e.py = thin CLI
+                        TALKING "key" (StoryOptions.talking, edit op talking mode key): S2V only on key_shots() ≤
+                        STORY_S2V_KEY_SHOTS (last line's shot, first speaking shot, mood ≠ neutral, longest) —
+                        shot_talking(planned, plan, i) decides per shot (s2v | mouth | None); switching re-makes
+                        only shots whose mode changes. PLANNED edits: StoryJobs.schedule(id, change, at) →
+                        <story>/scheduled.json (NOT job.json: a running edit rewrites job.json); get()/list() attach
+                        it as "scheduled"; start_clock() (lifespan) → due() every 30 s queues it once (also after a
+                        restart), runner = gpu_work set in create_app. PUT/DELETE /api/stories/{id}/schedule;
+                        Activity "Planned"; StoryEditor PlanFinal ("Plan it", default 23:00). CAPTIONS: Hindi
+                        stories captioned in Hinglish by default (caption_script(), edit op captions = re-cut only)
                         RESUME: edit() journals every finished S2V / LTX shot in resume.json (key = still, revision,
                         prompt, voice span / length, steps; the clip must still be on disk) as it lands; the same edit
                         run again (record last_edit → POST {id}/edit/retry, "Try again" in StoryEditor) renders only
@@ -689,6 +701,9 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         face samples cached so detection runs once), captions/hook/end card/logo get height= (PlayResY,
                         margins scaled, text_scale √(h/1920)). A failed feed version never fails the short: left out
                         of clip.formats + render_error. Export pack feed/, library "(4x5)", Publish links, Shorts tabs
+                        ENCODER auto (default): video_encoder() = h264_nvenc when a 0.2 s test encode works (once per
+                        process), else libx264; an NVENC encode that fails (no free session while S2V runs) is
+                        redone with libx264. This machine's .env already forces h264_nvenc
     autopilot.py        auto mode = the autopilot (run_pipeline): prepare asks 2×N candidates → choose() approves the best
                         N COMPLETE (judge ready/trim, trims applied; needs_context/reject never) → fewer when fewer
                         are complete; none → NeedsReview (Worker: job → review, clips kept, not failed) → produce →
@@ -708,6 +723,11 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
     orchestrator.py     prepare() → [review in UI] → produce(); render_one(); run_pipeline() = auto mode (autopilot).
                         `Steps` dataclass makes phases injectable (tests use fakes). produce() makes covers in a
                         thread while the model writes posts (renders are done: nobody else uses the face detector)
+                        ingest(): a link not yet cached → _overlapped(): the video downloads in a thread while Whisper
+                        transcribes download_audio() (ba[ext=m4a] = the stream merged into source.mp4); the
+                        transcript then fills the cache entry keyed by the VIDEO digest. 44-min trial: 168 s vs 228 s,
+                        7048/7048 words, identical times. Audio path failing → Whisper on the video as before.
+                        TRANSCRIBE_WHILE_DOWNLOADING; conftest blocks download_audio (a test once reached YouTube)
     timing.py           where a video job's time goes: Worker._run records each task (ContextVar clock), phase(name)
                         blocks in ingest/prepare/produce/run_pipeline (an inner phase counts once), Ollama's
                         total/load durations as "included" notes → timings.json {kind: {total_s, phases, other_s,

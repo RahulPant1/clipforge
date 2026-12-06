@@ -133,3 +133,35 @@ def download(url: str, job_dir: Path, on_progress: ProgressFn | None = None) -> 
             raise RuntimeError("yt-dlp finished but no video file was found")
         candidates[0].rename(out)
     return out
+
+
+AUDIO_FORMAT = "ba[ext=m4a]/ba"  # the same audio stream format_selector() merges into source.mp4 (timings match)
+
+
+def download_audio(url: str, out_dir: Path) -> Path:
+    """The audio track alone (a few MB, seconds), so Whisper can start while the video still downloads
+    (orchestrator.ingest). Same downloader, cookies and cool-down as download(); no meta.json."""
+    import yt_dlp
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    youtube = runtime.is_youtube(url)
+    if youtube and runtime.retry_after() > time.time():
+        raise DownloadFailure("rate_limit", "YouTube downloads are cooling down.")
+    managed = runtime.active() if youtube else None
+    if managed:
+        _managed(url, managed, ["--dump-single-json", "--no-simulate", "--no-playlist", "-f", AUDIO_FORMAT,
+                                "-o", str((out_dir / "audio.%(ext)s").resolve())], 900)
+    else:
+        opts = {"format": AUDIO_FORMAT, "outtmpl": str(out_dir / "audio.%(ext)s"), "quiet": True, "noprogress": True,
+                "noplaylist": True}
+        if settings.ytdlp_cookies:
+            opts["cookiefile"] = str(settings.ytdlp_cookies)
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                ydl.extract_info(url, download=True)
+        except yt_dlp.utils.DownloadError as error:
+            raise (_failure(str(error)) if youtube else error) from error
+    found = sorted(path for path in out_dir.glob("audio.*") if path.suffix not in (".part", ".ytdl"))
+    if not found or found[0].stat().st_size == 0:
+        raise RuntimeError("yt-dlp finished but no audio file was found")
+    return found[0]

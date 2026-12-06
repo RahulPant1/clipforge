@@ -114,6 +114,10 @@ job folder's `timings.json`.
 - **Topic (optional):** "salary negotiation" → Gemma only picks moments about it, rates each 1–10 for how
   on-topic it is (shown on the Pick cards) and drops the unrelated ones. Nothing found → retry with a
   broader topic; the download and transcript are reused
+- **Faster start for links:** Whisper transcribes the audio track while the video is still downloading. A
+  44-minute video was ready for picking in 168 s instead of 228 s, with the same words at the same times. If the
+  audio-only download fails, Whisper runs on the video as before (`TRANSCRIBE_WHILE_DOWNLOADING=false` turns it
+  off).
 - **Per-job Whisper:** in **Make shorts from a video → Advanced settings**, choose **App default**, **Whisper Small**, or **Whisper Turbo** for source
   transcription. Turbo is useful for difficult Hindi or Hinglish speech. Model choices have separate transcript
   caches. ClipForge looks for an installed Turbo snapshot in `backend/data/models/whisper/large-v3-turbo`,
@@ -453,6 +457,9 @@ Needs the Images and animation install. Also under **Stories** in the rail.
   fix them with edits (seconds on a draft). Then press **Make the final version**: only the motion is rendered again
   (LTX and S2V, as chosen on the form). Script, voices, stills, faces, sounds and music are kept, and the draft stays
   watchable beside the final short. The draft already has the final version's shots, so nothing moves.
+  To keep the GPU free while you work, set a time under the button and press **Plan it**. The default is 23:00,
+  and the final version starts then. Planned items are listed in **Activity → Planned**, where you can cancel
+  them. A plan survives a restart; if ClipForge was closed at that time, it starts as soon as ClipForge runs again.
 - **If an edit stops** (out of memory, ComfyUI crashed, ClipForge restarted), the story stays as it was and the editor
   offers **Try again**. Every shot that edit had already rendered is kept, so a final render that stopped after 5 of
   8 talking shots only renders the last 3.
@@ -489,8 +496,14 @@ Needs the Images and animation install. Also under **Stories** in the rail.
   for text the model invented; a clip with such text gets one re-render and the cleaner take is kept. With too
   little RAM, or `TALK_ENGINE=mouth`, a painted mouth driven by the narration's loudness is used instead (CPU).
   The painted mouth is quick, but the motion model can move a second mouth under it. In the shot editor,
-  **Talking shots → Switch to voice-driven** re-makes only the speaking shots with S2V (about 5 minutes each),
-  and **Switch to painted mouth** goes back. Stills and silent shots are kept.
+  **Talking shots** switches between **Every line voice-driven**, **Key lines only** and **Painted mouths**,
+  and re-makes only the speaking shots whose way of talking changes. Stills and silent shots are kept.
+  **Key lines only** gives S2V to two speaking shots (`STORY_S2V_KEY_SHOTS`): the one with the last line (the
+  punchline), the opening speaker, then emotional lines. The rest get painted mouths, so a final version takes
+  a fraction of the time. Choose it on the story form under **Custom → Talking shots** as well.
+- **Hindi captions:** a story whose lines are in Hindi (characters with a Hindi voice) shows them in Hinglish
+  ("are beta, phone rakho") by default, since most viewers read that faster. English words keep their English
+  spelling (phone, app, startup). **Hindi captions → Show in Devanagari** switches; it only re-cuts the short.
 
 ## 5. Create a character
 Needs the Images and animation install. Also under **Characters** in the rail.

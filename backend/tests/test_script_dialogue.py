@@ -247,3 +247,26 @@ def test_story_shorts_get_room_tone_in_the_pauses(engines, tmp_path, monkeypatch
     story = quiet_level(ScriptShortRequest(**base, shots=[Shot(kind="wide", location="a rainy street"),
                                                           Shot(kind="wide", location="a rainy street")]))
     assert narrator < -70 and -45 < story < -30  # silence before, rain bed now
+
+
+def test_hindi_lines_can_be_captioned_in_hinglish(engines, tmp_path, monkeypatch):
+    library = tmp_path / "footage"
+    library.mkdir()
+    monkeypatch.setattr(settings, "broll_dir", library)
+    clip(library / "take.mp4", "red", seconds=1.0)
+    asset = script_short.assets()[0]["id"]
+    request = ScriptShortRequest(text="अरे बेटा, फ़ोन रखो।", voice="kokoro:hf_beta", assets=[asset],
+                                 caption_style="simple")
+    request.preview_id = script_short.preview(request)["id"]
+    _, _, token = script_short.preview_cut(request)
+    assert script_short._cut_key(request) == script_short._cut_key(
+        request.model_copy(update={"caption_script": "as_written"}))  # older cuts keep their cache key
+    latin = request.model_copy(update={"caption_script": "latin"})
+    assert script_short._cut_key(latin) != token
+    _, _, latin_token = script_short.preview_cut(latin)
+    native = (script_short._read_cut(token)[0] / "captions.srt").read_text()
+    hinglish = (script_short._read_cut(latin_token)[0] / "captions.srt").read_text()
+    assert "बेटा" in native and "beta" in hinglish.lower() and "बेटा" not in hinglish
+    assert "phone" in hinglish.lower()
+    spelled = latin.model_copy(update={"caption_spellings": {"बेटा": "Bheta"}})
+    assert script_short._cut_key(spelled) != latin_token

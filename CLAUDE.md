@@ -18,6 +18,16 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
   app/jobs.py           File-backed JobStore (data/jobs/<id>/job.json, update_clip for atomic edits;
                         every save/delete bumps `version` → changes(since, timeout) feeds SSE)
                         + single Worker thread with task kinds: run | produce | render
+  app/ui.py             the built UI (frontend/dist, settings.ui_dir) served on / (index.html no-cache, 503 page with
+                        the build command when missing) + /assets — after the areas, never an /api path. scripts/
+                        start.sh = the app way to run (no reload/Vite): builds dist when frontend sources are newer,
+                        execs uvicorn on 127.0.0.1:8000 (pid data/server.pid, log data/logs/server.log when no tty or
+                        CLIPFORGE_LOG=1), --stop (TERM, then the process group: ComfyUI/workers) --status --build.
+                        scripts/install_desktop.sh → %LOCALAPPDATA%\ClipForge (scripts/desktop/*.ps1 with distro/repo/
+                        port filled in, icons by make_icon.py) + shortcuts: ClipForge (desktop + Start menu) starts
+                        wsl.exe hidden (it stays alive with uvicorn, so WSL keeps the distro up), waits for /api/health,
+                        opens msedge --app; Stop ClipForge asks when Activity has items or planned renders. Windows
+                        scripts use 127.0.0.1: PowerShell to "localhost" tries ::1 first and hangs (mirrored mode)
   app/main.py           composition root: create_app(pipeline=, llm_factory=, start_worker=) builds JobStore, Worker,
                         Library, Watcher, the one background Queue + job classes → api.deps.Services, then mounts
                         AREAS (one router per area, in order = matching order). `app` is built on FIRST ACCESS
@@ -746,13 +756,15 @@ frontend/               React 18 + Vite (JSX, no TS). /api proxied to :8000
   src/components/steps/LearnStep.jsx  📚 study notes: click-to-seek, quiz, copy chapters for YouTube, notes.md
   src/util.js                    stepStates()/defaultStep() decide which steps unlock and where a job opens;
                                  timeline maths (timelineWindow/snapTime/moveEdge/waveBars) for Timeline.jsx
-scripts/setup_wsl.sh    one-time setup;  scripts/dev.sh  runs API + UI
+scripts/setup_wsl.sh    one-time setup;  scripts/dev.sh  runs API + UI (dev);  scripts/env.sh  shared env
+                        (both dev.sh and start.sh source it: conda without ~/.bashrc, nvm, Deno, CUDA libs)
 README.md               short user overview; docs/ = guide (per Projects card), setup tiers, configuration,
                         troubleshooting, development. New user-facing features go in docs/guide.md
 ```
 
 ## Commands
 - Run both: `bash scripts/dev.sh` → UI http://localhost:5173, API docs http://localhost:8000/docs
+- Run as an app: `bash scripts/start.sh` → http://localhost:8000 (or the desktop shortcut: `bash scripts/install_desktop.sh`)
 - Tests: `cd backend && python -m pytest -q`
 - Tests never touch backend/data: conftest points data_dir/library_dir/broll_dir/watch_dir at a throwaway folder
   AT IMPORT (app/main.py used to run `app = create_app()` when imported — during collection, before any fixture —
@@ -1072,7 +1084,8 @@ Keep it local: no cloud stock/B-roll/TTS APIs.
 For a later discussion (not planned yet):
 25. [ ] Motion graphics with Blender: a BlenderRenderer for 3D / richer card templates behind the same InsertRenderer
         protocol (Windows blender.exe via wslpath; check headless GPU first; templates pinned to one Blender version).
-26. [ ] Desktop app. Cheap version first: FastAPI serves frontend/dist (no Vite) + a Windows shortcut that starts the
+26. [~] Desktop app. [x] Cheap version (2026-12-06, app/ui.py + scripts/start.sh + install_desktop.sh): cold start
+        6 s, Stop 4 s + notice. [ ] later: the installable app below. Cheap version first: FastAPI serves frontend/dist (no Vite) + a Windows shortcut that starts the
         backend in WSL and opens `msedge --app=http://localhost:8000`. Installable app for others = Windows-native
         backend (no WSL), installer with GPU check, first-run model downloads, yt-dlp self-update, then a Tauri shell.
 27. [x] Optional local ComfyUI image generation under GPU_LOCK using SDXL Lightning. Generate and review images,

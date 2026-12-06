@@ -32,11 +32,12 @@ Rough times on an RTX 4060 laptop:
 ```bash
 git clone https://github.com/RahulPant1/clipforge.git && cd clipforge
 bash scripts/setup_wsl.sh      # basic install: ffmpeg, Python and Node packages, pulls Gemma
-bash scripts/dev.sh            # starts the app
+bash scripts/install_desktop.sh   # a ClipForge shortcut on the Windows desktop and Start menu
 ```
 
-Open http://localhost:5173 (works from the Windows browser too), choose **Make shorts from a video**, and paste
-a link.
+Double-click **ClipForge**. It starts the app in WSL and opens it in its own window. Choose **Make shorts from a
+video** and paste a link. Without the shortcut: `bash scripts/start.sh` and open http://localhost:8000.
+For development (live reload): `bash scripts/dev.sh` and http://localhost:5173.
 
 The **Voice** and **Images and animation** tiers, and extras such as character expressions, are separate installs.
 See [docs/setup.md](docs/setup.md). Each one only adds features; nothing else depends on it.

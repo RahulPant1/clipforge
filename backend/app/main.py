@@ -12,7 +12,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from . import diagnostics
+from . import diagnostics, ui
 from .activity import Queue
 from .api import (
     activity,
@@ -96,6 +96,7 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
                        allow_methods=["*"], allow_headers=["*"])
     for area in AREAS:
         app.include_router(area.router(services))
+    ui.mount(app, settings.ui_dir)  # after the areas: only "/" and "/assets", never an /api path
     return app
 
 

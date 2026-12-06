@@ -9,6 +9,8 @@ class Settings(BaseSettings):
 
     # Storage
     data_dir: Path = Path("data")
+    # the built UI (npm run build) that the API serves on / for the desktop launcher (app/ui.py)
+    ui_dir: Path = Path(__file__).resolve().parents[2] / "frontend" / "dist"
     broll_dir: Path | None = None  # local MP4 library (defaults to data/broll)
     comfyui_dir: Path = Path.home() / ".local/share/clipforge-comfy-benchmark"
     # SageAttention (BSD-3, INT8 attention in Triton; scripts/setup_comfyui_sage.sh). video (default) = on for video

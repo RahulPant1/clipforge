@@ -1,5 +1,9 @@
 # ClipForge user guide
 
+Open ClipForge with the **ClipForge** shortcut on the desktop or in the Start menu (set up once with
+`bash scripts/install_desktop.sh`, see [setup](setup.md#opening-clipforge)). Closing its window does not stop work
+in progress; **Stop ClipForge** in the Start menu does.
+
 This guide follows the app. The rail on the left has **Projects**, **Activity**, **Stories**, **Characters**,
 **Voice Library**, **Brand** (visual identity, writing style, audiences) and **Ready to run?**. **Projects** (or **+ New project**) starts everything in three groups:
 

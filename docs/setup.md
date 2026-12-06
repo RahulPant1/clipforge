@@ -28,10 +28,25 @@ the rest.
 ```bash
 git clone https://github.com/RahulPant1/clipforge.git && cd clipforge
 bash scripts/setup_wsl.sh      # ffmpeg, deno, conda env "clipforge", pip/npm deps, backend/.env, pulls Gemma
-bash scripts/dev.sh            # API on :8000, UI on :5173
+bash scripts/install_desktop.sh   # ClipForge + Stop ClipForge shortcuts in Windows
 ```
-Open http://localhost:5173 (works from the Windows browser too). Settings live in `backend/.env`; see
-[configuration.md](configuration.md).
+Settings live in `backend/.env`; see [configuration.md](configuration.md).
+
+### Opening ClipForge
+
+- **Desktop shortcut** (`scripts/install_desktop.sh`, run inside WSL): **ClipForge** on the desktop and in the Start
+  menu starts the server in WSL, hidden, and opens ClipForge in its own Edge window (http://127.0.0.1:8000). It
+  takes about 6 s, and about a minute after an update, when the screens are rebuilt. If it is already running, the
+  shortcut only opens the window. Closing the window leaves the server running, so jobs and planned story renders
+  carry on. **Stop ClipForge** (Start menu) stops it. If something is still running or a render is planned, it
+  asks first. The launcher files are in `%LOCALAPPDATA%\ClipForge`. Run the script again after moving the repo
+  (`--remove` takes everything away; `PORT=8001` uses another port).
+- **Terminal:** `bash scripts/start.sh` (the same server: builds the screens when the sources changed, then serves
+  them and the API on :8000). `--status` shows what is running, `--stop` stops it.
+- **Development:** `bash scripts/dev.sh` = API with live reload on :8000 + Vite on http://localhost:5173.
+
+Desktop notifications and other browser permissions belong to the address, so the app window
+(127.0.0.1:8000) asks again even if you allowed them on localhost:5173.
 
 ### Kokoro narration voices (CPU)
 Kokoro gives five English narration presets that run on the CPU. Install `kokoro-onnx==0.6.1` in a `venv` under

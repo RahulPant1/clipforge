@@ -116,7 +116,9 @@ visual quality require that trial.
 
 ### Reopen the local video-quality pilot (pilot workstation only)
 
-On the existing workstation, run `bash scripts/dev.sh` from the repository root.
+On the existing workstation, run `bash scripts/dev.sh` from the repository root. `scripts/start.sh` is the
+no-reload way the desktop shortcut runs it: the API serves `frontend/dist` itself (`app/ui.py`: only `/` and
+`/assets`). Both source `scripts/env.sh` (conda env, nvm, Deno, CUDA wheel libraries).
 Open **Projects → Script drafts → The Spare Key · Quality pilot**, then select **Finish**.
 Select a scene and open **Compare footage takes** to audition its alternative footage.
 Choose **Use this take** to save that replacement in the draft while keeping its narration and timing.

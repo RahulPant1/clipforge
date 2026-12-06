@@ -45,8 +45,8 @@ Settings live in `backend/.env`; see [configuration.md](configuration.md).
   them and the API on :8000). `--status` shows what is running, `--stop` stops it.
 - **Development:** `bash scripts/dev.sh` = API with live reload on :8000 + Vite on http://localhost:5173.
 
-Desktop notifications and other browser permissions belong to the address, so the app window
-(127.0.0.1:8000) asks again even if you allowed them on localhost:5173.
+The app window uses its own Edge profile (`%LOCALAPPDATA%\ClipForge\edge-profile`), separate from your browsing:
+desktop notifications and other permissions are asked for again there, even if you allowed them on localhost:5173.
 
 ### Kokoro narration voices (CPU)
 Kokoro gives five English narration presets that run on the CPU. Install `kokoro-onnx==0.6.1` in a `venv` under

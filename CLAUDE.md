@@ -26,7 +26,8 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         scripts/install_desktop.sh → %LOCALAPPDATA%\ClipForge (scripts/desktop/*.ps1 with distro/repo/
                         port filled in, icons by make_icon.py) + shortcuts: ClipForge (desktop + Start menu) starts
                         wsl.exe hidden (it stays alive with uvicorn, so WSL keeps the distro up), waits for /api/health,
-                        opens msedge --app; Stop ClipForge asks when Activity has items or planned renders. Windows
+                        opens msedge --app with its OWN --user-data-dir (edge-profile/: a main Edge left without windows swallowed
+                        the launch); Stop ClipForge asks when Activity has items or planned renders. Windows
                         scripts use 127.0.0.1: PowerShell to "localhost" tries ::1 first and hangs (mirrored mode)
   app/main.py           composition root: create_app(pipeline=, llm_factory=, start_worker=) builds JobStore, Worker,
                         Library, Watcher, the one background Queue + job classes → api.deps.Services, then mounts

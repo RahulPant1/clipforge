@@ -33,5 +33,11 @@ if (-not (Test-Up)) {
   }
 }
 
-try { Start-Process -FilePath 'msedge.exe' -ArgumentList "--app=$Url" -ErrorAction Stop }
+# Its own Edge profile: the window never depends on the main Edge (a main Edge stuck without windows swallowed the
+# launch), and the app's permissions (notifications) and window size are kept apart from your browsing
+$Profile = Join-Path $PSScriptRoot 'edge-profile'
+try {
+  Start-Process -FilePath 'msedge.exe' -ErrorAction Stop -ArgumentList @(
+    "--app=$Url", "`"--user-data-dir=$Profile`"", '--no-first-run', '--no-default-browser-check')
+}
 catch { Start-Process $Url }  # no Edge: the default browser

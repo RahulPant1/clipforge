@@ -58,7 +58,7 @@ HEADING_PX, ICON_PX, CODE_PX = 104, 300, 54
 # continues=True adds its item to the board before — the first beat writes the heading, each beat of the board gets
 # a slot (side by side on 16:9, stacked on 9:16) with its icons and its heading as a small handwritten label.
 # Diagrams and code keep a board of their own; the last beat (the takeaway) always starts one.
-BOARD_MAX, LABEL_PX, SLOT_ICONS = 3, 62, 2
+BOARD_MAX, LABEL_PX, SLOT_ICONS, SLOT_FILL = 3, 62, 2, 0.72  # SLOT_FILL: share of a slot's width its icons use
 
 
 # --------------------------------------------------------------------------- hand
@@ -399,8 +399,9 @@ def layout_board(group: list[dict], size: tuple[int, int], last: bool = False) -
     for k, (beat, (_, _, sw, sh)) in enumerate(zip(group, slots, strict=True)):
         label = _fit_text(beat["heading"], label_px, round(sw * 0.92), beat.get("keyword", "")) if k else None
         label_h = label.shape[0] if label is not None else 0
-        px = round(min(ICON_PX * scale * 0.8, (sh - label_h - gap) * 0.9,
-                       (sw - gap * SLOT_ICONS) / max(1, min(SLOT_ICONS, len(beat["icons"]) or 1))))
+        count = max(1, min(SLOT_ICONS, len(beat["icons"]) or 1))
+        inner = sw * SLOT_FILL - gap * (count - 1)  # margins: items read as separate groups (6 icons ran together)
+        px = round(min(ICON_PX * scale * 0.8, (sh - label_h - gap) * 0.9, inner / count))
         icons = [layers for layers in (icon_layers(c, max(32, px), marker) for c in beat["icons"][:SLOT_ICONS])
                  if layers]
         block = (px if icons else 0) + (gap + label_h if label is not None and icons else label_h)

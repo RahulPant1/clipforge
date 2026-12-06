@@ -30,11 +30,11 @@ HEADING_SECONDS, ICON_SECONDS, CODE_SECONDS, FADE = 0.7, 0.45, 1.2, 0.2
 CODE_WORDS = re.compile(r"\b(SELECT|FROM|WHERE|INSERT|INTO|VALUES|UPDATE|DELETE|JOIN|ON|AND|OR|def|return|if|else|"
                         r"for|in|import|class|function|const|let|print)\b")
 SCHEMA = {"type": "object", "required": ["beats"], "properties": {"beats": {"type": "array", "items": {
-    "type": "object", "required": ["line", "heading", "icons"], "properties": {
+    "type": "object", "required": ["line", "board", "heading", "icons"], "properties": {
         "line": {"type": "integer", "minimum": 0}, "heading": {"type": "string", "maxLength": 60},
         "icons": {"type": "array", "maxItems": 3, "items": {"type": "string"}},
         "keyword": {"type": "string", "maxLength": 30},
-        "continues": {"type": "boolean"},
+        "board": {"type": "integer", "minimum": 1},
         "code": {"type": "string", "maxLength": 160},
         "diagram": diagrams.SCHEMA}}}}}
 
@@ -51,16 +51,21 @@ def plan(lines: list[str], llm) -> list[dict]:
               "(objects, not faces), keyword = the ONE most important word of the heading (drawn in red), code = "
               "only when the line is about code or a query: up to 3 short lines of real, correct code, else empty. "
               "The LAST line's heading is a one-line takeaway of the whole explainer. "
-              "BOARDS: like a teacher, keep one board for one idea. Group 2-3 consecutive lines about the same idea: "
-              "the first line of a board has continues=false and the board's heading; each next line on it has "
-              "continues=true, its heading = a 2-4 word LABEL of the item it adds, and 1-2 icons. A new idea, a "
-              "diagram or code, and the last line start a new board (continues=false). " + diagrams.PROMPT + "\n"
+              "board = the number of the board the line is drawn on (1, 2, 3 …). A teacher does not wipe the board "
+              "after every sentence: 2-3 consecutive lines that explain the SAME idea share one board number, so "
+              "6-9 lines use about 3-4 boards. On a shared board the first line's heading is the board title and each "
+              "next line's heading is a 2-4 word LABEL of the item it adds (1-2 icons). A line with a diagram or "
+              "code, and the last line, get a board of their own. " + diagrams.PROMPT + "\n"
               + json.dumps({"lines": [{"line": i, "text": text} for i, text in enumerate(lines)]}, ensure_ascii=False))
     try:
         raw = llm.chat_json(prompt, SCHEMA, temperature=0.4, think=settings.content_think)
         found = {beat["line"]: beat for beat in raw.get("beats", []) if isinstance(beat, dict) and "line" in beat}
     except Exception:  # a planning failure must not stop the video: headings from the lines themselves
         found = {}
+    for index, beat in found.items():  # same board number as the line before → it continues that board
+        before = found.get(index - 1)
+        if index and before and isinstance(beat.get("board"), int) and beat.get("board") == before.get("board"):
+            beat["continues"] = True
     script = " ".join(lines)
     return [clean_beat(found.get(index), script) or _fallback(text) for index, text in enumerate(lines)]
 

@@ -340,9 +340,21 @@ def generate_post(platform: str, ctx: ContentContext, llm: LLM, history: Content
     if angle not in ANGLES[platform]:
         angle = history.pick_angle(platform, list(ANGLES[platform]), {exclude_angle} if exclude_angle else None)
     prompt = build_prompt(platform, angle, ctx, history.recent_openers(platform), load_voice())
-    raw = llm.chat_json(prompt, SCHEMAS[platform], temperature=settings.content_temperature,
-                        think=settings.content_think)
-    post = ASSEMBLERS[platform](post_language.finish(_plain_all(raw), language_of(ctx)), angle, ctx)
+    language = language_of(ctx)
+
+    def write(text: str) -> Post:
+        raw = llm.chat_json(text, SCHEMAS[platform], temperature=settings.content_temperature,
+                            think=settings.content_think)
+        return ASSEMBLERS[platform](post_language.finish(_plain_all(raw), language), angle, ctx)
+
+    post = write(prompt)
+    if language == "Hinglish" and post_language.hindi_share(post.text) < post_language.HINGLISH_MIN:
+        try:  # the model slid into English (1 in 7 posts on the trial job): once more, told so; keep the better one
+            again = write(prompt + post_language.RETRY_NOTE)
+            if post_language.hindi_share(again.text) > post_language.hindi_share(post.text):
+                post = again
+        except Exception as e:
+            log.warning("Hinglish retry for %s failed: %s", platform, e)
     post.angle_label, post.language = ANGLES[platform][angle][0], language_of(ctx)
     if not post.text.strip() and not post.title:
         raise ValueError(f"{platform}: model returned empty content")

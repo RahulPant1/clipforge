@@ -283,7 +283,11 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         Hinglish (Hindi when the transcript stays Devanagari), en → CONTENT_LANGUAGE, others by name.
                         INSTRUCTIONS per language in the prompt's Language line; finish() romanises any Devanagari in a
                         Hinglish post (hinglish.to_latin); Post.language → "in English" chip when it differs. norm_tags
-                        keeps combining marks (नौकरी was cut to नकर). Existing posts are never rewritten by a switch
+                        keeps combining marks (नौकरी was cut to नकर). Existing posts are never rewritten by a switch.
+                        hindi_share() (common Hindi words, none that are English too: "the" was counted) < HINGLISH_MIN
+                        0.10 → generate_post writes once more with RETRY_NOTE, keeps the more Hinglish one. Full trial
+                        (2026-12-06, English-speech podcast): one X post came back plain English (0 %); with the stronger
+                        instruction 12/12 real posts 11-38 % (mean ~0.27)
     content_plan.py     whole-video plan (rules on fit.py, no model): make(approved clips) → per platform the clips with fit
                         ≥ GOOD 7 (an active platform with none gets its best ≥ OKAY 5), best first ("post first"); angle
                         = one of content.ANGLES from Facts (list → X thread / IG listicle / LinkedIn framework|mistakes,
@@ -465,7 +469,9 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         layout_board(): heading once, a slot per beat (side by side 16:9, stacked 9:16) = ≤ 2 icons +
                         the beat's heading as a small label; earlier items drawn finished (Board.frame base=), a fade
                         only between boards; section keys add the board + the board before only for grouped beats (old
-                        explainers keep their cache). Planner prompt asks for 2-3 lines per board; chapters skip
+                        explainers keep their cache). The planner gives each line a BOARD NUMBER (required);
+                        plan() sets continues when it equals the line before's. A continues=true boolean was never set
+                        by qwen3:8b (0/3 runs); board numbers grouped 4/4 runs (3 + 3 + 2 lines). Chapters skip
                         continuing beats; edit field continues ("Add to the board before")
     diagrams.py         concept diagrams for whiteboard beats (instead of icons): flow (boxes + arrows, vertical on a
                         portrait board), list, table (≤ 4 × 3, pastel header), compare (two titled columns). The planner
@@ -1095,6 +1101,13 @@ For a later discussion (not planned yet):
       the source transcript. The Worker preserves the choice across restarts and model choices use different
       transcript cache keys. Turbo can load from `data/models/whisper/large-v3-turbo` inside the ignored local
       data folder. The configured server default on this machine is Small.
+- [x] **Full end-to-end trial (2026-12-06, data/story-tests/full-trial-2026-12-06: report.json, log.txt).** Raj Shamani
+  × Nikhil Kamath (44 min) through the API in auto mode, 4 shorts: 670 s from link to posts (download 118, Whisper 110,
+  scene index 80, selection 138, judge 100, render 48, posts 61, checks 12). Autopilot: 4 of 8 picks complete (all
+  "trim", applied), 3 needs_context; every short -14.1 to -14.3 LUFS, -2.1 to -2.4 dBTP, captions clear of faces.
+  Fit + Gemma why 40 s for 8 clips; plan "4 X posts (1 thread), 1 Reel, 2 YouTube Shorts, 3 LinkedIn posts"; Write it
+  this way 10 s; export pack 106 MB; explainer (Gemma script + render) 78 s. Found and fixed: a "Hinglish" post in
+  plain English, explainer lines never grouped onto boards (see post_language.py / whiteboard.py).
 - [x] **Real narration-to-export smoke test:** local Gemma repair, saved v2 voice batch, two B-roll matches and
       placements, scene anchor, ranged preview, square export, captions, and ZIP passed in a temporary job.
 - [ ] **Broader reference coverage:** add independent checks for proper names and word alignment against

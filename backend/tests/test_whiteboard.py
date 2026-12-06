@@ -416,10 +416,14 @@ def test_a_continuing_line_keeps_the_board_and_fades_only_between_boards(monkeyp
 
 def test_planner_marks_continuing_lines_and_chapters_skip_them():
     beats = explainer.plan(["A DBMS stores data.", "It answers queries.", "Code: SELECT."], Planner([
-        {"line": 0, "heading": "What is a DBMS", "icons": ["🗄️"]},
-        {"line": 1, "heading": "Answers queries", "icons": ["🔎"], "continues": True},
-        {"line": 2, "heading": "Query", "icons": [], "code": "SELECT 1", "continues": True}]))
+        {"line": 0, "board": 1, "heading": "What is a DBMS", "icons": ["🗄️"]},
+        {"line": 1, "board": 1, "heading": "Answers queries", "icons": ["🔎"]},  # same number → continues
+        {"line": 2, "board": 1, "heading": "Query", "icons": [], "code": "SELECT 1"}]))  # code: never continues
     assert beats[1]["continues"] is True and "continues" not in beats[0] and "continues" not in beats[2]
+    assert "board" not in beats[1]  # the number only groups; beats keep the continues flag
+    apart = explainer.plan(["One.", "Two."], Planner([{"line": 0, "board": 1, "heading": "One", "icons": []},
+                                                     {"line": 1, "board": 2, "heading": "Two", "icons": []}]))
+    assert not any(beat.get("continues") for beat in apart)
     text = explainer_jobs.chapters([{"heading": "Intro"}, {"heading": "Item", "continues": True},
                                     {"heading": "Tables"}, {"heading": "Safety"}],
                                    [[0, 12], [12, 24], [24, 40], [40, 55]])

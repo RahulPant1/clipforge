@@ -83,3 +83,38 @@ def test_post_language_api(tmp_path, monkeypatch):
         assert c.put(f"/api/jobs/{job['id']}/post-language", json={"language": "klingon"}).status_code == 422
         post = c.post(f"/api/jobs/{job['id']}/clips/1/content/x").json()
         assert post["language"] == "Hinglish" and "mein" in post["text"]
+
+
+class Drafts:
+    model = "fake"
+
+    def __init__(self, *replies):
+        self.replies, self.prompts = list(replies), []
+
+    def chat_json(self, prompt, schema, temperature=None, think=None, images=None):
+        self.prompts.append(prompt)
+        return self.replies.pop(0)
+
+
+def test_an_english_hinglish_post_is_written_once_more(tmp_path):
+    clip = Clip(index=1, start=0, end=40, title="t", hook="Salary?", score=8)
+    ctx = content.context_for(clip, [CAREER], {}, "Hinglish")
+    history = content.ContentHistory(tmp_path / "h.json")
+    english = {"posts": ["School dropout at 14, then built the biggest brokerage. Start somewhere."], "hashtags": []}
+    hinglish = {"posts": ["14 saal ki age mein school chhod diya, aur phir sabse badi brokerage banayi."],
+                "hashtags": []}
+    llm = Drafts(english, hinglish)
+    post = content.generate_post("x", ctx, llm, history, tmp_path, angle="question")
+    assert len(llm.prompts) == 2 and "mostly English" in llm.prompts[1] and "saal ki age" in post.text
+    llm = Drafts(english, english)  # still English: the first draft stays (nothing better), no third call
+    assert "dropout" in content.generate_post("x", ctx, llm, history, tmp_path, angle="question").text
+    assert len(llm.prompts) == 2
+    llm = Drafts(hinglish)
+    content.generate_post("x", ctx, llm, history, tmp_path, angle="question")
+    assert len(llm.prompts) == 1  # Hinglish already: one call
+    english_ctx = content.context_for(clip, [CAREER], {}, "English")
+    llm = Drafts(english)
+    content.generate_post("x", english_ctx, llm, history, tmp_path, angle="question")
+    assert len(llm.prompts) == 1  # only Hinglish posts are checked
+    assert post_language.hindi_share("Yeh story aapko kuch sikhayegi") > 0.3 > post_language.hindi_share(
+        "This story will teach you something")

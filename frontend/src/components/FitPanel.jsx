@@ -24,7 +24,8 @@ export function FitBadges({ fit, only }) {
     {PLATFORMS.filter((p) => !only || p.key === only).map((p) => {
       const item = fit.platforms[p.key]
       const tip = [item.why, item.reasons.join(' · ')].filter(Boolean).join('\n')
-      return <span key={p.key} className={`fit-badge ${level(item.score)}`} title={tip || 'Nothing special for this platform'}>
+      return <span key={p.key} className={`fit-badge ${item.active === false ? 'inactive' : level(item.score)}`}
+        title={item.active === false ? "You don't post here (Brand → Audiences)" : tip || 'Nothing special for this platform'}>
         <span className="picon">{p.icon}</span> {item.score}
       </span>
     })}

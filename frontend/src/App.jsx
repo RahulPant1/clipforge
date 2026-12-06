@@ -3,6 +3,7 @@ import { api } from './api.js'
 import History from './components/History.jsx'
 import BrandKit from './components/BrandKit.jsx'
 import BrandVoice from './components/BrandVoice.jsx'
+import Audiences from './components/Audiences.jsx'
 import Activity, { useActivity, useFinishNotifications } from './components/Activity.jsx'
 import Ready from './components/Ready.jsx'
 import IdeaStart from './components/IdeaStart.jsx'
@@ -20,6 +21,7 @@ import { isBusy } from './util.js'
 
 const VOICE = 'brand-voice'
 const KIT = 'brand-kit'
+const AUDIENCE = 'audiences'
 const SPEECH = 'your-voice'
 const SCRIPT_SHORT = 'script-short'
 
@@ -251,16 +253,17 @@ export default function App() {
           <button className={`voicebtn ${selectedId === STORY ? 'on' : ''}`} onClick={() => navigate(STORY)}>Stories</button>
           <button className={`voicebtn ${selectedId === CHARACTERS ? 'on' : ''}`} onClick={() => navigate(CHARACTERS)}>Characters</button>
           <button className={`voicebtn ${selectedId === SPEECH ? 'on' : ''}`} onClick={() => navigate(SPEECH)}>Voice Library</button>
-          <button className={`voicebtn ${[VOICE, KIT].includes(selectedId) ? 'on' : ''}`} onClick={() => navigate(KIT)}>Brand</button>
+          <button className={`voicebtn ${[VOICE, KIT, AUDIENCE].includes(selectedId) ? 'on' : ''}`} onClick={() => navigate(KIT)}>Brand</button>
           <button className={`voicebtn ${selectedId === READY ? 'on' : ''}`} onClick={() => navigate(READY)}>Ready to run?</button>
           {selectedId !== null && <JobList jobs={jobs} selectedId={selectedId} onSelect={navigate} onDelete={onDelete} />}
           <button className="newjob" onClick={() => { navigate(null); setShowCreate(true) }}>+ New project</button>
         </aside>
         <section className="detail">
           {railCollapsed && <button className="btn ghost rail-toggle" onClick={() => setRailCollapsed(false)}>Show project rail</button>}
-          {[VOICE, KIT].includes(selectedId) && <nav className="row-btns brand-nav" aria-label="Brand settings">
+          {[VOICE, KIT, AUDIENCE].includes(selectedId) && <nav className="row-btns brand-nav" aria-label="Brand settings">
             <button className="btn ghost" aria-pressed={selectedId === KIT} onClick={() => navigate(KIT)}>Visual identity</button>
             <button className="btn ghost" aria-pressed={selectedId === VOICE} onClick={() => navigate(VOICE)}>Writing style</button>
+            <button className="btn ghost" aria-pressed={selectedId === AUDIENCE} onClick={() => navigate(AUDIENCE)}>Audiences</button>
           </nav>}
           {selectedId !== null && creationPages.includes(selectedId) &&
             <button className="btn sm ghost create-back" onClick={() => navigate(null)}>← Back to Projects</button>}
@@ -281,6 +284,8 @@ export default function App() {
             <ExplainerStudio seed={seed?.format === 'explainer' ? seed : null} />
           ) : selectedId === VOICE ? (
             <BrandVoice />
+          ) : selectedId === AUDIENCE ? (
+            <Audiences />
           ) : selectedId === SPEECH ? (
             <VoiceLab onRevoice={() => navigate(REVOICE)} />
           ) : selectedId === KIT ? (

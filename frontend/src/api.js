@@ -158,6 +158,8 @@ export const api = {
   logoUrl: (v) => `/api/brand-kit/logo.png?v=${v}`,
   endCardUrl: (v) => `/api/brand-kit/end-card.png?v=${v}`,
   saveBrandVoice: (voice) => req('/brand-voice', json('PUT', voice)),
+  audiences: () => req('/audiences'),
+  saveAudiences: (platforms) => req('/audiences', json('PUT', { platforms })),
   voiceSuggestions: () => req('/brand-voice/suggestions'),
   listJobs: () => req('/jobs'),
   eventsUrl: () => '/api/events',

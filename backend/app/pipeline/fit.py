@@ -12,12 +12,15 @@ Stored on the clip (Clip.fit) with the span it was judged on; a trim since makes
 
 Use: badges in the Pick and Posts steps; POST_FIT_MIN (off by default) leaves out the post for a platform whose
 fit is below it when shorts are produced — "Write it anyway" writes it on demand (the "new angle" endpoint).
-Audience profiles per platform (later) plug into PLATFORM_NOTES."""
+Audience profiles (audience.py, Brand → Audiences): a clip whose words match who/wants for a platform gets +1 there
+(+2 for 3+ words); a platform you don't post on is marked inactive and never "best"; the Gemma prompt gets each
+profile next to PLATFORM_NOTES."""
 import logging
 import re
 from dataclasses import dataclass, field
 
-from ..models import Clip, PlatformFit, PlatformScore, Segment
+from ..models import Audiences, Clip, PlatformFit, PlatformScore, Segment
+from . import audience
 from .content import NAMES, clip_text, plain
 
 log = logging.getLogger(__name__)
@@ -74,7 +77,8 @@ What is said:
 What ClipForge measured: {facts}
 
 For EACH platform give fit 1-10 (10 = made for it) and why: ONE short sentence (max 20 words) about THIS clip, naming
-what makes it fit or not. Judge only from the clip above; do not invent facts about it."""
+what makes it fit or not. Where an audience is given, judge for THAT audience.
+Judge only from the clip above; do not invent facts about it."""
 
 
 @dataclass
@@ -94,7 +98,7 @@ class Facts:
     listing: bool
     quotable: str  # a short standalone sentence ("" none)
     swearing: bool
-    notes: list[str] = field(default_factory=list)
+    tokens: list[str] = field(default_factory=list)  # the clip's words (audience matches)
 
 
 def _sentences(text: str) -> list[str]:
@@ -128,7 +132,8 @@ def facts(clip: Clip, segs: list[Segment], scenes=None) -> Facts:
         verdict=clip.review.verdict if current(clip) else None, numbers=bool(NUMBER.search(text)) and not no_speech,
         visual=round(visual, 2), work=sum(token in WORK for token in tokens),
         lesson=any(token in LESSON for token in tokens), opinion=sum(lower.count(word) for word in OPINION),
-        listing=bool(LISTING.search(text)), quotable=quotable, swearing=bool(SWEAR.search(text)))
+        listing=bool(LISTING.search(text)), quotable=quotable, swearing=bool(SWEAR.search(text)),
+        tokens=[] if no_speech else text.split())
 
 
 def _clamp(value: float) -> int:
@@ -148,8 +153,18 @@ def _verdict(f: Facts, score: float, why: list[str]) -> float:
     return score
 
 
-def rules(f: Facts) -> dict[str, tuple[int, list[str]]]:
+def rules(f: Facts, audiences: Audiences | None = None) -> dict[str, tuple[int, list[str]]]:
     """{platform: (score 1-10, reasons)} — reasons are short phrases, positive and negative."""
+    out = _platform_rules(f)
+    for platform, (value, why) in out.items():
+        hits = audience.matches(platform, f.tokens, audiences)
+        if hits:
+            why.append(f"matches your audience: {', '.join(hits)}")
+            out[platform] = (_clamp(value + (2 if len(hits) >= 3 else 1)), why)
+    return out
+
+
+def _platform_rules(f: Facts) -> dict[str, tuple[int, list[str]]]:
     out = {}
     strong_hook = 0 < f.hook_words <= 9 and (f.hook_question or f.hook_number)
 
@@ -253,7 +268,8 @@ def outdated(clip: Clip) -> bool:
 
 def score(clip: Clip, segs: list[Segment], scenes=None) -> dict:
     """{platform: {score, rule, model, why, reasons, outdated}} + best (platforms by score), for the UI."""
-    found = rules(facts(clip, segs, scenes))
+    audiences = audience.load()
+    found = rules(facts(clip, segs, scenes), audiences)
     stale = outdated(clip)
     platforms = {}
     for platform in PLATFORMS:
@@ -262,18 +278,21 @@ def score(clip: Clip, segs: list[Segment], scenes=None) -> dict:
         final = rule if model is None else _clamp((rule + model.model) / 2)
         platforms[platform] = {"name": NAMES[platform], "score": final, "rule": rule,
                                "model": model.model if model else None, "why": model.why if model else "",
-                               "reasons": reasons}
-    best = sorted(PLATFORMS, key=lambda p: -platforms[p]["score"])
+                               "reasons": reasons, "active": audience.active(platform, audiences)}
+    best = sorted((p for p in PLATFORMS if platforms[p]["active"]), key=lambda p: -platforms[p]["score"])
     return {"platforms": platforms, "best": best, "explained": bool(clip.fit) and not stale, "outdated": stale}
 
 
 def explain(clip: Clip, segs: list[Segment], llm, scenes=None, think: bool | None = False) -> PlatformFit:
     """One model call: per platform {fit, why}; fields validated, a missing platform keeps its rule score only."""
     f = facts(clip, segs, scenes)
-    found = rules(f)
+    audiences = audience.load()
+    found = rules(f, audiences)
     measured = "; ".join(f"{NAMES[p]} rule score {found[p][0]} ({', '.join(found[p][1]) or 'nothing special'})"
                          for p in PLATFORMS)
-    prompt = PROMPT.format(notes="\n".join(f"- {PLATFORM_NOTES[p]}" for p in PLATFORMS), seconds=f.seconds,
+    notes = "\n".join(f"- {PLATFORM_NOTES[p]}" + (f" YOUR audience there: {audience.describe(p, audiences)}."
+                                                    if audience.describe(p, audiences) else "") for p in PLATFORMS)
+    prompt = PROMPT.format(notes=notes, seconds=f.seconds,
                            hook=clip.hook, text=clip_text(segs, clip, limit=1800), facts=measured)
     raw = llm.chat_json(prompt, SCHEMA, think=think) or {}
     scores = {}

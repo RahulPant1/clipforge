@@ -443,6 +443,18 @@ class BrandVoice(BaseModel):
     examples: dict[str, list[str]] = {}  # platform -> your best posts on that platform
 
 
+class PlatformAudience(BaseModel):
+    """Who you reach on one platform (audience.py): used by the fit scores and the post prompts."""
+    active: bool = True  # you post here; off = no posts written for it, its fit shown greyed
+    who: str = Field("", max_length=300)  # "hiring managers and recruiters in tech"
+    wants: str = Field("", max_length=300)  # what they come for: "practical interview advice"
+    notes: str = Field("", max_length=300)  # tone / language / avoid: "Hinglish ok, no slang"
+
+
+class Audiences(BaseModel):
+    platforms: dict[str, PlatformAudience] = {}
+
+
 class WordEdit(BaseModel):
     seg: int
     i: int

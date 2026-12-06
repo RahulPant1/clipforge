@@ -1,7 +1,7 @@
 # ClipForge user guide
 
 This guide follows the app. The rail on the left has **Projects**, **Activity**, **Stories**, **Characters**,
-**Voice Library**, **Brand** and **Ready to run?**. **Projects** (or **+ New project**) starts everything in three groups:
+**Voice Library**, **Brand** (visual identity, writing style, audiences) and **Ready to run?**. **Projects** (or **+ New project**) starts everything in three groups:
 
 - **Start from a video:** make shorts, learn from a video (study notes), or re-voice a recording.
 - **Start from an idea:** describe the video in a sentence. ClipForge recommends an animated story (characters
@@ -271,6 +271,12 @@ job folder's `timings.json`.
   trim marks Gemma's answer outdated. The Posts step shows the clip's fit next to each post. Set `POST_FIT_MIN`
   (e.g. 5) in `backend/.env` to skip posts for platforms a clip fits below that score. **Write it anyway** writes
   one on demand. The default writes every post.
+- **Audiences (Brand → Audiences):** for each platform, say who you talk to, what they come for, and notes (tone,
+  language, what to avoid), or untick a platform you don't post on. Every post is then written for that reader. The
+  facts still come only from the clip, and posts never claim you are one of the readers. **Where this fits** adds
+  points where a clip's words match that audience ("matches your audience: job"). Gemma's reasons are judged for that
+  audience too. A platform you don't post on gets no posts, and its badge is greyed. Nothing filled in = everyone,
+  as before.
 - **Variety engine:** 5–6 creative angles per platform (hot take, thread, POV, myth vs fact, framework, …)
   rotated so consecutive posts never feel templated; recent openers are banned; **🎲 New angle** button
 - **Export pack:** one zip with shorts, captions, post copy, carousels and a `titles.csv`

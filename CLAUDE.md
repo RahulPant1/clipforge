@@ -270,6 +270,14 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         FitPanel.jsx (Pick: badges, Why?, Ask Gemma) + FitBadges in Posts; tests: test_platform_fit. Library shorts by caption:
                         hiring/interview clips → LinkedIn 7-8, opinion/list clips → X 8-9, a Hindi ad → LinkedIn 4; the
                         "selling" clip got LinkedIn 2 for its swearing. Gemma: 3.4 s/clip warm, reasons specific
+    audience.py         audiences per platform (data/audiences.json, Brand → Audiences, GET/PUT /api/audiences): active, who,
+                        wants, notes (≤ 300 chars). block() → content PROMPT {audience_block} ("Your reader on this platform…
+                        Speak TO them: never claim to be one of them" — without that line Gemma wrote "As a final-year
+                        student…"); generate_all skips inactive platforms; fit.rules(audiences) +1 (+2 for ≥ 3 words) when
+                        clip words match who/wants (stem(): suffix strip + 6 letters; STOP / SHORT_STOP keep "first",
+                        "people" out, "job" in); fit.score marks inactive (never best); fit.explain prompt gets the profile.
+                        Real check (Emma Grede clip, LinkedIn, "final-year engineering students / first job"): fit 6 → 8,
+                        the post opens on their interview situation. No profile = the prompts and scores as before
     voice.py            brand voice: your posts per platform (data/brand_voice.json, all jobs) → voice_block()
                         few-shot examples in PROMPT (≤5 per platform, borrows 2 from others if none); notes → Voice:
     tts.py              🗣 Voice Library (Qwen3-TTS reference cloning, NO training — never call a build "training"):
@@ -957,8 +965,8 @@ publish: PATCH post {status, url}: posted_at set on → posted (cleared when it 
        `python -m app.eval` compares models × prompts × think on one transcript → report.md + results.json.
 8. [x] Content: brand-voice profile (🎙 Brand voice screen: paste up to 5 posts per platform, or take your hand-edited /
        posted ones → few-shot examples in PROMPT; voice notes replace CONTENT_VOICE).
-8b.[x] Where this fits (fit.py, 2026-12-05). Next, in order: [ ] audience profiles per platform (who you talk to →
-       PLATFORM_NOTES + post prompts), [ ] whole-video content plan (which clips → which formats/platforms),
+8b.[x] Where this fits (fit.py, 2026-12-05). Next, in order: [x] audience profiles per platform (audience.py,
+       2026-12-06), [ ] whole-video content plan (which clips → which formats/platforms),
        [ ] manual analytics (paste views/likes → tune fit). Calendar (9) stays low priority.
 9. [ ] Content: weekly posting calendar view (spread shorts + posts across days/platforms, .ics export).
 10. [x] Whisper detects the spoken language when no language is forced, and optional romanization turns

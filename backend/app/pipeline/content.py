@@ -13,6 +13,7 @@ from pathlib import Path
 
 from ..config import settings
 from ..models import BrandVoice, Clip, Post, Segment
+from . import audience
 from .brand import handle as kit_handle
 from .history import ContentHistory
 from .jumpcut import clean_removed, clip_words, is_struck
@@ -110,7 +111,7 @@ SCHEMAS = {
 
 PROMPT = """You are a top {platform_name} copywriter. Write ONE post.
 Language: {language}. Voice: {voice}.
-
+{audience_block}
 Source: a short clip from the video "{video_title}"{by_channel}.
 Clip title: {title}
 Clip hook: {hook}
@@ -181,7 +182,7 @@ def build_prompt(platform: str, angle: str, ctx: ContentContext, avoid: list[str
         video_title=ctx.video_title or c.title, by_channel=f" by {ctx.channel}" if ctx.channel else "",
         title=c.title, hook=c.hook, keywords=", ".join(c.keywords) or "-", text=ctx.text,
         angle_label=label, angle_desc=desc, avoid_block=avoid_block,
-        rules=RULES[platform].format(fmt=fmt), cta_block=cta,
+        rules=RULES[platform].format(fmt=fmt), cta_block=cta, audience_block=audience.block(platform),
     )
 
 
@@ -350,7 +351,8 @@ def generate_all(ctx: ContentContext, llm: LLM, history: ContentHistory, job_dir
                  on_progress: ProgressFn | None = None, skip: set[str] = frozenset()) -> dict[str, Post]:
     """A post per platform; `skip` = platforms the clip fits poorly (fit.skip, POST_FIT_MIN) — written on demand."""
     out: dict[str, Post] = {}
-    plats = [p for p in settings.content_platforms if p in ANGLES and p not in skip]
+    profiles = audience.load()  # a platform you don't post on (Brand → Audiences) gets no post
+    plats = [p for p in settings.content_platforms if p in ANGLES and p not in skip and audience.active(p, profiles)]
     if not plats:
         return out
     for i, p in enumerate(plats):

@@ -313,7 +313,7 @@ def test_editing_approved_inserts_marks_the_short_stale(tmp_path, monkeypatch):
     steps, _ = _fake_steps(tmp_path)
     with TestClient(create_app(steps=steps)) as c:
         jid = c.post("/api/jobs", json={"url": "https://youtube.com/watch?v=x", "num_clips": 1}).json()["id"]
-        _wait_status(c, jid, "review")
+        _wait_status(c, jid, "review", lambda job: job["timings"])  # the worker's last save (timings) is in
         c.post(f"/api/jobs/{jid}/produce")
         _wait_status(c, jid, "done")
         ins = {"t": 22.0, "value": 40, "suffix": "%", "label": "quit"}

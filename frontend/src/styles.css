@@ -907,3 +907,6 @@ main.rail-collapsed > aside { display: none; }
 .fit-badge.ok { background: var(--panel2); }
 .fit-badge.poor { color: var(--muted); }
 .fit-why { margin: 0.3rem 0 0; padding-left: 0; list-style: none; display: grid; gap: 0.3rem; font-size: 0.9em; }
+.audiences .audience { margin-bottom: 0.8rem; }
+.audiences .audience.off { opacity: 0.6; }
+.fit-badge.inactive { opacity: 0.35; text-decoration: line-through; }

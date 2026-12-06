@@ -165,10 +165,11 @@ export const api = {
   eventsUrl: () => '/api/events',
   createJob: (url, num_clips, mode, topic = '', hinglish = true, known = {}) =>
     req('/jobs', json('POST', { url, num_clips, mode, topic, hinglish, ...known })),
-  createBatch: (urls, num_clips, mode, topic = '', hinglish = true, info = {}, whisper_model = null) =>
-    req('/jobs/batch', json('POST', { urls, num_clips, mode, topic, hinglish, info, whisper_model })),
+  createBatch: (urls, num_clips, mode, topic = '', hinglish = true, info = {}, whisper_model = null, post_language = 'auto') =>
+    req('/jobs/batch', json('POST', { urls, num_clips, mode, topic, hinglish, info, whisper_model, post_language })),
   batchExpand: (text) => req('/batch/expand', json('POST', { text })),
-  uploadJob: (file, num_clips, mode, topic = '', hinglish = true, purpose = 'create', whisperModel = null, recorded = false) => {
+  uploadJob: (file, num_clips, mode, topic = '', hinglish = true, purpose = 'create', whisperModel = null, recorded = false,
+    postLanguage = 'auto') => {
     const fd = new FormData()
     fd.append('purpose', purpose)
     if (recorded) fd.append('recorded', 'true')
@@ -177,10 +178,13 @@ export const api = {
     fd.append('mode', mode)
     fd.append('topic', topic)
     fd.append('hinglish', hinglish)
+    fd.append('post_language', postLanguage)
     if (whisperModel) fd.append('whisper_model', whisperModel)
     return req('/jobs/upload', { method: 'POST', body: fd })
   },
   scriptState: (id) => req(`/jobs/${id}/script`),
+  postLanguage: (id) => req(`/jobs/${id}/post-language`),
+  setPostLanguage: (id, language) => req(`/jobs/${id}/post-language`, json('PUT', { language })),
   setScript: (id, hinglish) => req(`/jobs/${id}/script`, json('POST', { hinglish })),
   deleteJob: (id) => req(`/jobs/${id}`, { method: 'DELETE' }),
   downloader: () => req('/downloader'),

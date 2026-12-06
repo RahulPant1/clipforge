@@ -227,11 +227,14 @@ def test_a_refused_workflow_and_a_timeout(monkeypatch):
 
 def test_flags_add_sage_attention_when_installed_and_extra_flags(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "comfyui_dir", tmp_path)
+    monkeypatch.setattr(settings, "comfyui_sage", "off")
     assert comfy._flags(False, True) == ["--enable-dynamic-vram", "--reserve-vram", "1.5", "--cache-none"]
     package = tmp_path / "venv/lib/python3.12/site-packages/sageattention"
     package.mkdir(parents=True)
     (package / "__init__.py").write_text("")
-    assert comfy._flags(False, False) == []  # off by default
+    assert comfy._flags(False, False) == []  # off
+    monkeypatch.setattr(settings, "comfyui_sage", "video")  # the default: video sessions only
+    assert comfy._flags(False, False) == [] and comfy._flags(False, True)[-1] == "--use-sage-attention"
     monkeypatch.setattr(settings, "comfyui_sage", "auto")
     assert comfy._flags(False, False) == ["--use-sage-attention"]  # auto: installed → on
     monkeypatch.setattr(settings, "comfyui_sage", "off")

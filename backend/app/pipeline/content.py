@@ -7,13 +7,14 @@ read like one template.
 import json
 import logging
 import re
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from ..config import settings
 from ..models import BrandVoice, Clip, Post, Segment
-from . import audience
+from . import audience, post_language
 from .brand import handle as kit_handle
 from .history import ContentHistory
 from .jumpcut import clean_removed, clip_words, is_struck
@@ -138,13 +139,19 @@ class ContentContext:
     url: str = ""
     own: bool = False  # your own video (a Studio export sent to Shorts): no "Clip from" credit
     sources: str = ""  # reviewed source credits (Studio exports) → under the YouTube description
+    language: str = ""  # post_language.for_job(...)["name"]; "" = CONTENT_LANGUAGE
 
 
-def context_for(clip: Clip, segs: list[Segment], meta: dict) -> ContentContext:
-    """What a post is written from: the clip's words + the video's meta.json (title, channel, link, own, sources)."""
+def context_for(clip: Clip, segs: list[Segment], meta: dict, language: str = "") -> ContentContext:
+    """What a post is written from: the clip's words + the video's meta.json (title, channel, link, own, sources)
+    + the job's post language (post_language.for_job)."""
     return ContentContext(clip=clip, text=clip_text(segs, clip), video_title=meta.get("title", ""),
                           channel=meta.get("channel", ""), url=meta.get("url", ""), own=bool(meta.get("own")),
-                          sources=str(meta.get("sources") or "").strip()[:1000])
+                          sources=str(meta.get("sources") or "").strip()[:1000], language=language)
+
+
+def language_of(ctx: ContentContext) -> str:
+    return ctx.language or post_language.configured()
 
 
 def clip_text(segs: list[Segment], clip: Clip, limit: int = 2500) -> str:
@@ -176,7 +183,7 @@ def build_prompt(platform: str, angle: str, ctx: ContentContext, avoid: list[str
     cta = f"If there is a call to action, you may mention {h}." if h else ""
     c = ctx.clip
     return PROMPT.format(
-        platform_name=NAMES[platform], language=settings.content_language,
+        platform_name=NAMES[platform], language=post_language.instruction(language_of(ctx)),
         voice=(brand.notes if brand and brand.enabled and brand.notes else settings.content_voice),
         voice_block=voice_block(platform, brand, NAMES),
         video_title=ctx.video_title or c.title, by_channel=f" by {ctx.channel}" if ctx.channel else "",
@@ -191,7 +198,8 @@ def build_prompt(platform: str, angle: str, ctx: ContentContext, avoid: list[str
 def norm_tags(tags, limit: int) -> list[str]:
     out, seen = [], set()
     for t in tags or []:
-        t = re.sub(r"[^\w]", "", str(t).lstrip("#"))
+        t = "".join(ch for ch in str(t).lstrip("#") if ch == "_" or unicodedata.category(ch)[0] in "LNM")  # M: Hindi
+        # vowel signs (ौ, ी) are marks, not \w: "नौकरी" came out "नकर"
         if t and t.lower() not in seen:
             seen.add(t.lower())
             out.append("#" + t)
@@ -334,8 +342,8 @@ def generate_post(platform: str, ctx: ContentContext, llm: LLM, history: Content
     prompt = build_prompt(platform, angle, ctx, history.recent_openers(platform), load_voice())
     raw = llm.chat_json(prompt, SCHEMAS[platform], temperature=settings.content_temperature,
                         think=settings.content_think)
-    post = ASSEMBLERS[platform](_plain_all(raw), angle, ctx)
-    post.angle_label = ANGLES[platform][angle][0]
+    post = ASSEMBLERS[platform](post_language.finish(_plain_all(raw), language_of(ctx)), angle, ctx)
+    post.angle_label, post.language = ANGLES[platform][angle][0], language_of(ctx)
     if not post.text.strip() and not post.title:
         raise ValueError(f"{platform}: model returned empty content")
 

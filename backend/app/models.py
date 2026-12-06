@@ -60,6 +60,7 @@ class Post(BaseModel):
     edited: bool = False  # you changed the text by hand
     posted_at: datetime | None = None  # set when marked posted (cleared if it goes back)
     url: str = ""  # link to the live post, pasted after posting (History links to it)
+    language: str = ""  # the language it was written in ("Hinglish"); "" = before post languages
 
 
 class CropKey(BaseModel):
@@ -269,6 +270,9 @@ Purpose = Literal["create", "learn"]  # create = shorts + posts; learn = study n
 WhisperChoice = Literal["small", "large-v3-turbo"]
 
 
+PostLanguage = Literal["auto", "english", "hinglish", "hindi"]  # post_language.py; auto = what Whisper heard
+
+
 class JobCreate(BaseModel):
     url: str
     purpose: Purpose = "create"
@@ -276,6 +280,7 @@ class JobCreate(BaseModel):
     mode: JobMode = JobMode.review
     topic: str = Field(default="", max_length=200)  # optional: only moments about this ("salary negotiation")
     hinglish: bool | None = None  # Hindi speech → Latin letters; None = settings.hinglish_default
+    post_language: PostLanguage = "auto"
     whisper_model: WhisperChoice | None = None
     title: str = Field(default="", max_length=300)  # known up front (Find videos) → shown before the download
     channel: str = Field(default="", max_length=200)
@@ -293,11 +298,16 @@ class BatchCreate(BaseModel):
     mode: JobMode = JobMode.review
     topic: str = Field(default="", max_length=200)
     hinglish: bool | None = None
+    post_language: PostLanguage = "auto"
     whisper_model: WhisperChoice | None = None
 
 
 class BatchLinks(BaseModel):
     text: str = Field(min_length=1, max_length=20000)  # pasted links: videos, playlists, channels
+
+
+class PostLanguageChoice(BaseModel):
+    language: PostLanguage
 
 
 class ScriptChoice(BaseModel):
@@ -402,6 +412,7 @@ class Job(BaseModel):
     mode: JobMode = JobMode.review
     topic: str = ""  # steers clip selection (highlights.FOCUS); "" = best moments on any subject
     hinglish: bool = False  # Hindi (Devanagari) transcript converted to Latin letters (pipeline/hinglish.py)
+    post_language: PostLanguage = "auto"  # language of the posts (post_language.py)
     whisper_model: WhisperChoice | None = None  # source transcription only; None uses the server default
     purpose: Purpose = "create"
     learn: bool = False  # study notes made (learn.json) — any job can have them

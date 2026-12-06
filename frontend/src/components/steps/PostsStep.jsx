@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from '../../api.js'
 import { PLATFORMS } from '../../util.js'
 import PostEditor from '../PostEditor.jsx'
@@ -8,6 +8,9 @@ import ContentPlan from '../ContentPlan.jsx'
 export default function PostsStep({ job, busy, act, go, selectedClip, onSelectClip }) {
   const [platform, setPlatform] = useState('youtube')
   const fits = useJobFit(job)
+  const [language, setLanguage] = useState(null)
+  useEffect(() => { api.postLanguage(job.id).then(setLanguage).catch(() => {}) }, [job.id, job.updated_at])
+  const chooseLanguage = (choice) => act(() => api.setPostLanguage(job.id, choice)).then(setLanguage).catch(() => {})
   const clips = job.clips.filter((c) => c.approved && (c.file || Object.keys(c.content || {}).length))
 
   const count = (p, status) => clips.filter((c) => c.content?.[p] && (!status || c.content[p].status !== 'draft')).length
@@ -23,6 +26,17 @@ export default function PostsStep({ job, busy, act, go, selectedClip, onSelectCl
           </p>
         </div>
       </div>
+
+      {language && <div className="post-language">
+        <label>Posts in <select value={language.choice} disabled={busy}
+          onChange={(event) => chooseLanguage(event.target.value)}>
+          <option value="auto">Auto: {language.choice === 'auto' ? `${language.name} (${language.why})` : 'the language spoken'}</option>
+          <option value="english">English</option>
+          <option value="hinglish">Hinglish (Latin letters)</option>
+          <option value="hindi">Hindi (Devanagari)</option>
+        </select></label>
+        <span className="muted small">New posts, 🎲 New angle and Write it this way use it; posts already written stay.</span>
+      </div>}
 
       <ContentPlan job={job} busy={busy} act={act}
         onPick={(key, index) => { setPlatform(key); onSelectClip(index) }} />
@@ -56,7 +70,8 @@ export default function PostsStep({ job, busy, act, go, selectedClip, onSelectCl
                 {fits.clips[c.index].platforms[platform].why && <span className="muted"> {fits.clips[c.index].platforms[platform].why}</span>}</span>}
             </div>
             <PostEditor job={job} clip={c} platform={platform} busy={busy} act={act}
-              fitScore={fits?.clips?.[c.index]?.platforms?.[platform]?.score} fitMin={fits?.post_fit_min || 0} />
+              fitScore={fits?.clips?.[c.index]?.platforms?.[platform]?.score} fitMin={fits?.post_fit_min || 0}
+              language={language?.name} />
           </div>
         ))}
       </div>

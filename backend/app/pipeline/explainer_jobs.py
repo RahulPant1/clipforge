@@ -205,7 +205,7 @@ def _default_make(text: str, voice: str, output: Path, landscape: bool, progress
     return _result(plan, output)
 
 
-VISUAL = ("heading", "keyword", "icons", "code", "diagram")
+VISUAL = ("heading", "keyword", "icons", "code", "diagram", "continues")
 
 
 def apply_edit(folder: Path, change: dict, progress=None, *, narrate=None, renderer=None) -> dict:
@@ -264,9 +264,12 @@ def apply_edit(folder: Path, change: dict, progress=None, *, narrate=None, rende
 
 
 def chapters(beats: list[dict], spans: list[list[float]]) -> str:
-    """YouTube chapter lines from the beat headings: first 0:00, each ≥ 10 s after the previous (else merged)."""
+    """YouTube chapter lines from the board headings (a beat that continues a board is an item label, not a
+    chapter): first 0:00, each ≥ 10 s after the previous (else merged)."""
     rows, last = [], -10.0
     for beat, (start, _) in zip(beats, spans, strict=True):
+        if beat.get("continues"):
+            continue
         start = 0.0 if not rows else start
         if start - last >= 10 or not rows:
             rows.append(f"{int(start // 60)}:{int(start % 60):02d} {beat['heading']}")

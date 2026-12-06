@@ -6,8 +6,19 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, HTTPException
 
 from ..jobs import GPU_LOCK
-from ..models import AngleRequest, Clip, CoverEdit, Job, JobStatus, Post, PostEdit, QuoteEdit, Segment
-from ..pipeline import content_plan, cover, quote, scenes, transcript_edit
+from ..models import (
+    AngleRequest,
+    Clip,
+    CoverEdit,
+    Job,
+    JobStatus,
+    Post,
+    PostEdit,
+    PostLanguageChoice,
+    QuoteEdit,
+    Segment,
+)
+from ..pipeline import content_plan, cover, post_language, quote, scenes, transcript_edit
 from ..pipeline.content import ANGLES, context_for, generate_post, load_meta, write_posts_md
 from ..pipeline.history import get_history
 from ..pipeline.presets import get_preset
@@ -65,6 +76,20 @@ def router(s: Services) -> APIRouter:
         write_posts_md(next(c for c in job.clips if c.index == index), store.dir(job_id))
         return out["post"]
 
+    @router.get("/api/jobs/{job_id}/post-language")
+    def get_post_language(job_id: str) -> dict:
+        """The language new posts are written in: {choice, name, why, spoken} (post_language.py)."""
+        if not store.get(job_id):
+            raise HTTPException(404, "job not found")
+        return post_language.for_job(store.dir(job_id))
+
+    @router.put("/api/jobs/{job_id}/post-language")
+    def set_post_language(job_id: str, body: PostLanguageChoice) -> dict:
+        """Change it for NEW posts (🎲 New angle, Write it this way, posts not written yet); existing posts stay."""
+        s.editable(job_id)
+        store.update(job_id, post_language=body.language)
+        return post_language.for_job(store.dir(job_id))
+
     @router.get("/api/jobs/{job_id}/plan")
     def job_plan(job_id: str) -> dict:
         """Content plan for the approved clips (content_plan.py): which go where, in which angle, what first."""
@@ -101,7 +126,7 @@ def router(s: Services) -> APIRouter:
             try:
                 segs = [Segment(**x) for x in json.loads((d / "transcript.json").read_text())]
                 meta = load_meta(d)
-                ctx = context_for(clip, segs, meta)
+                ctx = context_for(clip, segs, meta, post_language.for_job(d)["name"])
                 old = clip.content.get(platform)
                 post = generate_post(platform, ctx, llm_factory(), get_history(), d,
                                      exclude_angle=old.angle if old else None, angle=body.angle if body else None)

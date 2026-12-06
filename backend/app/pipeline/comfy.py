@@ -121,15 +121,18 @@ def _flags(low_memory: bool, video: bool) -> list[str]:
         flags = ["--enable-dynamic-vram", "--reserve-vram", "1.5", "--cache-none"]
     else:
         flags = []
-    if sage_attention():
+    if sage_attention(video):
         flags.append("--use-sage-attention")
     return flags + settings.comfyui_extra_flags.split()
 
 
-def sage_attention() -> bool:
-    """SageAttention for ComfyUI's attention layers (COMFYUI_SAGE): auto = when the package is in its venv."""
+def sage_attention(video: bool = False) -> bool:
+    """SageAttention for ComfyUI's attention layers (COMFYUI_SAGE): video = video sessions when the package is in
+    its venv, auto = every session when it is there, on / off."""
     if settings.comfyui_sage in ("on", "off"):
         return settings.comfyui_sage == "on"
+    if settings.comfyui_sage == "video" and not video:
+        return False
     venv = settings.comfyui_dir.expanduser() / "venv/lib"
     return any(venv.glob("python3*/site-packages/sageattention/__init__.py"))
 

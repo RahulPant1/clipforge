@@ -277,6 +277,11 @@ job folder's `timings.json`.
   points where a clip's words match that audience ("matches your audience: job"). Gemma's reasons are judged for that
   audience too. A platform you don't post on gets no posts, and its badge is greyed. Nothing filled in = everyone,
   as before.
+- **Post language:** posts follow the language spoken in the video. Hindi speech gets **Hinglish** posts in Latin
+  letters, or Hindi in Devanagari when you kept the captions in Devanagari. English speech gets English, or your
+  `CONTENT_LANGUAGE`. Choose another language on the New job form (**Posts in**) or at the top of **Posts**. A
+  switch applies to new posts, **🎲 New angle** and **Write it this way**. Posts already written stay as they are and
+  show which language they're in. Hindi hashtags keep their vowel signs.
 - **Content plan (top of Posts):** the whole video at a glance. For each platform it lists the approved shorts that
   fit it well (7+ of 10), best first, marked **post first**. A platform you post on whose shorts all score lower
   still gets its best one if that scores 5 or more. Each one gets a format that suits what the clip has: a list
@@ -521,6 +526,11 @@ Works with the basic install (Kokoro, Chatterbox or a saved voice for narration)
   - The video is drawn on the CPU; only the voice uses the GPU. A 20–30 s explainer takes about a minute.
   - **Edit sections** changes one section's heading, icons, diagram or code, or re-records one line.
     Only the affected sections are redrawn, in about 10–15 s.
+  - **One board per idea:** like a teacher, 2–3 lines about the same idea share a board. The first line writes the
+    heading, and each next line adds its icons with a short handwritten label beside the others (side by side on
+    16:9, one under the other on 9:16). The board clears for the next idea. Diagrams, code and the closing takeaway
+    get a board of their own. In **Edit sections**, **Add to the board before** moves a line onto the previous board
+    or back to its own.
 
 ## Learn from a video
 - **📚 Learn from a video:** choose **Learn from a video** on the Projects home (or **Make study notes** on any job) for a

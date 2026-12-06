@@ -278,6 +278,12 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         "people" out, "job" in); fit.score marks inactive (never best); fit.explain prompt gets the profile.
                         Real check (Emma Grede clip, LinkedIn, "final-year engineering students / first job"): fit 6 → 8,
                         the post opens on their interview situation. No profile = the prompts and scores as before
+    post_language.py    posts' language per job (Job.post_language auto|english|hinglish|hindi; New job "Posts in", Posts
+                        step switch, GET/PUT /api/jobs/{id}/post-language): auto = transcript_info.json language: hi/ur →
+                        Hinglish (Hindi when the transcript stays Devanagari), en → CONTENT_LANGUAGE, others by name.
+                        INSTRUCTIONS per language in the prompt's Language line; finish() romanises any Devanagari in a
+                        Hinglish post (hinglish.to_latin); Post.language → "in English" chip when it differs. norm_tags
+                        keeps combining marks (नौकरी was cut to नकर). Existing posts are never rewritten by a switch
     content_plan.py     whole-video plan (rules on fit.py, no model): make(approved clips) → per platform the clips with fit
                         ≥ GOOD 7 (an active platform with none gets its best ≥ OKAY 5), best first ("post first"); angle
                         = one of content.ANGLES from Facts (list → X thread / IG listicle / LinkedIn framework|mistakes,
@@ -454,6 +460,13 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         apply_edit {section, line?, heading/keyword/icons/code/diagram?}: a line is re-recorded with
                         previous_id (one sentence, else 400); plan.json/voice.wav change only after the new mp4 is in.
                         POST /api/explainers/{id}/edit (GPU lock only for a line); ExplainerStudio "Edit sections"
+                        BOARDS (2026-12-06): beat.continues = adds to the board before (the reference keeps one board per
+                        idea); boards() groups (≤ BOARD_MAX 3; code/diagram and the last beat get their own);
+                        layout_board(): heading once, a slot per beat (side by side 16:9, stacked 9:16) = ≤ 2 icons +
+                        the beat's heading as a small label; earlier items drawn finished (Board.frame base=), a fade
+                        only between boards; section keys add the board + the board before only for grouped beats (old
+                        explainers keep their cache). Planner prompt asks for 2-3 lines per board; chapters skip
+                        continuing beats; edit field continues ("Add to the board before")
     diagrams.py         concept diagrams for whiteboard beats (instead of icons): flow (boxes + arrows, vertical on a
                         portrait board), list, table (≤ 4 × 3, pastel header), compare (two titled columns). The planner
                         writes {type, items|columns/rows|left/right} (PROMPT: only steps/parts/comparisons/values, ≤ every
@@ -980,7 +993,7 @@ publish: PATCH post {status, url}: posted_at set on → posted (cleared when it 
 9. [ ] Content: weekly posting calendar view (spread shorts + posts across days/platforms, .ics export).
 10. [x] Whisper detects the spoken language when no language is forced, and optional romanization turns
         Devanagari captions into Latin-script Hinglish.
-        [ ] Content: use the detected language to choose a per-job post language and tune Hinglish prompts.
+        [x] Content: per-job post language from the detected language, Hinglish/Hindi prompts (post_language.py).
         [ ] Bilingual captions and reliable spoken Hindi/Hinglish cloning are separate open features.
 11. [ ] Auto-publish to own channels (YouTube Data API upload + scheduled publish).
 
@@ -1430,6 +1443,12 @@ still vs S2V frames): the cute look exists in the design sheet and the composed 
   same design, SSIM 0.955 to base, but 20 % less mouth/face motion (mean frame difference in the mouth box 4.05 vs
   5.04; mouth-opening variation 0.016 vs 0.018) — one seed only. Not adopted yet: needs a clean base re-run and a
   second seed/character before COMFYUI_SAGE goes on for S2V.
+  [x] Trial 2 (2026-12-06, same folder: zara-base, tiko-base/sage, tiko-compare.json, tiko-frames.jpg): Zara base
+  re-run BIT-IDENTICAL to the first base (output deterministic; its time 1813 s vs 957 s = swap, 4.2 GB growth, so
+  times here are swap-bound). Tiko (another seed/character): base 1660 s, Sage 1236 s (−26 %), same design, no
+  invented text either way, mouth motion equal (11.99 vs 11.92), opening variation higher (0.034 vs 0.029).
+  → COMFYUI_SAGE default "video": Sage in video sessions only (S2V gains, LTX unaffected; SDXL/FLUX stills untested
+  with it, so they keep the default attention). Memory is still the real bottleneck (swap +1.7-4.2 GB per take).
 - [ ] **Captions over faces** still fail on one shot in ~8 (11 %): S2V close-ups move the head more than stills.
   Re-reading every story's check.json (2026-12-05): the only real failure left is Cake Chaos shot 5 (0.099), cut
   before caption_layout existed, where YuNet finds Tiko's face in 1 of 7 frames. [x] Known face boxes from the
@@ -1577,6 +1596,7 @@ Gemma (cast --describe), and the whole design-character pipeline (composite.py, 
   side_by_side.mp4, frames.jpg): hand on screen 78 % ref / 90 % before / 83 % now, trips per 10 s 3.2 / 2.2 / 3.4.
   Open from that review: the reference keeps ONE board for a whole idea (10-15 s, 3-5 items) while ours clears every
   line (planner grouping lines into sections); headings not always first; items scattered over the board; pure white.
+  [x] One board per idea (2026-12-06, whiteboard.boards/layout_board): 2-3 lines share a board, items in slots.
 
 
 Goal: explainers that look like the user's reference (C:\Users\Rahul\Downloads\WhatsApp Video 2026-11-30 at 13.33.51.mp4:

@@ -41,7 +41,7 @@ Tuning knobs. The defaults come from measurements on real footage; change one on
 | `VISION_THINK` | `false` | Reasoning while scoring keyframes (off ≈ 5 s per candidate on gemma4) |
 | `JUDGE_ENABLED` | `true` | Check every candidate clip for missing setup/payoff, meaning, hook (~12 s per clip) |
 | `SCENE_INDEX` | `auto` | Describe what's on screen per scene for clip selection: `auto` (skip talking heads), `on`, `off` |
-| `COMFYUI_SAGE` | `off` | SageAttention in ComfyUI (`scripts/setup_comfyui_sage.sh`): `auto` = on when installed. LTX motion never uses it; Wan talking shots would (not measured yet) |
+| `COMFYUI_SAGE` | `video` | SageAttention in ComfyUI (`scripts/setup_comfyui_sage.sh`): `video` = video sessions when installed (talking shots 26-35 % faster), `auto` = every session, `on` / `off`. LTX motion never uses it |
 | `COMFYUI_EXTRA_FLAGS` | – | More ComfyUI command-line flags for trials, e.g. `--fast-disk` |
 | `CONTENT_PLATFORMS` | all four | JSON list, e.g. `["x","linkedin"]` |
 | `CREDIT_SOURCE` | `false` | Add "Clip from …" line (needed for CC-BY videos) |

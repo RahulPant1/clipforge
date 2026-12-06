@@ -34,6 +34,7 @@ SCHEMA = {"type": "object", "required": ["beats"], "properties": {"beats": {"typ
         "line": {"type": "integer", "minimum": 0}, "heading": {"type": "string", "maxLength": 60},
         "icons": {"type": "array", "maxItems": 3, "items": {"type": "string"}},
         "keyword": {"type": "string", "maxLength": 30},
+        "continues": {"type": "boolean"},
         "code": {"type": "string", "maxLength": 160},
         "diagram": diagrams.SCHEMA}}}}}
 
@@ -49,7 +50,11 @@ def plan(lines: list[str], llm) -> list[dict]:
               "on-screen title (not the sentence itself), icons = 1-3 single emoji that picture the line's nouns "
               "(objects, not faces), keyword = the ONE most important word of the heading (drawn in red), code = "
               "only when the line is about code or a query: up to 3 short lines of real, correct code, else empty. "
-              "The LAST line's heading is a one-line takeaway of the whole explainer. " + diagrams.PROMPT + "\n"
+              "The LAST line's heading is a one-line takeaway of the whole explainer. "
+              "BOARDS: like a teacher, keep one board for one idea. Group 2-3 consecutive lines about the same idea: "
+              "the first line of a board has continues=false and the board's heading; each next line on it has "
+              "continues=true, its heading = a 2-4 word LABEL of the item it adds, and 1-2 icons. A new idea, a "
+              "diagram or code, and the last line start a new board (continues=false). " + diagrams.PROMPT + "\n"
               + json.dumps({"lines": [{"line": i, "text": text} for i, text in enumerate(lines)]}, ensure_ascii=False))
     try:
         raw = llm.chat_json(prompt, SCHEMA, temperature=0.4, think=settings.content_think)
@@ -75,6 +80,8 @@ def clean_beat(beat, script: str) -> dict | None:
     diagram = None if code else diagrams.validate(beat.get("diagram"), script)
     if diagram:
         cleaned["diagram"] = diagram
+    elif beat.get("continues") is True and not code:  # adds to the board before (whiteboard.boards); its heading
+        cleaned["continues"] = True  # is the item's label
     return cleaned
 
 

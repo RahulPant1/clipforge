@@ -54,6 +54,11 @@ GLIDE, COLOUR_SECONDS, ENTER, EXIT, HOLD = 0.18, 0.35, 0.3, 0.35, 0.25
 TRIP_OUT, AWAY, TRIP_IN, DRAW_SHARE = 0.25, 0.35, 0.25, 0.5
 MARKER = 4  # outline thickness at 1080p
 HEADING_PX, ICON_PX, CODE_PX = 104, 300, 54
+# One board per idea (the reference keeps a board 10-15 s for 3-5 items; ours cleared it every line): a beat with
+# continues=True adds its item to the board before — the first beat writes the heading, each beat of the board gets
+# a slot (side by side on 16:9, stacked on 9:16) with its icons and its heading as a small handwritten label.
+# Diagrams and code keep a board of their own; the last beat (the takeaway) always starts one.
+BOARD_MAX, LABEL_PX, SLOT_ICONS = 3, 62, 2
 
 
 # --------------------------------------------------------------------------- hand
@@ -344,6 +349,75 @@ def layout(beat: dict, size: tuple[int, int], last: bool = False) -> list[Elemen
     return elements
 
 
+def boards(beats: list[dict]) -> list[list[int]]:
+    """Beat indices per board: a beat joins the board before when it `continues` it, neither has code or a diagram,
+    the board has room (BOARD_MAX) and it is not the last beat."""
+    groups: list[list[int]] = []
+    for index, beat in enumerate(beats):
+        own = bool(beat.get("code") or beat.get("diagram"))
+        joins = (groups and beat.get("continues") and not own and index != len(beats) - 1
+                 and len(groups[-1]) < BOARD_MAX
+                 and not any(beats[k].get("code") or beats[k].get("diagram") for k in groups[-1]))
+        if joins:
+            groups[-1].append(index)
+        else:
+            groups.append([index])
+    return groups
+
+
+def _fit_text(text: str, size: int, width: int, keyword: str = "") -> np.ndarray:
+    """Handwritten text no wider than `width` (smaller font first, down to half size)."""
+    ink = text_ink(text, size, keyword)
+    while ink.shape[1] > width and size > 24:
+        size = round(size * 0.9)
+        ink = text_ink(text, size, keyword)
+    return ink
+
+
+def layout_board(group: list[dict], size: tuple[int, int], last: bool = False) -> list[list[Element]]:
+    """Elements per beat of one board, in drawing order. One beat = layout() exactly (older explainers unchanged)."""
+    if len(group) == 1:
+        return [layout(group[0], size, last)]
+    width, height = size
+    scale = min(size) / 1080
+    first = group[0]
+    heading = text_ink(first["heading"], round(HEADING_PX * scale), first.get("keyword", ""))
+    out: list[list[Element]] = [[_element(heading, (width - heading.shape[1]) // 2, round(height * 0.1), "x")]]
+    out += [[] for _ in group[1:]]
+    landscape = width > height
+    marker = max(2, round(MARKER * scale))
+    count = len(group)
+    if landscape:
+        left, top, area_w, area_h = round(width * 0.05), round(height * 0.33), round(width * 0.9), round(height * 0.6)
+        slots = [(left + k * area_w // count, top, area_w // count, area_h) for k in range(count)]
+    else:
+        left, top, area_w, area_h = round(width * 0.06), round(height * 0.24), round(width * 0.88), round(height * 0.66)
+        slots = [(left, top + k * area_h // count, area_w, area_h // count) for k in range(count)]
+    label_px = round(LABEL_PX * scale)
+    gap = round(40 * scale)
+    pieces = []
+    for k, (beat, (_, _, sw, sh)) in enumerate(zip(group, slots, strict=True)):
+        label = _fit_text(beat["heading"], label_px, round(sw * 0.92), beat.get("keyword", "")) if k else None
+        label_h = label.shape[0] if label is not None else 0
+        px = round(min(ICON_PX * scale * 0.8, (sh - label_h - gap) * 0.9,
+                       (sw - gap * SLOT_ICONS) / max(1, min(SLOT_ICONS, len(beat["icons"]) or 1))))
+        icons = [layers for layers in (icon_layers(c, max(32, px), marker) for c in beat["icons"][:SLOT_ICONS])
+                 if layers]
+        block = (px if icons else 0) + (gap + label_h if label is not None and icons else label_h)
+        pieces.append((label, icons, px, block))
+    tallest = max(block for *_, block in pieces)
+    for k, ((sx, sy, sw, sh), (label, icons, px, block)) in enumerate(zip(slots, pieces, strict=True)):
+        row = len(icons) * px + max(0, len(icons) - 1) * gap
+        # 16:9: one row, icons top-aligned across slots and the row centred; 9:16: each slot centred on its own
+        y = sy + max(0, (sh - (tallest if landscape else block)) // 2)
+        for i, (ink, colour) in enumerate(icons):
+            out[k].append(_element(ink, sx + (sw - row) // 2 + i * (px + gap), y, "size", colour))
+        if label is not None:
+            ly = y + (px + gap if icons else 0)
+            out[k].append(_element(label, sx + (sw - label.shape[1]) // 2, ly, "x"))
+    return out
+
+
 def schedule(elements: list[Element], span: float) -> None:
     """Start/length per element: pen speed from the path length, squeezed so the whole beat is drawn before the line
     ends (ENTER at the start; between elements the hand leaves and comes back — TRIP_OUT + AWAY + TRIP_IN — as often
@@ -415,12 +489,14 @@ class Board:
         share = _ease((t - last.end) / EXIT)
         return end[0] + (self.rest[0] - end[0]) * share, end[1] + (self.rest[1] - end[1]) * share
 
-    def frame(self, elements: list[Element], t: float, span: float) -> Image.Image:
+    def frame(self, elements: list[Element], t: float, span: float, base: list[Element] = ()) -> Image.Image:
+        """`base` = earlier items of the same board, shown finished; the hand follows `elements` only."""
         width, height = self.size
         canvas = np.empty((height, width, 3), np.float32)
         canvas[:] = BOARD
-        for element in elements:
-            if t < element.start:
+        everything = [(element, 1e9) for element in base] + [(element, t) for element in elements]
+        for element, clock in everything:  # base items at 1e9 = finished
+            if clock < element.start:
                 continue
             h, w = element.ink.shape[:2]
             x0, y0 = max(0, element.x), max(0, element.y)
@@ -429,12 +505,12 @@ class Board:
                 continue
             sx, sy = x0 - element.x, y0 - element.y
             region = canvas[y0:y1, x0:x1]
-            if element.colour is not None and t > element.end:
-                fade = min(1.0, (t - element.end) / COLOUR_SECONDS)
+            if element.colour is not None and clock > element.end:
+                fade = min(1.0, (clock - element.end) / COLOUR_SECONDS)
                 colour = element.colour[sy:sy + y1 - y0, sx:sx + x1 - x0].astype(np.float32)
                 a = colour[..., 3:] / 255 * fade
                 region[:] = region * (1 - a) + colour[..., :3] * a
-            done = 1.0 if t >= element.end else (t - element.start) / element.seconds
+            done = 1.0 if clock >= element.end else (clock - element.start) / element.seconds
             k = int(done * len(element.path))
             order = element.order[sy:sy + y1 - y0, sx:sx + x1 - x0]
             ink = element.ink[sy:sy + y1 - y0, sx:sx + x1 - x0].astype(np.float32)
@@ -483,11 +559,18 @@ def sections(beats: list[dict], spans: list[tuple[float, float]], size: tuple[in
     firsts = [0] + [math.ceil(start * FPS) for start, _ in spans[1:]]
     hand_file = _dir() / "hand.json"
     hand_key = hand_file.stat().st_mtime if hand_file.is_file() else None
+    groups = boards(beats)
+    board_of = {index: g for g, group in enumerate(groups) for index in group}
     out = []
     for index, beat in enumerate(beats):
         first, last = firsts[index], firsts[index + 1] if index + 1 < len(beats) else total
-        key = json.dumps([RENDER_VERSION, list(size), beat, beats[index - 1] if index else None,
-                          index == len(beats) - 1, last - first, hand_key], sort_keys=True, ensure_ascii=False)
+        parts = [RENDER_VERSION, list(size), beat, beats[index - 1] if index else None,
+                 index == len(beats) - 1, last - first, hand_key]
+        group = groups[board_of[index]]
+        before = groups[board_of[index] - 1] if board_of[index] else []
+        if len(group) > 1 or len(before) > 1:  # the whole board (and the one it fades from) shapes this section
+            parts.append([[beats[k] for k in group], group.index(index), [beats[k] for k in before]])
+        key = json.dumps(parts, sort_keys=True, ensure_ascii=False)
         out.append({"first": first, "frames": max(0, last - first),
                     "key": hashlib.sha1(key.encode()).hexdigest()[:16]})
     return out
@@ -501,11 +584,16 @@ def render(beats: list[dict], spans: list[tuple[float, float]], output: Path, *,
     stroke run, video seconds] (for marker_track)}."""
     board = Board(size)
     parts = sections(beats, spans, size)
-    plans = []
-    for index, beat in enumerate(beats):
-        elements = layout(beat, size, last=index == len(beats) - 1)
-        schedule(elements, parts[index]["frames"] / FPS)
-        plans.append(elements)
+    plans: list[list[Element]] = [[] for _ in beats]
+    bases: list[list[Element]] = [[] for _ in beats]  # earlier items of the same board, drawn finished
+    opens = set()  # first beat of each board: the only ones that fade in from the board before
+    for group in boards(beats):
+        opens.add(group[0])
+        laid = layout_board([beats[k] for k in group], size, last=group[-1] == len(beats) - 1)
+        for position, (index, elements) in enumerate(zip(group, laid, strict=True)):
+            schedule(elements, parts[index]["frames"] / FPS)
+            plans[index] = elements
+            bases[index] = [e for k in group[:position] for e in plans[k]]
     drawing = [[round(part["first"] / FPS + e.start, 3), round(part["first"] / FPS + e.end, 3)]
                for part, elements in zip(parts, plans, strict=True) for e in elements]  # pen on the board
     fade = explainer.FADE
@@ -518,9 +606,9 @@ def render(beats: list[dict], spans: list[tuple[float, float]], output: Path, *,
         part = parts[beat]
         for frame_index in range(part["frames"]):
             into = frame_index / FPS
-            frame = board.frame(plans[beat], into, part["frames"] / FPS)
-            if beat and into < fade:  # the previous board, finished, fades into this one
-                frame = Image.blend(board.frame(plans[beat - 1], 1e9, 1e9), frame, into / fade)
+            frame = board.frame(plans[beat], into, part["frames"] / FPS, bases[beat])
+            if beat and beat in opens and into < fade:  # the previous board, finished, fades into this one
+                frame = Image.blend(board.frame(plans[beat - 1], 1e9, 1e9, bases[beat - 1]), frame, into / fade)
             encoder.stdin.write(frame.tobytes())
             done += 1
             if progress and done % (FPS * 2) == 0:

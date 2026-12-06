@@ -123,12 +123,12 @@ class JobStore:
 
     def create(self, source: str, num_clips: int, mode: JobMode = JobMode.review, topic: str = "",
                hinglish: bool = False, title: str = "", channel: str = "", purpose: str = "create",
-               whisper_model: WhisperChoice | None = None) -> Job:
+               whisper_model: WhisperChoice | None = None, post_language: str = "auto") -> Job:
         from .pipeline.highlights import clean_topic
 
         job = Job(id=uuid.uuid4().hex[:10], source=source, num_clips=num_clips, mode=mode, topic=clean_topic(topic),
                   hinglish=hinglish, title=" ".join(title.split())[:300], channel=" ".join(channel.split())[:200],
-                  purpose=purpose, whisper_model=whisper_model)
+                  purpose=purpose, whisper_model=whisper_model, post_language=post_language)
         with self._lock:
             self._save(job)
         return job

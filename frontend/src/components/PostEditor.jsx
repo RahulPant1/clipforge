@@ -25,7 +25,7 @@ export function CopyBtn({ text, label = 'Copy' }) {
 
 const fromPost = (p) => ({ text: p?.text || '', title: p?.title || '', parts: p?.parts?.length ? p.parts : [''] })
 
-export default function PostEditor({ job, clip, platform, busy, act, fitScore, fitMin = 0 }) {
+export default function PostEditor({ job, clip, platform, busy, act, fitScore, fitMin = 0, language }) {
   const post = clip.content?.[platform]
   const [d, setD] = useState(fromPost(post))
   const [working, setWorking] = useState(false)
@@ -72,6 +72,9 @@ export default function PostEditor({ job, clip, platform, busy, act, fitScore, f
       <div className="ed-bar">
         <span className="angle" title="Creative angle">🎨 {post.angle_label || post.angle}</span>
         {post.edited && <span className="chip">edited</span>}
+        {language && post.language && post.language !== language &&
+          <span className="chip" title={`Posts are now written in ${language}: 🎲 New angle rewrites this one`}>
+            in {post.language}</span>}
         <div className="seg sm status">
           {STATUSES.map(([k, l]) => (
             <button key={k} className={post.status === k ? `on ${k}` : ''} disabled={busy} onClick={() => setStatus(k)}>

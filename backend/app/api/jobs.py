@@ -15,7 +15,19 @@ from ..config import settings
 from ..events import job_events
 from ..files import atomic_output
 from ..library import video_key
-from ..models import BatchCreate, BatchLinks, Job, JobCreate, JobMode, JobStatus, Purpose, Retry, Stage, WhisperChoice
+from ..models import (
+    BatchCreate,
+    BatchLinks,
+    Job,
+    JobCreate,
+    JobMode,
+    JobStatus,
+    PostLanguage,
+    Purpose,
+    Retry,
+    Stage,
+    WhisperChoice,
+)
 from ..pipeline import batch, capture, downloader_runtime, learn, source_archive
 from ..pipeline.export import build_pack
 from .deps import SAFE_NAME, Services
@@ -34,7 +46,8 @@ def router(s: Services) -> APIRouter:
             raise HTTPException(400, "url must start with http(s)://")
         hinglish = settings.hinglish_default if body.hinglish is None else body.hinglish
         job = store.create(body.url, body.num_clips, body.mode, body.topic, hinglish=hinglish, title=body.title,
-                           channel=body.channel, purpose=body.purpose, whisper_model=body.whisper_model)
+                           channel=body.channel, purpose=body.purpose, whisper_model=body.whisper_model,
+                           post_language=body.post_language)
         worker.submit(job.id, body.url)
         return job
 
@@ -62,7 +75,7 @@ def router(s: Services) -> APIRouter:
             known = body.info.get(u)
             job = store.create(u, body.num_clips, body.mode, body.topic, hinglish=hinglish,
                                title=known.title if known else "", channel=known.channel if known else "",
-                               whisper_model=body.whisper_model)
+                               whisper_model=body.whisper_model, post_language=body.post_language)
             worker.submit(job.id, u)
             jobs.append(job)
         return {"jobs": jobs}
@@ -71,13 +84,13 @@ def router(s: Services) -> APIRouter:
     def upload_job(file: UploadFile = File(...), num_clips: int = Form(5), mode: JobMode = Form(JobMode.review),
                    topic: str = Form("", max_length=200), hinglish: bool | None = Form(None),
                    purpose: Purpose = Form("create"), whisper_model: WhisperChoice | None = Form(None),
-                   recorded: bool = Form(False)) -> Job:
+                   recorded: bool = Form(False), post_language: PostLanguage = Form("auto")) -> Job:
         filename = file.filename or "upload.mp4"
 
         def create_upload(source: BinaryIO) -> Job:
             job = store.create(filename, num_clips, mode, topic, title=Path(filename).stem,
                                hinglish=settings.hinglish_default if hinglish is None else hinglish, purpose=purpose,
-                               whisper_model=whisper_model)
+                               whisper_model=whisper_model, post_language=post_language)
             d = store.dir(job.id)
             d.mkdir(parents=True, exist_ok=True)
             dest = d / "source.mp4"

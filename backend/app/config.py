@@ -11,11 +11,13 @@ class Settings(BaseSettings):
     data_dir: Path = Path("data")
     broll_dir: Path | None = None  # local MP4 library (defaults to data/broll)
     comfyui_dir: Path = Path.home() / ".local/share/clipforge-comfy-benchmark"
-    # SageAttention (BSD-3, INT8 attention in Triton; scripts/setup_comfyui_sage.sh): auto = on when installed in
-    # ComfyUI's venv. OFF by default: ComfyUI's LTX code never uses it (guided attention has masks: frames were
-    # bit-identical, 53.7 vs 52.8 s); Wan S2V would, untested (roadmap: S2V memory flags trial).
+    # SageAttention (BSD-3, INT8 attention in Triton; scripts/setup_comfyui_sage.sh). video (default) = on for video
+    # sessions (LTX motion, Wan S2V talking shots) when installed in ComfyUI's venv; still images (SDXL/FLUX) never
+    # tested with it, so they keep the default attention. auto = every session when installed. S2V trial (6 steps,
+    # data/story-tests/s2v-flags): Tiko 1660 → 1236 s (-26 %), Zara 957 → 626 s (-35 %); same designs, no invented
+    # text; mouth motion Tiko equal (11.99 vs 11.92), Zara -20 %. LTX never uses it (masked attention: bit-identical).
     # comfyui_extra_flags: more ComfyUI command-line flags, space-separated (trials)
-    comfyui_sage: str = "off"  # auto | on | off
+    comfyui_sage: str = "video"  # video | auto | on | off
     comfyui_extra_flags: str = ""
     # LivePortrait (MIT) for character expressions: code checkout lp/ + weights/ (scripts/setup_liveportrait.sh)
     liveportrait_dir: Path = Path.home() / ".local/share/liveportrait"

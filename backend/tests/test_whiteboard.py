@@ -341,3 +341,86 @@ def test_marker_scratch_only_while_the_pen_draws(tmp_path):
         assert source.getframerate() == 48000 and len(audio) == 3 * 48000
     assert np.abs(audio[:24000]).max() == 0 and np.abs(audio[int(1.6 * 48000):]).max() == 0  # a 20 ms stroke: skipped
     assert 0.005 < np.abs(audio[24000:72000]).max() <= 10 ** (whiteboard.MARKER_PEAK_DB / 20) + 1e-3
+
+
+def fake_icons(monkeypatch):
+    monkeypatch.setattr(whiteboard, "icon_layers", lambda cluster, px, marker: (
+        np.dstack([np.zeros((px, px, 3), np.uint8), np.pad(np.full((px - 8, px - 8), 255, np.uint8), 4)]),
+        np.dstack([np.full((px, px, 3), 200, np.uint8), np.full((px, px), 255, np.uint8)])))
+
+
+def beat(heading, continues=False, **extra):
+    return {"heading": heading, "keyword": "", "icons": ["🗄️"], "code": "", **extra,
+            **({"continues": True} if continues else {})}
+
+
+def test_lines_about_one_idea_share_a_board():
+    beats = [beat("What is a DBMS"), beat("Stores data", True), beat("Answers queries", True),
+             beat("Keeps it safe", True),  # a 4th item: the board is full → a new board
+             beat("Flow", diagram={"type": "list", "items": ["a", "b"]}), beat("After a diagram", True),
+             beat("Takeaway", True)]  # the last line always opens its own board
+    assert whiteboard.boards(beats) == [[0, 1, 2], [3], [4], [5], [6]]
+    assert whiteboard.boards([beat("A"), beat("B", True, code="x = 1")]) == [[0], [1]]  # code: its own board
+
+
+def test_board_layout_keeps_slots_apart(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    fake_icons(monkeypatch)
+    group = [beat("What is a DBMS"), beat("Stores data", True), beat("Answers queries", True)]
+    single = whiteboard.layout_board(group[:1], (960, 540))
+    assert len(single) == 1 and len(single[0]) == 2  # one beat = the old layout: heading + icon
+
+    for size in ((960, 540), (540, 960)):
+        laid = whiteboard.layout_board(group, size)
+        assert len(laid[0]) == 2 and [len(items) for items in laid[1:]] == [2, 2]  # heading+icon, icon+label
+        boxes = [(e.x, e.y, e.x + e.ink.shape[1], e.y + e.ink.shape[0]) for items in laid for e in items]
+        assert all(0 <= x0 and 0 <= y0 and x1 <= size[0] and y1 <= size[1] for x0, y0, x1, y1 in boxes)
+        for k, a in enumerate(boxes):
+            for b in boxes[k + 1:]:
+                assert a[2] <= b[0] or b[2] <= a[0] or a[3] <= b[1] or b[3] <= a[1], (size, a, b)  # no overlaps
+        slots = [items[0] for items in laid[1:]] + [laid[0][1]]
+        axis = 0 if size[0] > size[1] else 1  # side by side on 16:9, stacked on 9:16
+        starts = sorted((e.x, e.y)[axis] for e in slots)
+        assert starts[0] < starts[1] < starts[2]
+
+
+def test_a_continuing_line_keeps_the_board_and_fades_only_between_boards(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    whiteboard._hand_cache.clear()
+    fake_icons(monkeypatch)
+    frames = []
+    real = whiteboard.Board.frame
+
+    def spy(self, elements, t, span, base=()):
+        picture = real(self, elements, t, span, base)
+        frames.append((len(base), t, picture))
+        return picture
+
+    monkeypatch.setattr(whiteboard.Board, "frame", spy)
+    beats = [beat("What is a DBMS"), beat("Stores data", True), beat("New idea")]
+    spans = [(0.0, 1.0), (1.0, 2.0), (2.0, 3.0)]
+    whiteboard.render(beats, spans, tmp_path / "a.mp4", size=(320, 180))
+    second = [f for f in frames if f[0] == 2]  # beat 1 drawn over beat 0's heading + icon
+    assert second and second[0][1] == 0.0  # from its first frame: no fade (the board stays)
+    first_of_second = np.asarray(second[0][2])
+    assert first_of_second[18:60].min() < 100  # the heading is already there
+    fades = [f for f in frames if f[1] >= 1e9]  # finished boards drawn for a fade
+    assert fades and all(f[0] == 2 for f in fades)  # only beat 2 fades in, from the WHOLE first board
+
+    cache = tmp_path / "segments"
+    whiteboard.render(beats, spans, tmp_path / "b.mp4", size=(320, 180), cache=cache)
+    beats[1] = {**beats[1], "heading": "Keeps data"}
+    again = whiteboard.render(beats, spans, tmp_path / "c.mp4", size=(320, 180), cache=cache)
+    assert again["drawn"] == [0, 1, 2]  # the board's layout and the fade into beat 2 both depend on beat 1
+
+
+def test_planner_marks_continuing_lines_and_chapters_skip_them():
+    beats = explainer.plan(["A DBMS stores data.", "It answers queries.", "Code: SELECT."], Planner([
+        {"line": 0, "heading": "What is a DBMS", "icons": ["🗄️"]},
+        {"line": 1, "heading": "Answers queries", "icons": ["🔎"], "continues": True},
+        {"line": 2, "heading": "Query", "icons": [], "code": "SELECT 1", "continues": True}]))
+    assert beats[1]["continues"] is True and "continues" not in beats[0] and "continues" not in beats[2]
+    text = explainer_jobs.chapters([{"heading": "Intro"}, {"heading": "Item", "continues": True},
+                                    {"heading": "Tables"}, {"heading": "Safety"}],
+                                   [[0, 12], [12, 24], [24, 40], [40, 55]])
+    assert text.splitlines() == ["0:00 Intro", "0:24 Tables", "0:40 Safety"]

@@ -920,3 +920,4 @@ main.rail-collapsed > aside { display: none; }
 .plan-item .linkbtn { font-size: 13px; color: inherit; }
 .plan-item .fit-badge { margin-left: 0.3rem; }
 .plan-item button.small { margin-left: 0.4rem; font-size: 11px; padding: 1px 6px; }
+.post-language { display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap; margin: 0.3rem 0 0.5rem; }

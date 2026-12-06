@@ -45,6 +45,7 @@ export default function NewJob({ onCreated, onOpen, purpose = 'create' }) {
   const [mode, setMode] = useState('review')
   const [topic, setTopic] = useState('') // optional: only moments about this
   const [hinglish, setHinglish] = useState(true) // Hindi speech → captions in Latin letters
+  const [postLanguage, setPostLanguage] = useState('auto') // posts: auto = the spoken language (post_language.py)
   const [whisperModel, setWhisperModel] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -82,7 +83,8 @@ export default function NewJob({ onCreated, onOpen, purpose = 'create' }) {
       if (kind === 'batch') { // one job per video, run one after another by the worker
         const info = Object.fromEntries(queue.filter((v) => v.title)
           .map((v) => [v.url, { title: v.title.slice(0, 300), channel: (v.channel || '').slice(0, 200) }]))
-        const { jobs } = await api.createBatch(queue.map((v) => v.url), numClips, mode, t, hinglish, info, whisperModel || null)
+        const { jobs } = await api.createBatch(queue.map((v) => v.url), numClips, mode, t, hinglish, info, whisperModel || null,
+          postLanguage)
         setItems([])
         onCreated(jobs[0])
         return
@@ -90,11 +92,11 @@ export default function NewJob({ onCreated, onOpen, purpose = 'create' }) {
       const job =
         kind === 'url'
           ? await api.createJob(url.trim(), numClips, mode, t, hinglish, {
-            purpose, whisper_model: whisperModel || null,
+            purpose, whisper_model: whisperModel || null, post_language: postLanguage,
             ...(picked?.url === url.trim() ? { title: picked.title.slice(0, 300), channel: picked.channel.slice(0, 200) } : {}),
           })
           : await api.uploadJob(kind === 'record' ? capture : file, numClips, mode, t, hinglish, purpose,
-            whisperModel || null, kind === 'record')
+            whisperModel || null, kind === 'record', postLanguage)
       onCreated(job)
     } catch (e) {
       setErr(e.message)
@@ -193,6 +195,15 @@ export default function NewJob({ onCreated, onOpen, purpose = 'create' }) {
               <input type="checkbox" checked={hinglish} onChange={(event) => setHinglish(event.target.checked)} />
               <span>Write Hindi as <b>Hinglish</b> in Latin letters</span>
             </label>
+            {purpose === 'create' && <label className="fl">
+              <span>Posts in</span>
+              <select value={postLanguage} onChange={(event) => setPostLanguage(event.target.value)}>
+                <option value="auto">The language spoken (Hindi speech → Hinglish)</option>
+                <option value="english">English</option>
+                <option value="hinglish">Hinglish (Latin letters)</option>
+                <option value="hindi">Hindi (Devanagari)</option>
+              </select>
+            </label>}
             <label className="fl">
               <span>Names &amp; terms <span className="muted">· applies to all jobs</span></span>
               <input value={vocab} placeholder="e.g. ClipForge, Power BI" onChange={(event) => setVocab(event.target.value)} />

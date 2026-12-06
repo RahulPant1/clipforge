@@ -17,7 +17,7 @@ from pathlib import Path
 
 from ..config import settings
 from ..models import Clip, LearnNotes, Segment, Stage
-from . import fit, hinglish, inserts, judge, learn, scenes, timing, transcript_edit
+from . import fit, hinglish, inserts, judge, learn, post_language, scenes, timing, transcript_edit
 from .content import context_for, generate_all, load_meta, write_posts_md
 from .cover import make_cover
 from .download import download
@@ -256,6 +256,7 @@ def produce(job_dir: Path, clips: list[Clip], report: Reporter, llm: LLM | None 
     try:
         if need_posts or need_cards:
             meta, history = load_meta(job_dir), get_history()
+            language = post_language.for_job(job_dir)["name"]
             with model_lock or nullcontext():
                 try:
                     for i, clip in enumerate(need_cards, 1):
@@ -264,7 +265,7 @@ def produce(job_dir: Path, clips: list[Clip], report: Reporter, llm: LLM | None 
                             suggest_cards(clip, segs, llm)
                     index = scenes.load(job_dir) if settings.post_fit_min > 0 else None
                     for i, clip in enumerate(need_posts):
-                        ctx = context_for(clip, segs, meta)
+                        ctx = context_for(clip, segs, meta, language)
                         # only passed when POST_FIT_MIN is on, so writers without `skip` (tests) keep working
                         poor = fit.skip(clip, segs, index, settings.post_fit_min)
                         with timing.phase("posts"):

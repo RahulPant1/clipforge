@@ -50,8 +50,10 @@ function SectionEditor({ id, index, beat, line, span, busy, onDone }) {
   const [icons, setIcons] = useState((beat.icons || []).join(' '))
   const [type, setType] = useState(beat.diagram?.type || '')
   const [diagram, setDiagram] = useState(diagramText(beat.diagram))
+  const [continues, setContinues] = useState(!!beat.continues)
   const [error, setError] = useState('')
   useEffect(() => {
+    setContinues(!!beat.continues)
     setText(line); setHeading(beat.heading); setKeyword(beat.keyword || ''); setIcons((beat.icons || []).join(' '))
     setType(beat.diagram?.type || ''); setDiagram(diagramText(beat.diagram))
   }, [beat, line])
@@ -62,21 +64,24 @@ function SectionEditor({ id, index, beat, line, span, busy, onDone }) {
   if (icons.trim() !== (beat.icons || []).join(' ')) change.icons = icons.split(/\s+/).filter(Boolean).slice(0, 3)
   const newDiagram = parseDiagram(type, diagram)
   if (JSON.stringify(newDiagram) !== JSON.stringify(beat.diagram || null)) change.diagram = newDiagram
+  if (continues !== !!beat.continues) change.continues = continues
   const changed = Object.keys(change).length > 1
   const save = async () => {
     setError('')
     try { await api.editExplainer(id, change); onDone() } catch (e) { setError(e.message) }
   }
   return <details className="card form">
-    <summary>{index + 1}. {beat.heading} <span className="muted">· {span[0].toFixed(1)}-{span[1].toFixed(1)} s
-      {beat.diagram ? ` · ${beat.diagram.type}` : ''}</span></summary>
+    <summary>{index + 1}. {beat.continues ? '↳ ' : ''}{beat.heading} <span className="muted">· {span[0].toFixed(1)}-{span[1].toFixed(1)} s
+      {beat.diagram ? ` · ${beat.diagram.type}` : ''}{beat.continues ? ' · same board' : ''}</span></summary>
     {error && <div className="banner error">{error}</div>}
     <label>Narration (one sentence; only this line is re-recorded)
       <input value={text} maxLength={240} disabled={busy} onChange={(e) => setText(e.target.value)} /></label>
     <div className="row-btns">
-      <label>Heading<input value={heading} maxLength={60} disabled={busy} onChange={(e) => setHeading(e.target.value)} /></label>
+      <label>{continues ? 'Label (under its icons)' : 'Heading'}<input value={heading} maxLength={60} disabled={busy} onChange={(e) => setHeading(e.target.value)} /></label>
       <label>Red word<input value={keyword} maxLength={30} disabled={busy} onChange={(e) => setKeyword(e.target.value)} /></label>
     </div>
+    {index > 0 && !type && <label className="checkline"><input type="checkbox" checked={continues} disabled={busy}
+      onChange={(e) => setContinues(e.target.checked)} /><span>Add to the board before (same idea; up to 3 per board)</span></label>}
     <label>Drawing<select value={type} disabled={busy} onChange={(e) => setType(e.target.value)}>
       {DIAGRAMS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
     {type ? <label>{DIAGRAM_HINT[type]}<textarea rows={4} value={diagram} disabled={busy}

@@ -121,7 +121,7 @@ def test_a_short_story_is_asked_for_again():
     gemma = Twice(None)
     assert story.write("passwords", ["asha", "kabir"], gemma)["words"] == story.build(RAW, ["asha", "kabir"])["words"]
     written = [prompt for prompt, schema in gemma.prompts if "lines" in schema["properties"]]
-    assert len(written) == 3 and "(10 words, 2 lines)" in written[1]  # still short: asked twice more
+    assert len(written) == 3 and "add exactly 10 more (so 12 lines in total)" in written[1]  # asked twice more
 
 
 def test_markdown_emphasis_is_stripped_from_lines():
@@ -353,3 +353,29 @@ def test_the_ending_comes_from_the_brief_when_the_checker_gives_no_object():
     from app.pipeline import looks
 
     assert looks.held(out[1], names) == {"tiko": cake} and out[0] is plan[0]
+
+
+def test_a_short_draft_with_enough_lines_is_asked_for_fuller_lines(monkeypatch):
+    """The cake drafts (2026-12-07): 9-10 lines of 3-4 words, estimated 16.5-18 s for 20, kept inside a ±3 s window
+    and ran 14.8-17.3 s. Under the target by more than SHORT_SLACK → written again with N more (and fuller) lines."""
+    from app.pipeline import visuals
+
+    monkeypatch.setattr(visuals, "identity_setup", lambda: "not installed")
+    terse = {**RAW, "lines": [{"speaker": "asha" if i % 2 else "kabir", "text": "You did it?"} for i in range(10)]}
+    good = {**RAW, "lines": [{"speaker": "asha" if i % 2 else "kabir", "text": f"Line {i} of the scene."}
+                             for i in range(10)]}
+
+    class Short(Gemma):
+        drafts = [terse, good]
+
+        def chat_json(self, prompt, schema, temperature=None, think=None, images=None):
+            self.prompts.append((prompt, schema))
+            if "beats" in schema["properties"]:
+                return {"beats": []}
+            return self.drafts.pop(0)
+
+    writer = Short(None)
+    result = story.write("Kabir's password, about 20 seconds", ["asha", "kabir"], writer)
+    stories = [prompt for prompt, schema in writer.prompts if "lines" in schema["properties"]]
+    assert len(stories) == 2 and "add exactly" in stories[1] and "make them fuller" in stories[1]
+    assert result["seconds"] >= 20 - story.SHORT_SLACK

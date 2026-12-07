@@ -11,11 +11,13 @@ is then fixed by rule, not trusted:
     line_voices / scene_starts indices match the narration exactly;
   - shot starts: sorted, unique, first at line 0; shots with no line of their own are dropped;
   - length: write() aims at a target in seconds (StoryOptions.seconds, "about 20 seconds" in the brief, else
-    STORY_SECONDS) and estimate_seconds() checks each draft; one off by more than LENGTH_SLACK is written again.
+    STORY_SECONDS) and estimate_seconds() checks each draft; one over by more than LENGTH_SLACK or under by more than
+    SHORT_SLACK is written again (short: "add exactly N more lines", + "fuller lines" when they are terse).
 The result plugs straight into a Script → Short request: text, line_voices, pauses, scene_starts, shots.
 """
 import json
 import logging
+import math
 import re
 
 from pydantic import BaseModel, Field, ValidationError
@@ -33,9 +35,12 @@ TURN_PAUSE = 0.5  # seconds before a line when the speaker changes (tense dialog
 # Kokoro takes per line, measured on 39 story lines of 2-7 words (rmse 0.14 s): every line costs ~0.7 s of its own,
 # so "The Cake That Wasn't" (19 short lines, 61 words) ran 29 s when asked for about 20
 LINE_SECONDS, WORD_SECONDS = 0.70, 0.157
-WORDS_PER_LINE = 5  # the 2-14 word lines the prompt asks for average ~4-5 words
+WORDS_PER_LINE = 4  # what qwen3:8b really writes (3.3-4.4 a line on 15 drafts, 2026-12-07; 5 gave 9 lines for 20 s)
 SECONDS_RANGE = (10, 45)
-LENGTH_SLACK = 0.15  # a draft within ±15 % (at least ±3 s) of the target is kept
+LENGTH_SLACK = 0.15  # a draft up to 15 % (at least 3 s) LONGER than the target is kept...
+SHORT_SLACK = 1.5  # ...but at most this much shorter: qwen3:8b writes 3-4 word lines, and drafts estimated 16.5-18 s
+# for 20 passed a ±3 s window and ran 14.8-17.3 s (cake drafts, 2026-12-07; the estimate itself is unbiased: mean
+# error +0.04 s per line on 121 recorded story lines)
 ESTABLISH = 1.5  # = coverage.ESTABLISH_SECONDS: the silent lead-in under an opening wide shot
 
 
@@ -122,9 +127,10 @@ def _prompt(brief: str, members, template: dict | None = None, previously: str =
     lines, words = budget(seconds, len(members), (template or {}).get("pause", TURN_PAUSE))
     return (
         f"Write a {seconds}-second dialogue scene for a vertical short, from the brief below, using ONLY these "
-        f"characters. It must run about {seconds} seconds when spoken: {lines - 1}-{lines + 1} lines and about "
+        f"characters. It must run about {seconds} seconds when spoken: {lines}-{lines + 1} lines and about "
         f"{words} spoken words in total. Each line is ONE short sentence (a line with two sentences counts as two "
-        "lines), said by one character (speaker = their id), 2-14 words. No narrator, no stage directions inside "
+        "lines), said by one character (speaker = their id), 2-14 words, most of them 4-9 words: a scene of "
+        "three-word lines runs short. No narrator, no stage directions inside "
         "the lines.\n"
         "Write it like a screenwriter, with subtext:\n"
         "- Start in the middle of the moment; the first line is a hook that raises a question.\n"
@@ -492,6 +498,7 @@ def write(brief: str, ids: list[str], llm: LLM, *, template: dict | None = None,
     target = target_seconds(brief, seconds)
     prompt = _prompt(brief, members, template, previously, target)
     lines_wanted, _ = budget(target, len(members), shape["pause"])
+    line_seconds = LINE_SECONDS + WORD_SECONDS * WORDS_PER_LINE + (0.8 * shape["pause"] if len(members) > 1 else 0)
     slack = max(3.0, LENGTH_SLACK * target)
     best, best_score, feedback = None, None, ""
     for attempt in range(3):  # a draft that misses the brief, repeats itself or misses the length is written again
@@ -507,7 +514,8 @@ def write(brief: str, ids: list[str], llm: LLM, *, template: dict | None = None,
         result["repeats"] = repeats(result["text"])
         result["target_seconds"] = target
         off = abs(result["seconds"] - target)
-        score = (len(result["missing"]) + len(result["repeats"]), off > slack, off)
+        outside = result["seconds"] > target + slack or result["seconds"] < target - SHORT_SLACK
+        score = (len(result["missing"]) + len(result["repeats"]), outside, off)
         if best_score is None or score < best_score:
             best, best_score = result, score
         if score[:2] == (0, False):
@@ -522,10 +530,13 @@ def write(brief: str, ids: list[str], llm: LLM, *, template: dict | None = None,
             notes.append(f"it runs about {result['seconds']:.0f} seconds with {count} lines but must run about "
                          f"{target}: use {lines_wanted} lines (every line costs about a second, so cut lines, not "
                          "just words)")
-        elif result["seconds"] < target - slack:
-            notes.append(f"it runs only about {result['seconds']:.0f} seconds ({result['words']} words, {count} "
-                         f"lines) but must run about {target}: write {lines_wanted} lines — add lines, not longer "
-                         "speeches")
+        elif result["seconds"] < target - SHORT_SLACK:  # the writer follows line counts, not word counts
+            more = max(1, math.ceil((target - result["seconds"]) / line_seconds))
+            terse = result["words"] < WORDS_PER_LINE * count
+            notes.append(f"it runs only about {result['seconds']:.0f} seconds but must run about {target}: keep "
+                         f"its lines and add exactly {more} more (so {count + more} lines in total)"
+                         + (f"; its lines average only {result['words'] / count:.1f} words: make them fuller "
+                            "(4-9 words; say what the character wants, not just \"You did?\")" if terse else ""))
         feedback = "\nYour last draft failed because " + "; and ".join(notes) + ". Write it again."
     if translator is not None and translator is not llm and hindi_speakers(members):
         llm.unload()  # one model on the GPU at a time

@@ -416,7 +416,9 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         (form seconds | "about N seconds" in the brief | STORY_SECONDS 20); budget() → lines/words in
                         the prompt; estimate_seconds() = Σ(0.70 + 0.157 × words) per line + pauses + lead-in (39
                         Kokoro lines, rmse 0.14 s; "The Cake That Wasn't": 19 short lines = 29 s when asked for 20);
-                        a draft off by > 15 % (≥ 3 s) is rewritten with a line count. TIME: story_job.estimate()
+                        a draft over by > 15 % (≥ 3 s) or under by > SHORT_SLACK 1.5 s is rewritten ("add exactly N
+                        more lines"; qwen3:8b follows line counts, not word counts: WORDS_PER_LINE 4 = what it writes).
+                        Cake drafts went 14.8-17.3 s → 20.1 s for 20 (2026-12-07). TIME: story_job.estimate()
                         (GET /api/stories/estimate, shown under Make the story): rest ~330 s + S2V 413 s per second
                         of talking footage at 8 steps × steps/8 (Cake Chaos / Bolt-Miso / test clip, 12 GB WSL),
                         footage = (seconds − lead-in) × 0.8, LTX 30 s/shot; low/high = ×0.8/×1.3. history() takes

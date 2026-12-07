@@ -1,0 +1,81 @@
+{
+  "note": "Daily tool post catalog (showcase.py). Features come first, then models from model_registry.json. Every fact a post states comes from the guide section or the registry entry named here; install commands come from tiers, each of which must appear word for word in docs/setup.md (test_showcase checks it). Nothing here is written by a model.",
+  "series": {"name": "ClipForge tool of the day", "host": "zara", "link": "", "local_line": "Runs on your own laptop. No cloud APIs."},
+  "moods": {"Shorts": "happy", "Posts": "laugh", "Voice": "surprised", "Studio": "happy", "Stories": "laugh",
+            "Characters": "wink", "Explainers": "happy", "Learning": "surprised", "Brand": "wink",
+            "Speech": "surprised", "Language": "happy", "Images": "laugh", "Motion": "surprised", "Checks": "wink",
+            "Music": "happy"},
+  "tiers": {
+    "basic": {"label": "Basic install", "commands": [
+      "git clone https://github.com/RahulPant1/clipforge.git && cd clipforge",
+      "bash scripts/setup_wsl.sh",
+      "bash scripts/install_desktop.sh"]},
+    "voice": {"label": "Basic install + Voice", "commands": [
+      "git clone https://github.com/RahulPant1/clipforge.git && cd clipforge",
+      "bash scripts/setup_wsl.sh",
+      "bash scripts/setup_tts.sh"]},
+    "images": {"label": "Basic install + Images and animation", "commands": [
+      "git clone https://github.com/RahulPant1/clipforge.git && cd clipforge",
+      "bash scripts/setup_wsl.sh"], "note": "plus the ComfyUI install in docs/setup.md"},
+    "expressive": {"label": "Basic install + Expressive narration", "commands": [
+      "git clone https://github.com/RahulPant1/clipforge.git && cd clipforge",
+      "bash scripts/setup_wsl.sh",
+      "bash scripts/setup_chatterbox.sh"]},
+    "liveportrait": {"label": "Images and animation + LivePortrait", "commands": [
+      "bash scripts/setup_wsl.sh",
+      "bash scripts/setup_liveportrait.sh"], "note": "plus the ComfyUI install in docs/setup.md"},
+    "music": {"label": "Basic install + generated music", "commands": [
+      "git clone https://github.com/RahulPant1/clipforge.git && cd clipforge",
+      "bash scripts/setup_wsl.sh"], "note": "plus an ACE-Step launcher at ~/.local/share/ace-step/ace-step (docs/setup.md)"}
+  },
+  "features": [
+    {"id": "shorts-from-video", "name": "Shorts from a long video", "category": "Shorts",
+     "guide": "## 1. Make shorts from a video", "tier": "basic", "where": "Projects → Make shorts from a video"},
+    {"id": "pick-moments", "name": "Pick the best moments", "category": "Shorts",
+     "guide": "### Review source: transcript and clip picking", "tier": "basic", "where": "A video job → Transcript and Pick clips"},
+    {"id": "edit-shorts", "name": "Edit shorts", "category": "Shorts",
+     "guide": "### Edit shorts", "tier": "basic", "where": "A video job → Shorts"},
+    {"id": "posts", "name": "Posts for every platform", "category": "Posts",
+     "guide": "### Deliver: posts and publishing", "tier": "basic", "where": "A video job → Posts and Publish"},
+    {"id": "your-voice-on-a-short", "name": "Your voice on a short", "category": "Voice",
+     "guide": "### Your voice on a short (needs the Voice install)", "tier": "voice", "where": "A video job → Pick clips → Use a saved voice"},
+    {"id": "revoice", "name": "Re-voice a recording", "category": "Voice",
+     "guide": "## 2. Re-voice a recording", "tier": "voice", "where": "Projects → Re-voice a recording"},
+    {"id": "voice-library", "name": "Voice Library", "category": "Voice",
+     "guide": "## Voice Library", "tier": "voice", "where": "Voices in the rail"},
+    {"id": "content-studio", "name": "Content Creation Studio", "category": "Studio",
+     "guide": "## 3. Content Creation Studio", "tier": "images", "where": "Projects → Content Creation Studio"},
+    {"id": "animated-story", "name": "Animated stories", "category": "Stories",
+     "guide": "## 4. Make an animated story", "tier": "images", "where": "Stories in the rail"},
+    {"id": "characters", "name": "Character Studio", "category": "Characters",
+     "guide": "## 5. Create a character", "tier": "images", "where": "Characters in the rail"},
+    {"id": "whiteboard", "name": "Whiteboard explainers", "category": "Explainers",
+     "guide": "## 6. Make a whiteboard explainer", "tier": "basic", "where": "Projects → Whiteboard explainer"},
+    {"id": "learn", "name": "Learn from a video", "category": "Learning",
+     "guide": "## Learn from a video", "tier": "basic", "where": "Projects → Learn from a video"},
+    {"id": "brand", "name": "Brand kit", "category": "Brand",
+     "guide": "## Brand", "tier": "basic", "where": "Brand in the rail"}
+  ],
+  "models": [
+    {"id": "faster-whisper-small", "name": "Whisper (faster-whisper)", "category": "Speech", "tier": "basic"},
+    {"id": "gemma4", "name": "Gemma 4", "category": "Language", "tier": "basic"},
+    {"id": "qwen3-8b", "name": "Qwen3 8B", "category": "Language", "tier": "basic"},
+    {"id": "kokoro-v1.0-onnx", "name": "Kokoro", "category": "Voice", "tier": "basic"},
+    {"id": "qwen3-tts-1.7b-base", "name": "Qwen3-TTS", "category": "Voice", "tier": "voice"},
+    {"id": "chatterbox-tts", "name": "Chatterbox", "category": "Voice", "tier": "expressive"},
+    {"id": "chatterbox-vc", "name": "Chatterbox voice conversion", "category": "Voice", "tier": "expressive"},
+    {"id": "sdxl-lightning-4step", "name": "SDXL Lightning", "category": "Images", "tier": "images"},
+    {"id": "flux1-schnell-q4ks-gguf", "name": "FLUX.1 schnell", "category": "Images", "tier": "images"},
+    {"id": "realesrgan-x4plus", "name": "Real-ESRGAN", "category": "Images", "tier": "images"},
+    {"id": "ltxv-2b-0.9.8-distilled-fp8", "name": "LTX-Video 2B", "category": "Motion", "tier": "images"},
+    {"id": "wan2.2-s2v-14b-q3ks-gguf", "name": "Wan 2.2 S2V", "category": "Motion", "tier": "images"},
+    {"id": "depth-anything-v2-small", "name": "Depth Anything V2", "category": "Motion", "tier": "images"},
+    {"id": "liveportrait", "name": "LivePortrait", "category": "Motion", "tier": "liveportrait"},
+    {"id": "yunet-2023mar", "name": "YuNet face detection", "category": "Checks", "tier": "basic"},
+    {"id": "dinov2-small-onnx", "name": "DINOv2 identity check", "category": "Checks", "tier": "images"},
+    {"id": "ppocr-v4-det", "name": "PP-OCR text check", "category": "Checks", "tier": "images"},
+    {"id": "ace-step-1.5", "name": "ACE-Step", "category": "Music", "tier": "music"},
+    {"id": "rembg-u2net-human-seg", "name": "rembg human segmentation", "category": "Images", "tier": "basic"},
+    {"id": "demucs", "name": "Demucs", "category": "Voice", "tier": "basic"}
+  ]
+}

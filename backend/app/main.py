@@ -25,6 +25,7 @@ from .api import (
     explainers,
     jobs,
     revoice,
+    showcase,
     stories,
     studio,
     system,
@@ -48,8 +49,8 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 
 # Mount order = matching order: keep it (a later router never shadows an earlier one's paths today, and the route
 # test compares every path's handler).
-AREAS = (system, brand, voices, activity, studio, stories, explainers, characters, revoice, jobs, transcript, clips,
-         content, dub, discover)
+AREAS = (system, brand, voices, activity, studio, stories, explainers, characters, revoice, showcase, jobs, transcript,
+         clips, content, dub, discover)
 
 
 def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClient, steps=None) -> FastAPI:

@@ -10,6 +10,7 @@ import IdeaStart from './components/IdeaStart.jsx'
 import StoryStudio from './components/StoryStudio.jsx'
 import CharacterStudio from './components/CharacterStudio.jsx'
 import ExplainerStudio from './components/ExplainerStudio.jsx'
+import Showcase from './components/Showcase.jsx'
 import VoiceLab from './components/VoiceLab.jsx'
 import RevoicePanel from './components/RevoicePanel.jsx'
 import ScriptShort from './components/ScriptShort.jsx'
@@ -30,11 +31,12 @@ const REVOICE = 'revoice'
 const STORY = 'story'
 const CHARACTERS = 'characters'
 const EXPLAINER = 'explainer'
+const SHOWCASE = 'showcase'
 const ACTIVITY = 'activity'
 const READY = 'ready'
 const IDEA = 'idea'
 const LEARN_VIDEO = 'learn-video'
-const creationPages = [null, VIDEO_SHORTS, REVOICE, SCRIPT_SHORT, LEARN_VIDEO, EXPLAINER, IDEA]
+const creationPages = [null, VIDEO_SHORTS, REVOICE, SCRIPT_SHORT, LEARN_VIDEO, EXPLAINER, IDEA, SHOWCASE]
 
 const STORY_BUSY = ['queued', 'running', 'editing']
 
@@ -74,6 +76,10 @@ function CreateHome({ onChoose, jobs, onDelete, onDraft, onStory, showCreate }) 
         <strong>Make a video from an idea</strong>
         <span>Describe it in a sentence: ClipForge suggests an animated story, a whiteboard explainer or a narrated
           short, and fills in the brief.</span>
+      </button>
+      <button className="card create-path" onClick={() => onChoose(SHOWCASE)}>
+        <strong>Daily tool post</strong>
+        <span>A character introduces one ClipForge tool a day: six Instagram slides and a caption.</span>
       </button>
     </div>
     <p className="small muted">Or open one directly:{' '}
@@ -280,6 +286,8 @@ export default function App() {
             <StoryStudio openId={openStoryId} seed={seed?.format === 'story' ? seed : null} />
           ) : selectedId === CHARACTERS ? (
             <CharacterStudio />
+          ) : selectedId === SHOWCASE ? (
+            <Showcase />
           ) : selectedId === EXPLAINER ? (
             <ExplainerStudio seed={seed?.format === 'explainer' ? seed : null} />
           ) : selectedId === VOICE ? (

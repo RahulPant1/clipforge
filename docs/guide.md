@@ -17,8 +17,8 @@ This guide follows the app. The rail on the left has **Projects**, **Activity**,
 **Continue working** lists anything in progress.
 
 **Story quality:** one choice on the story form. **Best** = quick draft first, then AI motion and voice-driven
-talking shots (an hour or more; painted mouths if this machine can't run them). **Balanced** = quick draft first,
-then AI motion with painted mouths. **Fast** = camera moves and painted mouths only (minutes). **Custom** shows the
+talking shots (an hour or more; quick lips from the voice if this machine can't run them). **Balanced** = quick
+draft first, then AI motion with quick lips. **Fast** = camera moves and quick lips only (minutes). **Custom** shows the
 individual options.
 
 **Activity** in the rail lists everything running or waiting (video jobs, stories, explainers, Studio drafts,
@@ -577,6 +577,24 @@ Setup and recording tips: [setup.md](setup.md#voice-cloning-voice-library).
 - **Brand → Writing style:** paste a few of your own best posts per platform (or pick from posts you edited or
   published) and Gemma writes in *your* voice — tone, casing, emoji and hashtag habits — while the facts still
   come only from the clip
+
+## Daily tool post
+
+Projects → **Daily tool post**: a design character (Series settings → Host; Zara by default) introduces one ClipForge
+tool a day in six Instagram slides (1080x1350) plus a caption to paste.
+
+- **Make today's post** picks the next tool: app features first, then the models ClipForge runs. Each day it picks a
+  different category from the day before. Each catalog row can also be made on its own. Writing and drawing takes
+  about 10 s once Gemma is loaded, or about a minute when it has to load first.
+- The slides: the host's speech bubble, what it does, why it helps, use it for, how to run it, try it. The host
+  makes a face that fits the category when LivePortrait is installed; otherwise the design is shown as drawn.
+- **Facts only:** Gemma reads just this guide's section for the feature (or the model's entry in the model list), so
+  a post can't invent features. The install commands are copied from docs/setup.md, never written by the model.
+  Models whose licence blocks commercial use, and retired ones, are never featured.
+- **Links:** a model post links to that model's own project page. Feature posts show the link you set in Series
+  settings, or no link line when it is empty.
+- Edit the words and **Redraw the slides** (no model, a second or so). **Download slides + caption** gets a zip;
+  **Copy caption**; paste the post's link and **Mark posted**. Posting stays manual.
 
 ## Housekeeping
 - **Report a problem:** failed jobs, stories, edits, explainers, recordings and character steps show a **Report a

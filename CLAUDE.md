@@ -311,6 +311,18 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         DIFFERENT ordinals ("my first job… the first day" is not one). GET /api/jobs/{id}/plan;
                         POST .../content/{platform} {angle} writes in that angle (generate_post(angle=); else history).
                         ContentPlan.jsx at the top of Posts ("Write it this way"); tests: test_content_plan
+    showcase.py         daily tool post (Projects → Daily tool post, Showcase.jsx, api/showcase.py): app/showcase_starter.json
+                        = features (each tied to a docs/guide.md heading → guide_section() = the ONLY facts the model
+                        reads), models (model_registry entries; in_app + commercial yes|conditional only: rembg/demucs/
+                        retired never featured; facts = role/licence/conditions with code pointers stripped, link = the
+                        registry licence_source page), tiers (install commands, each word for word in docs/setup.md —
+                        test_showcase) and category moods. next_up(): queued, features first, least recently featured
+                        category. write(): one Gemma call (schema, limits cut by _fit, no hype words, voice + audience
+                        blocks, own ContentHistory openers in data/showcase/history.json). host_image(): the design's 2x
+                        sheet matte, upper 55 %, LivePortrait expression (expressions.warp; YuNet must find the face,
+                        else neutral) cached in data/showcase/hosts. render() = 6 slides on carousel.py helpers; caption
+                        = model hook/body + facts lines + link only when set + ≤ 5 tags. State data/showcase/catalog.json,
+                        files posts/<id>/. Real run 2026-12-07 (Zara host): first post 77 s (Gemma load), then ~8 s
     voice.py            brand voice: your posts per platform (data/brand_voice.json, all jobs) → voice_block()
                         few-shot examples in PROMPT (≤5 per platform, borrows 2 from others if none); notes → Voice:
     tts.py              🗣 Voice Library (Qwen3-TTS reference cloning, NO training — never call a build "training"):

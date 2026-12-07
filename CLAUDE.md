@@ -331,8 +331,8 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         VERBATIM evidence and each number it shows is in that quote; numbers in quote/why/hype/asides/
                         caption must be in some quote; lengths refused, never cut; same title = already covered.
                         unsupported(): a rounded number with a unit ("1M", "35 billion") counts within ROUNDING 5 % of
-                        a quoted one; "~3B" for "3.8B" does not. `python -m app.pipeline.release_watch --check FILE |
-                        --covered | --sources`. Page 1 = the series wireframe (2026-12-07 review): own headline (≤ 48,
+                        a quoted one; "~3B" for "3.8B" does not. `python -m app.pipeline.release_watch --status |
+                        --covered | --backlog | --sources | --shortlist FILE | --check FILE | --review FILE`. Page 1 = the series wireframe (2026-12-07 review): own headline (≤ 48,
                         never "New model alert") + model pill → host WITHOUT a box (mint burst, waist hidden behind the
                         3 number cards, PROPS emoji beside him) + bubble → 3 stats → "The clever bit" (DIAGRAMS drawn by
                         rule, fixed words, "illustration") → Why care? → Hype check (colour = level) | GPU test (navy,
@@ -342,6 +342,18 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         expressions.PRESETS or showcase.HOST_FACES (suspicious, unimpressed, confused, sleepy = the
                         worker's "eyes" control). caption = hook/body + GPU test line + sources + ≤ 5 tags. State
                         data/release_watch/state.json, series.json (name, host, tagline, signature, gpu_test)
+                        RUN FLOW (user's rules, 2026-12-07): ≤ 1 post a day, ideally every 1-3 days; the user picks the
+                        story and approves the facts. cadence() / --status → next research | post_waiting (an item
+                        queued/rendered: post or skip it first) | done_today; the agent stops on the last two unless
+                        told otherwise. history.json = every post marked posted (_remember on publish / "not posted
+                        after all", backfilled from state.json), never deleted with the inbox file; check(history=)
+                        refuses the same title (same_title: letters+digits only) or the same main official page
+                        (same_url of sources[0]); same maker posted ≤ SAME_MAKER_DAYS ago = warning. Shortlist: agent
+                        ranks 2-6 → --shortlist FILE (check_candidate: official url, ≤ 14 days old, not posted/inboxed/
+                        dropped) → candidates.json backlog → AskUserQuestion (Codex: asks and waits); a candidate whose
+                        title reaches the inbox = taken; Drop in the UI. review() / --review FILE = each fact beside
+                        its verbatim quote + link, then the voice lines → shown to the user for approval before the
+                        hand-over; also "Check facts" per inbox item. UI: cadence banner, Backlog, Posted
     voice.py            brand voice: your posts per platform (data/brand_voice.json, all jobs) → voice_block()
                         few-shot examples in PROMPT (≤5 per platform, borrows 2 from others if none); notes → Voice:
     tts.py              🗣 Voice Library (Qwen3-TTS reference cloning, NO training — never call a build "training"):

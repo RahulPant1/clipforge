@@ -83,6 +83,7 @@ export const api = {
   saveReleaseWatchSeries: (body) => req('/release-watch/series', json('PUT', body)),
   drawReleaseWatch: (id) => req(`/release-watch/${encodeURIComponent(id)}/render`, json('POST', {})),
   editReleaseWatch: (id, patch) => req(`/release-watch/${encodeURIComponent(id)}`, json('PATCH', patch)),
+  setReleaseWatchCandidate: (cid, status) => req(`/release-watch/candidates/${encodeURIComponent(cid)}`, json('PATCH', { status })),
   releaseWatchFile: (id, name, v) => `/api/release-watch/${encodeURIComponent(id)}/files/${name}?v=${v || 0}`,
   releaseWatchZip: (id) => `/api/release-watch/${encodeURIComponent(id)}/zip`,
   explainers: () => req('/explainers'),

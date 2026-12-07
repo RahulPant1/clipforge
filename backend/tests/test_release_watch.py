@@ -1,7 +1,9 @@
 """Release Watch: official sources only, numbers grounded in verbatim evidence, comic pages, caption, edits, API."""
 import io
 import json
+import time
 import zipfile
+from datetime import date, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -235,10 +237,142 @@ def test_cli_check_exit_codes(tmp_path, capsys):
 
 def test_the_research_procedure_matches_the_checker():
     doc = DOC.read_text(encoding="utf-8")
-    for command in ("release_watch --covered", "release_watch --sources", "release_watch --check"):
+    for command in ("release_watch --status", "release_watch --covered", "release_watch --backlog",
+                    "release_watch --sources", "release_watch --shortlist", "release_watch --check",
+                    "release_watch --review", "AskUserQuestion"):
         assert command in doc
     for name in release_watch.ICONS:
         assert name in doc  # the icon list the researcher picks from
     for name in (*release_watch.REACTIONS, *release_watch.DIAGRAMS, *release_watch.PROPS):
         assert f"`{name}`" in doc
     assert "docs/release-watch-research.md" in SKILL.read_text(encoding="utf-8")
+
+
+def post(item, url="https://instagram.com/p/x") -> None:
+    """Save, draw and mark an item posted."""
+    save(item)
+    release_watch.render(item["id"], make_faces=False)
+    release_watch.edit(item["id"], {"url": url})
+
+
+def backdate(days: int) -> None:
+    records = json.loads((release_watch.folder() / "history.json").read_text())
+    for record in records:
+        record["published_at"] = round(time.time()) - days * 86400
+    (release_watch.folder() / "history.json").write_text(json.dumps(records))
+
+
+def test_posted_items_go_into_the_history_and_are_never_repeated(host):
+    post(make_item())
+    record = release_watch.history()[0]
+    assert record["title"] == "Example Model 2" and record["url"] == "https://instagram.com/p/x"
+    assert record["url_source"] == "https://huggingface.co/Qwen/Example-Model-2" and record["episode"] == 1
+    (release_watch.inbox() / "2026-12-07-example-model.json").unlink()  # the history outlives the inbox file
+    again = make_item(id="2026-12-08-example-again", title="Example-Model 2")  # same name, other spelling
+    assert errors_with_history(again)["title"].startswith("already posted: Example Model 2")
+    same_page = make_item(id="2026-12-08-other", title="Something else")  # same main official page
+    same_page["sources"][0]["url"] = "https://huggingface.co/Qwen/Example-Model-2/?tab=card"
+    assert "sources[0]" in errors_with_history(same_page)
+    other = make_item(id="2026-12-08-new", title="Brand new")
+    other["sources"][0]["url"] = "https://huggingface.co/Qwen/Brand-New"
+    problems = release_watch.check(other, None, release_watch.history())
+    assert not [p for p in problems if p["level"] == "error"]
+    assert any(p["field"] == "maker" for p in problems)  # same maker posted today: a warning only
+    assert "Example Model 2" in "\n".join(release_watch.covered())
+
+
+def errors_with_history(item) -> dict[str, str]:
+    return {p["field"]: p["message"] for p in release_watch.check(item, None, release_watch.history())
+            if p["level"] == "error"}
+
+
+def test_not_posted_after_all_leaves_the_history_and_old_posts_are_backfilled(host):
+    post(make_item())
+    release_watch.edit("2026-12-07-example-model", {"status": "rendered", "url": ""})
+    assert release_watch.history() == []
+    release_watch._store("2026-12-07-example-model", status="published", published_at=round(time.time()))
+    assert [r["id"] for r in release_watch.history()] == ["2026-12-07-example-model"]  # posted before history.json
+
+
+def candidate(**changes) -> dict:
+    c = {"title": "Tiny Voice 1", "maker": "Mistral AI", "kind": "model", "url": "https://mistral.ai/news/tiny-voice",
+         "released": (date.today() - timedelta(days=2)).isoformat(), "pitch": "A 1B voice model that runs on a laptop."}
+    c.update(changes)
+    return c
+
+
+def test_shortlist_goes_into_the_backlog_until_picked_posted_dropped_or_stale(host):
+    added, refused = release_watch.add_shortlist([
+        candidate(), candidate(title="Agent Kit", kind="agents", url="https://openai.com/index/agent-kit"),
+        candidate(title="Rumour", url="https://news.example.com/rumour"),
+        candidate(title="Old news", released=(date.today() - timedelta(days=30)).isoformat()),
+    ], "claude-code")
+    assert [c["cid"] for c in added] == ["tiny-voice-1", "agent-kit"]
+    assert any("Rumour" in r and "approved" in r for r in refused) and any("no longer news" in r for r in refused)
+    assert {c["title"] for c in release_watch.candidates()} == {"Tiny Voice 1", "Agent Kit"}
+    release_watch.set_candidate("agent-kit", "dropped")
+    assert [c["title"] for c in release_watch.candidates()] == ["Tiny Voice 1"]
+    assert "dropped it before" in release_watch.add_shortlist([candidate(title="Agent Kit")])[1][0]
+    save(make_item(title="Tiny Voice 1"))  # you picked it: the agent wrote the item
+    assert release_watch.candidates() == []
+    assert {c["status"] for c in release_watch.candidates(include_closed=True)} == {"taken", "dropped"}
+    with pytest.raises(KeyError):
+        release_watch.set_candidate("nope", "dropped")
+    assert release_watch.add_shortlist([candidate()] * 7)[1][0].startswith("at most")
+
+
+def test_cadence_says_when_to_research_again(host):
+    assert release_watch.cadence()["next"] == "research"
+    save(make_item())
+    status = release_watch.cadence()
+    assert status["next"] == "post_waiting" and status["waiting"][0]["id"] == "2026-12-07-example-model"
+    release_watch.edit("2026-12-07-example-model", {"status": "skipped"})
+    assert release_watch.cadence()["next"] == "research"
+    release_watch.edit("2026-12-07-example-model", {"status": "queued"})
+    post(make_item())
+    assert release_watch.cadence()["next"] == "done_today"
+    backdate(5)
+    status = release_watch.cadence()
+    assert status["next"] == "research" and status["days_since"] == 5 and "Overdue" in status["message"]
+
+
+def test_review_puts_each_fact_beside_its_quote_and_page():
+    rows = release_watch.review(make_item())
+    first = rows[0]
+    assert first["shown"] == "3B Active params" and first["evidence"].startswith("Number of Parameters")
+    assert first["url"] == "https://huggingface.co/Qwen/Example-Model-2"
+    assert any(r["field"] == "His line" and not r["evidence"] for r in rows)
+    text = release_watch.review_text(make_item())
+    assert "| **Number 2**: 1M Token context |" in text and "Open weights. / Agents and code." in text
+
+
+def test_cli_status_backlog_shortlist_and_review(tmp_path, capsys, host):
+    shortlist = tmp_path / "shortlist.json"
+    shortlist.write_text(json.dumps([candidate()]))
+    assert release_watch.main(["--shortlist", str(shortlist), "--by", "codex"]) == 0
+    assert release_watch.main(["--status", "--backlog"]) == 0
+    out = capsys.readouterr().out
+    assert "added: tiny-voice-1" in out and "next: research" in out and "tiny-voice-1 · Tiny Voice 1" in out
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps([candidate(url="https://example.com/x")]))
+    assert release_watch.main(["--shortlist", str(bad)]) == 1
+    item = tmp_path / "item.json"
+    item.write_text(json.dumps(make_item()))
+    assert release_watch.main(["--review", str(item)]) == 0
+    assert "Official quote" in capsys.readouterr().out
+
+
+def test_api_backlog_history_and_cadence(host):
+    from app.main import create_app
+
+    release_watch.add_shortlist([candidate()])
+    post(make_item())
+    app = create_app(pipeline=lambda *a, **k: [], start_worker=False)
+    with TestClient(app) as c:
+        listing = c.get("/api/release-watch").json()
+        assert listing["cadence"]["next"] == "done_today" and listing["history"][0]["id"] == "2026-12-07-example-model"
+        assert listing["candidates"][0]["cid"] == "tiny-voice-1" and listing["items"][0]["review"]
+        assert c.patch("/api/release-watch/candidates/tiny-voice-1", json={"status": "dropped"}).status_code == 200
+        assert c.patch("/api/release-watch/candidates/tiny-voice-1", json={"status": "gone"}).status_code == 400
+        assert c.patch("/api/release-watch/candidates/nope", json={"status": "open"}).status_code == 404
+        assert c.get("/api/release-watch").json()["candidates"] == []

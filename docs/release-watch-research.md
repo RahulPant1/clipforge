@@ -6,36 +6,79 @@ agent writes ONE JSON file. ClipForge checks it against the rules below and draw
 
 Follow every step. If no release qualifies, write nothing and say so. Don't stretch a weak story into a post.
 
-## 1. Before searching
+The aim is **one post a day at most, ideally one every 1-3 days**, never a repeat, and nothing goes out before the
+user has picked the story and checked the facts. Steps 1, 2 and 6 are where you stop for the user.
+
+## 1. Before searching: may I research today?
 
 From `backend/` run:
 
 ```bash
-python -m app.pipeline.release_watch --covered   # posts already made or waiting: never repeat one
+python -m app.pipeline.release_watch --status    # last post, items waiting, backlog; "next:" says what to do
+python -m app.pipeline.release_watch --covered   # everything posted or in the inbox: never repeat one
+python -m app.pipeline.release_watch --backlog   # releases found earlier that the user did not pick yet
 python -m app.pipeline.release_watch --sources   # the approved official sources
 ```
 
-## 2. What qualifies
+`next:` is one of:
+- `research`: go on.
+- `post_waiting`: an item is in the inbox and not posted or skipped. Stop. Tell the user to post or skip it in
+  Projects → Release Watch first. Go on only if they say so.
+- `done_today`: they posted today. Stop and say so. Go on only if they say so (it then becomes tomorrow's post).
 
-Look at the **last 7 days** (14 at most, for a release that is still news). Pick ONE story:
+The history (`data/release_watch/history.json`) keeps every post the user marked posted, even after its inbox file is
+deleted. The checker refuses an item with the same title (any spelling: "Qwen4-35B-A3B" = "Qwen 4 35B A3B") or the
+same main official page as a post in it.
+
+## 2. Find candidates, then let the user pick ONE
+
+Look at the **last 7 days** (14 at most, for a release that is still news). A candidate is:
 
 - a **new model** (language, image, video, voice, music, embedding) with a clear improvement its maker states, or
 - **agents** news: a new agent product, SDK, protocol (e.g. MCP), computer-use or coding-agent capability, or
 - a **tool** or **big update** that creators or developers can use now.
 
-Prefer releases a creator can use this week. Rank higher:
-- open weights that run on the machine below
-- a price drop
-- a capability with numbers the maker publishes
-
 Skip:
 - rumours, leaks and waitlists with nothing to try
 - papers without a release
 - benchmark-only claims with no product
-- anything already covered
+- anything in `--covered`, and backlog entries the user dropped
 
-The machine (for "Will it run on my laptop?") is an RTX 4060 Laptop GPU with 8 GB VRAM and 16 GB RAM (about 12-14 GB
+**Rank** them, best first. Rank higher:
+- releases a creator can use this week
+- open weights that run on the machine below
+- a price drop
+- a capability with numbers the maker publishes
+- variety: a different maker and kind than the last post (the checker warns when the same maker was posted in the
+  last 2 days)
+
+The machine (for the 8GB GPU test) is an RTX 4060 Laptop GPU with 8 GB VRAM and 16 GB RAM (about 12-14 GB
 visible to WSL).
+
+**Shortlist.** Write the best 2-6 (new finds plus still-good `--backlog` entries) as a JSON list. Use the official
+page you found for each (step 3 rules), then add them to the backlog:
+
+```json
+[
+  {"title": "Example Model 2", "maker": "Example Lab", "kind": "model", "released": "2026-12-05",
+   "url": "https://example-lab.com/blog/example-model-2",
+   "pitch": "One line: why it would make a good post (≤ 140 characters)"}
+]
+```
+
+```bash
+python -m app.pipeline.release_watch --shortlist data/release_watch/shortlist.json --by claude-code   # or --by codex
+```
+
+Entries it refuses are printed with the reason (not official, older than 14 days, already posted, dropped before).
+
+**Ask the user which one to post**, and wait for the answer:
+- Claude Code: one AskUserQuestion with up to 4 candidates, best first, marked "(Recommended)" with the reason. Each
+  option says the maker, the kind, the release date and the pitch.
+- Codex: list them numbered with the same details and your recommendation, then wait.
+- The user may pick none ("nothing today"): stop there. The ones not picked stay in the backlog for the next days
+  (dropped in the app, or gone 14 days after release).
+- Only one story is researched and written per run, even when several are good.
 
 ## 3. Sources: official pages only
 
@@ -153,13 +196,30 @@ Same character every day; his face and what he holds change with the news. Write
 Other props: `fire`. The examples are a style guide: don't copy them word for word. Numbers in his lines still
 need evidence.
 
-## 5. Check, then hand over
+## 5. Check
 
 ```bash
 python -m app.pipeline.release_watch --check data/release_watch/inbox/<id>.json
 ```
 
-- Fix every `error` and run the check again. Warnings are for you to judge.
-- When it prints `ok`, tell the user the title and the one-line why. They draw it in Projects → Release Watch,
-  review it and post it themselves.
-- Never post anywhere and never edit other files.
+Fix every `error` and run the check again. Warnings are for you to judge.
+
+## 6. Show the user the content to validate
+
+When the check prints `ok`, run:
+
+```bash
+python -m app.pipeline.release_watch --review data/release_watch/inbox/<id>.json
+```
+
+Show the user its output as it is: a table of every fact shown on the pages beside its verbatim official quote and
+the page link, then the lines in GPU Uncle's voice (headline, his line, why, hype check, caption). Then ask:
+- Claude Code: AskUserQuestion: "Approve" / "Change something" (they say what).
+- Codex: ask and wait.
+
+Apply each change in the item, run `--check` and `--review` again and show what changed. Repeat until they approve.
+Then tell them it is ready to draw in Projects → Release Watch. They draw it, look at it once more and post it
+themselves; **Mark posted** adds it to the history.
+
+Never post anywhere and never edit other files. The inbox item and `data/release_watch/shortlist.json` are the only
+files you write.

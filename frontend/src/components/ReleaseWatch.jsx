@@ -18,6 +18,74 @@ function Problems({ problems }) {
   </ul>
 }
 
+function FactCheck({ rows }) {
+  const facts = rows.filter((r) => r.evidence)
+  const voice = rows.filter((r) => !r.evidence && r.shown)
+  return <details className="rw-factcheck" open><summary>Check the facts ({facts.length})</summary>
+    <p className="small muted">Every fact on the pages beside the official sentence it comes from. Open a link if
+      anything looks off.</p>
+    <table className="showcase-table rw-facts"><tbody>
+      {facts.map((r, k) => <tr key={k}>
+        <td className="small"><strong>{r.field}</strong><div>{r.shown}</div></td>
+        <td className="small muted">“{r.evidence}”</td>
+        <td className="small">{r.url && <a href={r.url} target="_blank" rel="noreferrer">{r.source || 'page'}</a>}</td>
+      </tr>)}
+    </tbody></table>
+    <ul className="small">{voice.map((r, k) => <li key={k}><strong>{r.field}</strong>: {r.shown}</li>)}</ul>
+  </details>
+}
+
+function daysAgo(seconds) {
+  const days = Math.floor((Date.now() / 1000 - seconds) / 86400)
+  return days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`
+}
+
+function Cadence({ cadence }) {
+  const tone = cadence.next === 'research' ? 'go' : 'wait'
+  const label = { research: 'Ready for the next post', post_waiting: 'Post the waiting one first',
+    done_today: 'Done for today' }[cadence.next]
+  return <div className={`rw-cadence ${tone}`}>
+    <strong>{label}.</strong> {cadence.message}
+    {cadence.last && <> Last: <em>{cadence.last.title}</em> ({cadence.last.day}).</>}
+    {cadence.backlog > 0 && <> {cadence.backlog} more in the backlog.</>}
+  </div>
+}
+
+function Backlog({ candidates, onChanged }) {
+  const [error, setError] = useState('')
+  const drop = (cid) => api.setReleaseWatchCandidate(cid, 'dropped').then(onChanged).catch((e) => setError(e.message))
+  return <details className="card" open={candidates.length > 0}><summary>Backlog · {candidates.length}</summary>
+    <p className="small muted">Releases the agent found that you did not pick yet. Next time it offers them again with
+      its new finds and asks which one to post. Drop the ones you never want. They disappear 14 days after release.</p>
+    {candidates.length === 0 && <p className="muted small">Empty.</p>}
+    <table className="showcase-table"><tbody>
+      {candidates.map((c) => <tr key={c.cid}>
+        <td><strong>{c.title}</strong> <span className="small muted">{c.maker} · {c.kind} · released {c.released}</span>
+          <div className="small">{c.pitch}</div></td>
+        <td className="small"><a href={c.url} target="_blank" rel="noreferrer">official page</a></td>
+        <td><button className="btn sm ghost" onClick={() => drop(c.cid)}>Drop</button></td>
+      </tr>)}
+    </tbody></table>
+    {error && <div className="banner error">{error}</div>}
+  </details>
+}
+
+function History({ history }) {
+  return <details className="card"><summary>Posted · {history.length}</summary>
+    <p className="small muted">Everything you marked posted. The agent and the checker never repeat these, even after
+      an inbox file is deleted.</p>
+    {history.length === 0 && <p className="muted small">Nothing posted yet.</p>}
+    <table className="showcase-table"><tbody>
+      {history.map((r) => <tr key={r.id}>
+        <td className="small">{r.episode ? `EP. ${String(r.episode).padStart(3, '0')}` : ''}</td>
+        <td><strong>{r.title}</strong> <span className="small muted">{r.maker} · {r.kind}</span>
+          <div className="small muted">{r.headline}</div></td>
+        <td className="small">{daysAgo(r.published_at)}{r.url && <> · <a href={r.url} target="_blank" rel="noreferrer">post</a></>}</td>
+      </tr>)}
+    </tbody></table>
+  </details>
+}
+
 function SeriesSettings({ series, hosts, onSaved }) {
   const [draft, setDraft] = useState(series)
   const [error, setError] = useState('')
@@ -57,7 +125,10 @@ function ItemEditor({ entry, reactions, props, onChanged }) {
     <textarea rows={rows} value={words[key] || ''} onChange={(e) => setWords({ ...words, [key]: e.target.value })} /></label>
   const copy = () => navigator.clipboard.writeText(entry.caption).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) })
   const reaction = item.reaction || ''
+  const drawn = entry.files.length > 0
   return <div className="form">
+    <FactCheck rows={entry.review || []} />
+    {drawn && <>
     <div className="showcase-slides">
       {entry.files.map((name) => <a key={name} href={api.releaseWatchFile(entry.id, name, entry.version)} target="_blank" rel="noreferrer">
         <img src={api.releaseWatchFile(entry.id, name, entry.version)} alt={name} loading="lazy" /></a>)}
@@ -76,6 +147,7 @@ function ItemEditor({ entry, reactions, props, onChanged }) {
       {busy === 'face' && <span className="small muted">Drawing the new face…</span>}
     </div>
     <label>Caption<textarea rows={10} readOnly value={entry.caption} /></label>
+    </>}
     <details><summary>Edit the words</summary>
       <p className="small muted">The same checks run again: a number must still appear in an official quote.</p>
       {field('headline', 'Headline')}
@@ -90,12 +162,12 @@ function ItemEditor({ entry, reactions, props, onChanged }) {
     <details><summary>Sources ({item.sources.length})</summary>
       <ul className="small">{item.sources.map((s) => <li key={s.url}><a href={s.url} target="_blank" rel="noreferrer">{s.title || s.url}</a></li>)}</ul>
     </details>
-    <div className="row-btns">
+    {drawn && <div className="row-btns">
       <input value={url} placeholder="Link to the Instagram post" onChange={(e) => setUrl(e.target.value)} />
       <button className="btn ghost" disabled={!!busy} onClick={() => run('post', { url, status: 'published' })}>Mark posted</button>
       {entry.status === 'published' && <button className="btn ghost" disabled={!!busy}
         onClick={() => run('post', { status: 'rendered', url: '' })}>Not posted after all</button>}
-    </div>
+    </div>}
     {error && <div className="banner error">{error}</div>}
   </div>
 }
@@ -119,11 +191,14 @@ export default function ReleaseWatch() {
   const changed = (entry) => { setOpenId(entry.id); return load() }
   return <div className="form showcase">
     <h2>Release Watch</h2>
+    <Cadence cadence={data.cadence} />
     <p className="muted">{host ? host.name : 'Your host'} reacts to one AI release a day: a one-pager plus up to three
       detail pages and a caption. Every fact on the page is a quote from the maker's own blog, docs or model card.</p>
     <section className="card">
       <h3>Get today's release</h3>
-      <p className="small">ClipForge does not go online for this. Research it with an agent, then press Reload:</p>
+      <p className="small">ClipForge does not go online for this. Research it with an agent, then press Reload. The
+        agent first checks the rhythm above (one post a day at most, ideally every 1-3 days), then shows you a
+        shortlist and asks which release to post, then shows you every fact beside its official quote for your OK:</p>
       <ul className="small">
         <li><strong>Claude Code</strong>: open this project and type <code>/release-watch</code></li>
         <li><strong>Codex</strong>: ask it to "do the Release Watch research" (it follows AGENTS.md)</li>
@@ -133,8 +208,8 @@ export default function ReleaseWatch() {
       <div className="row-btns"><button className="btn ghost" onClick={load}>Reload</button></div>
       {error && <div className="banner error">{error}</div>}
     </section>
-    {open && open.files.length > 0 && open.item && <section className="card">
-      <div className="row-btns"><h3>{open.item.title}</h3><span className="muted">EP. {String(open.episode).padStart(3, '0')} · {STATUS[open.status]}</span>
+    {open && open.item && <section className="card">
+      <div className="row-btns"><h3>{open.item.title}</h3><span className="muted">{open.episode ? `EP. ${String(open.episode).padStart(3, '0')} · ` : ''}{STATUS[open.status]}</span>
         <button className="btn sm ghost" onClick={() => setOpenId(null)}>Close</button></div>
       <ItemEditor entry={open} reactions={data.reactions} props={data.props} onChanged={changed} />
     </section>}
@@ -148,7 +223,8 @@ export default function ReleaseWatch() {
           <td className="small">{e.ok ? STATUS[e.status] : 'Needs fixing'}
             {e.url && <> · <a href={e.url} target="_blank" rel="noreferrer">post</a></>}</td>
           <td className="row-btns">
-            {e.files.length > 0 && <button className="btn sm ghost" onClick={() => setOpenId(e.id)}>Open</button>}
+            {e.item && <button className="btn sm ghost" onClick={() => setOpenId(e.id)}>
+              {e.files.length ? 'Open' : 'Check facts'}</button>}
             {e.ok && e.status !== 'published' && <button className="btn sm ghost" disabled={!!drawing} onClick={() => draw(e.id)}>
               {drawing === e.id ? 'Drawing…' : e.files.length ? 'Draw again' : 'Draw pages'}</button>}
             {e.status !== 'published' && e.status !== 'skipped' && <button className="btn sm ghost"
@@ -159,6 +235,8 @@ export default function ReleaseWatch() {
         </tr>)}
       </tbody></table>
     </details>
+    <Backlog candidates={data.candidates} onChanged={load} />
+    <History history={data.history} />
     <SeriesSettings series={data.series} hosts={data.hosts} onSaved={load} />
   </div>
 }

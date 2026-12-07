@@ -51,7 +51,10 @@ PROPS = {"magnifier": ("🔍", "hand"), "calculator": ("🧮", "hand"), "money":
 LIMITS = {"title": 40, "maker": 40, "headline": 48, "quote": 90, "stat_value": 8, "stat_label": 16, "why": 90,
           "hype": 90, "local_text": 45, "local_label": 12, "clever": 90, "page_title": 40, "point": 140, "aside": 90,
           "evidence": 400, "hook": 125, "body": 600}
-MAX_AGE_DAYS = 14
+MAX_AGE_DAYS = 14  # an item / a backlog candidate older than this is no longer news
+SAME_MAKER_DAYS = 2  # a warning: the same maker posted this recently
+SHORTLIST_MAX = 6  # candidates the agent may add per run (it asks you to pick one)
+CANDIDATE_LIMITS = {"title": 60, "maker": 40, "pitch": 140}
 STATUSES = ("queued", "rendered", "published", "skipped")
 DEFAULT_SERIES = {"name": "GPU Uncle", "host": "gpu-uncle", "tagline": "Follow for daily AI bytes",
                   "signature": "Less hype. More bytes.", "gpu_test": "8GB GPU test"}
@@ -178,8 +181,43 @@ def _date(value) -> date | None:
         return None
 
 
-def check(item: dict, covered: dict[str, str] | None = None) -> list[dict]:
-    """Problems with an item: [{level: error|warning, field, message}]. Errors block drawing."""
+def same_title(title) -> str:
+    """"Qwen4-35B-A3B" and "Qwen 4 35B A3B" are the same release."""
+    return re.sub(r"[^a-z0-9]", "", str(title or "").lower())
+
+
+def same_url(url) -> str:
+    bare = re.sub(r"^https?://(www\.)?", "", str(url or "").strip().lower())
+    return re.split(r"[?#]", bare)[0].rstrip("/")
+
+
+def _primary(item: dict) -> str:
+    sources = item.get("sources") if isinstance(item.get("sources"), list) else []
+    first = sources[0] if sources and isinstance(sources[0], dict) else {}
+    return same_url(first.get("url") or item.get("url"))
+
+
+def repeat_of(item: dict, record: dict) -> str | None:
+    """The field that makes item a repeat of a posted record: same title, or the same main official page."""
+    if same_title(item.get("title")) and same_title(item.get("title")) == same_title(record.get("title")):
+        return "title"
+    primary = _primary(item)
+    if primary and primary == same_url(record.get("url_source") or (record.get("sources") or [""])[0]):
+        return "sources[0]"
+    return None
+
+
+def _posted_day(record: dict) -> date:
+    return date.fromtimestamp(record.get("published_at") or 0)
+
+
+def _days_ago(record: dict) -> int:
+    return (date.today() - _posted_day(record)).days
+
+
+def check(item: dict, covered: dict[str, str] | None = None, history: list[dict] | None = None) -> list[dict]:
+    """Problems with an item: [{level: error|warning, field, message}]. Errors block drawing. covered = other inbox
+    items' titles; history = everything posted (a repeat of either is an error)."""
     problems: list[dict] = []
 
     def error(field: str, message: str) -> None:
@@ -300,34 +338,47 @@ def check(item: dict, covered: dict[str, str] | None = None) -> list[dict]:
         problems.append({"level": "warning", "field": "clever",
                          "message": "no clever bit: say how it works when an official page explains it"})
     if covered and ident not in covered:
-        title = str(item.get("title", "")).strip().lower()
-        twin = next((other for other, name in covered.items() if name.strip().lower() == title), None)
+        title = same_title(item.get("title"))
+        twin = next((other for other, name in covered.items() if same_title(name) == title), None)
         if twin:
             error("title", f"already covered by {twin}")
+    for record in history if history is not None else []:
+        if record.get("id") == ident:
+            continue
+        twin = repeat_of(item, record)
+        if twin:
+            error(twin, f"already posted: {record.get('title')} ({_posted_day(record)}, {record.get('id')})")
+        elif record.get("maker") == item.get("maker") and _days_ago(record) <= SAME_MAKER_DAYS:
+            problems.append({"level": "warning", "field": "maker", "message":
+                             f"{record.get('maker')} was posted {_days_ago(record)} day(s) ago: vary the maker "
+                             "if another story is as good"})
     return problems
 
 
 # ------------------------------------------------------------------ catalog of posts
 
 def items() -> list[dict]:
-    """Every inbox item, newest first, with its problems and state."""
+    """Every inbox item, newest first, with its problems (repeats of other items and of the posted history
+    included), its fact review and state."""
     found, titles = [], {}
     for path in sorted(inbox().glob("*.json")):
         data = _read(path, None)
         if isinstance(data, dict):
             titles[str(data.get("id", path.stem))] = str(data.get("title", ""))
     state = _state()["items"]
+    posted = history()
     for path in sorted(inbox().glob("*.json"), reverse=True):
         data = _read(path, None)
         ident = data.get("id", path.stem) if isinstance(data, dict) else path.stem
         if isinstance(data, dict) and ident != path.stem:
             problems = [{"level": "error", "field": "id", "message": f"the file must be named {ident}.json"}]
         else:
-            problems = check(data, {k: v for k, v in titles.items() if k != ident})
+            problems = check(data, {k: v for k, v in titles.items() if k != ident}, posted)
         saved = {"status": "queued", "episode": None, "files": [], "caption": "", "url": "", "version": 0,
                  **state.get(ident, {})}
         found.append({"id": ident, "item": data if isinstance(data, dict) else None, "problems": problems,
-                      "ok": not any(p["level"] == "error" for p in problems), **saved})
+                      "ok": not any(p["level"] == "error" for p in problems),
+                      "review": review(data) if isinstance(data, dict) else [], **saved})
     return found
 
 
@@ -339,8 +390,235 @@ def get(ident: str) -> dict:
 
 
 def covered() -> list[str]:
-    """What the research must not repeat: every item's id, title and status."""
-    return [f"{entry['id']} · {(entry['item'] or {}).get('title', '?')} · {entry['status']}" for entry in items()]
+    """What the research must not repeat: everything posted (even when its inbox file is gone) + every inbox item."""
+    lines = [f"posted {_posted_day(r)} · {r.get('title')} · {r.get('maker')} · {r.get('url_source', '')}"
+             for r in history()]
+    posted = {r.get("id") for r in history()}
+    lines += [f"{entry['id']} · {(entry['item'] or {}).get('title', '?')} · {entry['status']}"
+              for entry in items() if entry["id"] not in posted]
+    return lines
+
+
+# ------------------------------------------------------------------ what was posted (never repeated)
+
+def _record(ident: str, item: dict, saved: dict) -> dict:
+    sources = [s.get("url", "") for s in item.get("sources", []) if isinstance(s, dict)]
+    return {"id": ident, "title": item.get("title", ""), "maker": item.get("maker", ""), "kind": item.get("kind", ""),
+            "headline": item.get("headline", ""), "released": item.get("released", ""),
+            "published_at": saved.get("published_at") or round(time.time()), "url": saved.get("url", ""),
+            "episode": saved.get("episode"), "url_source": sources[0] if sources else "", "sources": sources}
+
+
+def history() -> list[dict]:
+    """Every post you marked posted, newest first: data/release_watch/history.json. Records stay when the inbox file
+    or the pages are deleted. Posts marked before the history existed are added from state.json once."""
+    with _lock:
+        records = _read(folder() / "history.json", [])
+        known = {r.get("id") for r in records}
+        added = False
+        for ident, saved in _state()["items"].items():
+            if saved.get("status") == "published" and ident not in known:
+                item = _read(inbox() / f"{ident}.json", None)
+                if isinstance(item, dict):
+                    records.append(_record(ident, item, saved))
+                    added = True
+        if added:
+            _write(folder() / "history.json", records)
+    return sorted(records, key=lambda r: r.get("published_at") or 0, reverse=True)
+
+
+def _remember(ident: str, posted: bool) -> None:
+    """Add / update (posted) or remove (marked not posted after all) an item's history record."""
+    with _lock:
+        records = [r for r in _read(folder() / "history.json", []) if r.get("id") != ident]
+        if posted:
+            item = _read(inbox() / f"{ident}.json", None)
+            if isinstance(item, dict):
+                records.append(_record(ident, item, _state()["items"].get(ident, {})))
+        _write(folder() / "history.json", records)
+
+
+# ------------------------------------------------------------------ the shortlist you pick from (backlog)
+
+def check_candidate(candidate: dict, posted: list[dict] | None = None, taken: list[dict] | None = None) -> list[str]:
+    """Problems with one shortlist entry (empty = fine)."""
+    if not isinstance(candidate, dict):
+        return ["not a JSON object"]
+    problems = []
+    for key, limit in CANDIDATE_LIMITS.items():
+        value = candidate.get(key)
+        if not isinstance(value, str) or not value.strip():
+            problems.append(f"{key}: missing")
+        elif len(value) > limit:
+            problems.append(f"{key}: {len(value)} characters, at most {limit}")
+    if candidate.get("kind") not in KINDS:
+        problems.append(f"kind: one of {', '.join(KINDS)}")
+    released = _date(candidate.get("released"))
+    if released is None:
+        problems.append("released: YYYY-MM-DD")
+    elif (date.today() - released).days > MAX_AGE_DAYS:
+        problems.append(f"released: more than {MAX_AGE_DAYS} days ago, no longer news")
+    if not publisher_of(candidate.get("url")):
+        problems.append(f"url: not an approved official source: {candidate.get('url')!r}")
+    for record in posted or []:
+        if repeat_of(candidate, record):
+            problems.append(f"already posted: {record.get('title')} ({_posted_day(record)})")
+    for item in taken or []:
+        if same_title(item.get("title")) == same_title(candidate.get("title")):
+            problems.append(f"already in the inbox: {item.get('id')}")
+    return problems
+
+
+def candidates(include_closed: bool = False) -> list[dict]:
+    """The backlog: releases the agent found that you did not pick yet. Fresh (≤ MAX_AGE_DAYS since release), not
+    posted, not in the inbox; newest release first. include_closed adds dropped / taken / stale ones."""
+    saved = _read(folder() / "candidates.json", [])
+    posted = history()
+    inboxed = [e["item"] for e in items() if e["item"]]
+    shown = []
+    for candidate in saved:
+        released = _date(candidate.get("released"))
+        state = candidate.get("status", "open")
+        if any(same_title(i.get("title")) == same_title(candidate.get("title")) for i in inboxed):
+            state = "taken"
+        elif any(repeat_of(candidate, r) for r in posted):
+            state = "posted"
+        elif released is None or (date.today() - released).days > MAX_AGE_DAYS:
+            state = "stale"
+        if state == "open" or include_closed:
+            shown.append({**candidate, "status": state})
+    return sorted(shown, key=lambda c: (c.get("released") or "", c.get("found_at") or ""), reverse=True)
+
+
+def add_shortlist(entries: list, researched_by: str = "") -> tuple[list[dict], list[str]]:
+    """The agent's shortlist → the backlog. Returns (added or refreshed, problems per refused entry)."""
+    if not isinstance(entries, list) or not entries:
+        return [], ["the shortlist must be a JSON list of candidates"]
+    if len(entries) > SHORTLIST_MAX:
+        return [], [f"at most {SHORTLIST_MAX} candidates per shortlist"]
+    posted = history()
+    taken = [e["item"] for e in items() if e["item"]]
+    added, refused = [], []
+    with _lock:
+        saved = _read(folder() / "candidates.json", [])
+        for k, entry in enumerate(entries):
+            problems = check_candidate(entry, posted, taken)
+            if problems:
+                refused.append(f"[{k}] {entry.get('title') if isinstance(entry, dict) else ''}: " + "; ".join(problems))
+                continue
+            record = {key: str(entry[key]).strip() for key in ("title", "maker", "kind", "released", "url", "pitch")}
+            record["cid"] = re.sub(r"[^a-z0-9]+", "-", record["title"].lower()).strip("-")[:60] or f"c{k}"
+            old = next((c for c in saved if same_title(c.get("title")) == same_title(record["title"])), None)
+            if old is not None:
+                if old.get("status") == "dropped":
+                    refused.append(f"[{k}] {record['title']}: you dropped it before")
+                    continue
+                old.update({**record, "cid": old.get("cid", record["cid"])})
+                added.append(old)
+            else:
+                record.update(status="open", found_at=date.today().isoformat(), found_by=researched_by)
+                saved.append(record)
+                added.append(record)
+        cutoff = date.today().toordinal() - 2 * MAX_AGE_DAYS  # forget long-gone candidates
+        saved = [c for c in saved if (_date(c.get("released")) or date.today()).toordinal() >= cutoff]
+        _write(folder() / "candidates.json", saved)
+    return added, refused
+
+
+def set_candidate(cid: str, status: str) -> dict:
+    if status not in ("open", "dropped"):
+        raise ValueError("open or dropped")
+    with _lock:
+        saved = _read(folder() / "candidates.json", [])
+        for candidate in saved:
+            if candidate.get("cid") == cid:
+                candidate["status"] = status
+                _write(folder() / "candidates.json", saved)
+                return candidate
+    raise KeyError(cid)
+
+
+# ------------------------------------------------------------------ how often you post
+
+def cadence() -> dict:
+    """Aim: one post a day at most, ideally every 1-3 days. next = research (go ahead) | post_waiting (an item is
+    drawn or queued but not posted: post or skip it first) | done_today (you posted today)."""
+    posted = history()
+    last = posted[0] if posted else None
+    waiting = [{"id": e["id"], "title": (e["item"] or {}).get("title", e["id"]), "status": e["status"]}
+               for e in items() if e["status"] in ("queued", "rendered")]
+    backlog = len(candidates())
+    days = _days_ago(last) if last else None
+    if days == 0:
+        nxt, message = "done_today", "You posted today. Next research tomorrow."
+    elif waiting:
+        nxt = "post_waiting"
+        message = f"{len(waiting)} item(s) waiting: post or skip {waiting[0]['title']} before researching another."
+    elif days is None:
+        nxt, message = "research", "Nothing posted yet: research the first one."
+    else:
+        nxt = "research"
+        message = f"Last post {days} day(s) ago." + (" Overdue: aim for one every 1-3 days." if days > 3 else "")
+    return {"next": nxt, "message": message, "days_since": days, "backlog": backlog, "waiting": waiting,
+            "last": {"id": last["id"], "title": last["title"], "day": _posted_day(last).isoformat(),
+                     "url": last.get("url", "")} if last else None}
+
+
+# ------------------------------------------------------------------ what you validate before drawing
+
+def review(item: dict) -> list[dict]:
+    """Every fact shown, next to the verbatim quote and the page it comes from: [{field, shown, evidence, url,
+    source}]; then the lines in the host's / caption's voice that need no quote (shown without evidence)."""
+    sources = item.get("sources") if isinstance(item.get("sources"), list) else []
+
+    def row(field: str, shown: str, entry) -> dict:
+        entry = entry if isinstance(entry, dict) else {}
+        index = entry.get("source")
+        source = sources[index] if isinstance(index, int) and 0 <= index < len(sources) else {}
+        source = source if isinstance(source, dict) else {}
+        return {"field": field, "shown": shown.strip(), "evidence": entry.get("evidence", ""),
+                "url": source.get("url", ""), "source": source.get("title", "")}
+
+    rows = []
+    for k, stat in enumerate(item.get("stats") or []):
+        if isinstance(stat, dict):
+            rows.append(row(f"Number {k + 1}", f"{stat.get('value', '')} {stat.get('label', '')}", stat))
+    clever = item.get("clever")
+    if isinstance(clever, dict):
+        rows.append(row("The clever bit", str(clever.get("text", "")), clever))
+    local = item.get("local") if isinstance(item.get("local"), dict) else {}
+    rows.append(row("GPU test", f"{local.get('label') or VERDICTS.get(local.get('verdict'), '')}: "
+                                f"{local.get('text', '')}", local))
+    for p, page in enumerate(item.get("pages") or []):
+        if isinstance(page, dict):
+            for k, point in enumerate(page.get("points") or []):
+                if isinstance(point, dict):
+                    rows.append(row(f"Page {p + 2} · {page.get('title', '')} · {k + 1}", str(point.get("text", "")),
+                                    point))
+    hype = item.get("hype_check") if isinstance(item.get("hype_check"), dict) else {}
+    caption_words = item.get("caption") if isinstance(item.get("caption"), dict) else {}
+    for field, shown in (("Headline", item.get("headline")), ("His line", item.get("quote")),
+                         ("Why care?", item.get("why")), (f"Hype check ({hype.get('level', '?')})", hype.get("text")),
+                         ("Caption hook", caption_words.get("hook")), ("Caption body", caption_words.get("body"))):
+        rows.append({"field": field, "shown": str(shown or ""), "evidence": "", "url": "", "source": ""})
+    return rows
+
+
+def review_text(item: dict) -> str:
+    """review() as Markdown, for the agent to show you before it hands the item over."""
+    lines = [f"**{item.get('title')}** by {item.get('maker')} ({item.get('kind')}, released {item.get('released')})",
+             "", "| Shown on the page | Official quote | Source |", "|---|---|---|"]
+
+    def clean(text) -> str:
+        return re.sub(r"\s*\n\s*", " / ", str(text)).replace("|", "/")
+
+    for r in review(item):
+        if r["evidence"]:
+            lines.append(f"| **{r['field']}**: {clean(r['shown'])} | \"{clean(r['evidence'])}\" | "
+                         f"[{clean(r['source'] or 'page')}]({r['url']}) |")
+    lines += ["", "Lines in GPU Uncle's voice (numbers in them are checked against the quotes):"]
+    lines += [f"- **{r['field']}**: {clean(r['shown'])}" for r in review(item) if not r["evidence"] and r["shown"]]
+    return "\n".join(lines)
 
 
 # ------------------------------------------------------------------ drawing (retro comic: cream, navy ink, outlines,
@@ -907,41 +1185,78 @@ def edit(ident: str, patch: dict) -> dict:
         fields["url"] = str(patch["url"] or "").strip()[:500]
         if fields["url"] and entry["files"]:
             fields["status"] = "published"
-    if fields.get("status") == "published":
+    if fields.get("status") == "published" and entry["status"] != "published":
         fields["published_at"] = round(time.time())
     if fields:
         _store(ident, **fields)
+        posted = fields.get("status", entry["status"]) == "published"
+        if posted or entry["status"] == "published":
+            _remember(ident, posted)  # the history: added, updated (a new link) or removed (not posted after all)
+    elif words and entry["status"] == "published":
+        _remember(ident, True)
     return get(ident)
 
 
 # ------------------------------------------------------------------ the research procedure's commands
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Release Watch: check a researched item / list what is covered")
-    parser.add_argument("--check", metavar="FILE", help="check an item JSON (exit 1 on errors)")
-    parser.add_argument("--covered", action="store_true", help="list items already in the inbox")
+    parser = argparse.ArgumentParser(description="Release Watch: the research procedure's commands")
+    parser.add_argument("--status", action="store_true", help="last post, items waiting, backlog: may I research?")
+    parser.add_argument("--covered", action="store_true", help="everything posted or in the inbox: never repeat it")
+    parser.add_argument("--backlog", action="store_true", help="candidates found earlier and not picked yet")
     parser.add_argument("--sources", action="store_true", help="list the approved publishers")
+    parser.add_argument("--shortlist", metavar="FILE", help="add a JSON list of candidates to the backlog")
+    parser.add_argument("--by", default="", help="who researched (claude-code | codex), with --shortlist")
+    parser.add_argument("--check", metavar="FILE", help="check an item JSON (exit 1 on errors)")
+    parser.add_argument("--review", metavar="FILE", help="print an item's facts beside their quotes, for the user")
     args = parser.parse_args(argv)
+    code = 0
+    if args.status:
+        status = cadence()
+        last = status["last"]
+        print(f"next: {status['next']}")
+        print(status["message"])
+        print(f"last post: {last['day']} · {last['title']}" if last else "last post: none")
+        for waiting in status["waiting"]:
+            print(f"waiting: {waiting['id']} · {waiting['title']} · {waiting['status']}")
+        print(f"backlog: {status['backlog']} candidate(s) (--backlog)")
     if args.covered:
         print("\n".join(covered()) or "nothing yet")
+    if args.backlog:
+        for c in candidates():
+            print(f"{c['cid']} · {c['title']} · {c['maker']} · {c['kind']} · released {c['released']} · {c['url']}"
+                  f"\n    {c['pitch']}")
+        if not candidates():
+            print("backlog empty")
     if args.sources:
         for publisher in publishers():
             print(f"{publisher['name']}: {', '.join(publisher['prefixes'])}")
-    if args.check:
-        path = Path(args.check)
-        data = _read(path, None)
-        if data is None:
-            print(f"error: {path} is not valid JSON")
+    if args.shortlist:
+        data = _read(Path(args.shortlist), None)
+        added, refused = add_shortlist(data if data is not None else "", args.by)
+        for candidate in added:
+            print(f"added: {candidate['cid']} · {candidate['title']}")
+        for problem in refused:
+            print(f"refused: {problem}")
+        code = 1 if refused and not added else code
+    for path, mode in ((args.check, "check"), (args.review, "review")):
+        if not path:
+            continue
+        data = _read(Path(path), None)
+        if not isinstance(data, dict):
+            print(f"error: {path} is not a JSON object")
             return 1
+        if mode == "review":
+            print(review_text(data))
+            continue
         titles = {e["id"]: (e["item"] or {}).get("title", "") for e in items() if e["id"] != data.get("id")}
-        problems = check(data, titles)
+        problems = check(data, titles, history())
         for problem in problems:
             print(f"{problem['level']}: {problem['field']}: {problem['message']}")
-        if not any(p["level"] == "error" for p in problems):
-            print(f"ok: {data.get('id')} — save it as {inbox() / (str(data.get('id')) + '.json')}")
-            return 0
-        return 1
-    return 0
+        if any(p["level"] == "error" for p in problems):
+            return 1
+        print(f"ok: {data.get('id')} — save it as {inbox() / (str(data.get('id')) + '.json')}")
+    return code
 
 
 if __name__ == "__main__":

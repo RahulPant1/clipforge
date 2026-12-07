@@ -19,6 +19,10 @@ class SeriesBody(BaseModel):
     gpu_test: str | None = None
 
 
+class CandidatePatch(BaseModel):
+    status: str
+
+
 class ItemPatch(BaseModel):
     status: str | None = None
     url: str | None = None
@@ -46,7 +50,17 @@ def router(s: Services) -> APIRouter:
         return {"series": release_watch.series(), "items": release_watch.items(), "hosts": showcase.host_choices(),
                 "reactions": list(release_watch.REACTIONS),
                 "props": {name: char for name, (char, _) in release_watch.PROPS.items()},
-                "inbox": str(release_watch.inbox())}
+                "inbox": str(release_watch.inbox()), "history": release_watch.history(),
+                "candidates": release_watch.candidates(), "cadence": release_watch.cadence()}
+
+    @router.patch("/api/release-watch/candidates/{cid}")
+    def patch_candidate(cid: str, body: CandidatePatch) -> dict:
+        try:
+            return release_watch.set_candidate(cid, body.status)
+        except KeyError:
+            raise HTTPException(404, "No such candidate in the backlog") from None
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
 
     @router.put("/api/release-watch/series")
     def put_series(body: SeriesBody) -> dict:

@@ -611,10 +611,22 @@ reads top to bottom:
 - the sources, with "Less hype. More bytes." in the footer
 
 - **The research happens outside ClipForge.** In Claude Code, type `/release-watch` in this project. In Codex, ask
-  it to "do the Release Watch research". Both follow docs/release-watch-research.md: the last week's releases,
-  ONE story, only pages on the approved list (backend/app/release_sources.json: the makers' own blogs, docs, model
-  cards and GitHub / Hugging Face orgs; edit the list to add a maker). The agent saves one file in
-  backend/data/release_watch/inbox/ and stops. Then press **Reload**.
+  it to "do the Release Watch research". Both follow docs/release-watch-research.md and only use pages on the
+  approved list (backend/app/release_sources.json: the makers' own blogs, docs, model cards and GitHub / Hugging Face
+  orgs; edit the list to add a maker). A run goes like this:
+  1. **Rhythm.** The aim is one post a day at most, ideally one every 1-3 days. The banner at the top says where you
+     are. The agent stops when an item is still waiting to be posted or skipped, or when you already posted today,
+     unless you tell it to go on.
+  2. **You pick the story.** The agent ranks 2-6 releases from the last week (models, agents, tools, updates) and
+     asks which ONE to post, with its recommendation. The others go into the **Backlog** and are offered again on the
+     next days. **Drop** the ones you never want; they also disappear 14 days after release.
+  3. **You check the facts.** The agent writes the item and shows you every fact beside its official quote and link,
+     then the headline, his line and the caption. Ask for changes until you approve. The same table is under **Check
+     facts** on each inbox item.
+  4. Press **Reload**: the item is in the inbox, ready to draw.
+- **Never repeated.** **Posted** lists everything you marked posted (date, episode, link to the post). The agent
+  reads it before searching, and the checker refuses an item with the same name (any spelling) or the same main
+  official page, even after the inbox file was deleted. **Not posted after all** takes it off the list.
 - **Checked before drawing.** Each highlight, detail point and laptop verdict quotes its official page word for
   word, and every number shown must be in that quote. Numbers in his line, the why, the hype check and the caption
   must be in some quote. A non-official link, a number nobody published, a text too long or a release already

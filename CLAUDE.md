@@ -656,7 +656,9 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         is wiped off was on them since their first shot / last clean; "Tiko's face" = Tiko; brief_states()
                         when no line/action says one. story.same_props: one phrase per object (same object words);
                         show_ending() re-applies the brief's ending after coverage (holder in the last 2 shots; brief's
-                        last sentence when check_brief gives no object), then fill_props again ("Cake Surprise" 2026-12-07)
+                        last sentence when check_brief gives no object; check_brief's ending = {event, object,
+                        in_last_lines}, all required: an optional top-level ending_object was skipped and its NAME
+                        written as the event on every cake draft, 0/9 → 9/9 grounded; story._field drops echoed names), then fill_props again ("Cake Surprise" 2026-12-07)
                         paint(): seeded per character+state (same marks every shot), only inside the alpha, face =
                         face_box() from the mouth mark (the head square took in Tiko's scarf), eyes excluded (YuNet
                         eyes at 0.62× their distance — cartoon eyes are big; else estimated from the mouth mark),

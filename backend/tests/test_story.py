@@ -192,8 +192,9 @@ def test_the_brief_ending_object_is_shown_and_held_in_the_last_shot():
     character the ending names."""
     class Checker:
         def chat_json(self, prompt, schema, **kwargs):
-            return {"beats": [], "ending": {"event": "Tiko holds the lopsided cake", "in_last_lines": True},
-                    "in_order": True, "ending_object": "**the lopsided cake**"}
+            assert schema["properties"]["ending"]["required"] == ["event", "object", "in_last_lines"]
+            return {"beats": [], "ending": {"event": "Tiko holds the lopsided cake", "in_last_lines": True,
+                                            "object": "**the lopsided cake**"}, "in_order": True}
 
     brief = "Zara and Tiko bake. It ends with Tiko proudly holding the lopsided cake."
     missing, ending = story.check_brief(brief, "A.\nB.", Checker())
@@ -339,6 +340,27 @@ def test_the_ending_survives_coverage():
     alone = story.show_ending(plan[:1], ending, brief, names)
     assert alone[0].props == [cake] and "holds" not in alone[0].action
     assert story.show_ending(plan, {}, "Zara and Tiko laugh together.", names) is plan  # no object at the end
+
+
+def test_a_field_name_echoed_back_is_no_ending():
+    """With the object an optional top-level field, qwen3:8b left it out and answered ending.event = "ending_object"
+    on every cake draft. The object now sits in the required ending; a field name given back counts as nothing."""
+    class Checker:
+        def __init__(self, ending):
+            self.ending = ending
+
+        def chat_json(self, prompt, schema, **kwargs):
+            return {"beats": [], "ending": self.ending, "in_order": True}
+
+    brief = "Tiko bakes a cake. Tiko proudly holds up the lopsided cake."
+    _, ending = story.check_brief(brief, "A.\nB.", Checker({"event": "ending_object", "object": "object",
+                                                              "in_last_lines": True}))
+    assert ending == {"object": "", "event": ""}
+    missing, ending = story.check_brief(brief, "A.\nB.", Checker({"event": " Ending Object. ", "object": "none",
+                                                                    "in_last_lines": False}))
+    assert ending == {"object": "", "event": ""} and missing == []  # no "the ending (ending_object)" rewrite note
+    _, ending = story.check_brief(brief, "A.\nB.", Checker("the cake"))  # malformed ending: nothing, no crash
+    assert ending == {"object": "", "event": ""}
 
 
 def test_the_ending_comes_from_the_brief_when_the_checker_gives_no_object():

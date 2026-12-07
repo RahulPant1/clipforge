@@ -357,10 +357,11 @@ BEAT_SCHEMA = {"type": "object", "required": ["beats", "ending", "in_order"], "p
     "beats": {"type": "array", "minItems": 1, "maxItems": 5, "items": {
         "type": "object", "required": ["event", "happens"],
         "properties": {"event": {"type": "string"}, "happens": {"type": "boolean"}}}},
-    "ending": {"type": "object", "required": ["event", "in_last_lines"],
-               "properties": {"event": {"type": "string"}, "in_last_lines": {"type": "boolean"}}},
-    "in_order": {"type": "boolean"},
-    "ending_object": {"type": "string", "maxLength": 60}}}
+    "ending": {"type": "object", "required": ["event", "object", "in_last_lines"],
+               "properties": {"event": {"type": "string"}, "object": {"type": "string", "maxLength": 60},
+                              "in_last_lines": {"type": "boolean"}}},
+    "in_order": {"type": "boolean"}}}
+FIELD_NAMES = {"event", "object", "ending", "ending_object", "in_last_lines", "beats", "none", "n/a", "null"}
 
 
 def repeats(text: str) -> list[str]:
@@ -388,11 +389,12 @@ def check_brief(brief: str, text: str, llm: LLM) -> tuple[list[str], dict]:
     numbered = "\n".join(f"{i + 1}. {line}" for i, line in enumerate(lines))
     prompt = ("Check a short dialogue against its brief. List the 2-5 concrete events the brief asks for, in order, "
               "and for each answer whether the dialogue makes it happen (a line says or clearly shows it). Then name "
-              f"the brief's ENDING (how it says the scene ends) and answer whether it happens in the last two lines "
-              f"({max(1, len(lines) - 1)}-{len(lines)}). Then answer whether the events happen in the brief's order. "
-              "Be strict: a hint, a different event or the right event in the wrong place does not count. "
-              "ending_object = the one physical object the brief's ending is about, as a short noun phrase with the "
-              "look the brief gives it (\"the birthday cake\"), or \"\" when the ending has no object.\n"
+              "the brief's ENDING: ending.event = how the brief says the scene ends, in the brief's words; "
+              "ending.object = the one physical thing that ending shows, a short noun phrase with the look the brief "
+              "gives it (\"the lopsided cake\"), or \"\" when the ending shows no object; ending.in_last_lines = "
+              f"whether the ending happens in the last two lines ({max(1, len(lines) - 1)}-{len(lines)}). Then "
+              "answer whether the events happen in the brief's order. Be strict: a hint, a different event or the "
+              "right event in the wrong place does not count.\n"
               f"BRIEF: {brief}\nDIALOGUE:\n{numbered}")
     try:
         answer = llm.chat_json(prompt, BEAT_SCHEMA, temperature=0.1, think=settings.content_think)
@@ -401,19 +403,26 @@ def check_brief(brief: str, text: str, llm: LLM) -> tuple[list[str], dict]:
         missing = [str(beat["event"]).strip() for beat in answer.get("beats") or []
                    if isinstance(beat, dict) and beat.get("happens") is False and str(beat.get("event", "")).strip()]
         ending = answer.get("ending")
-        if isinstance(ending, dict) and ending.get("in_last_lines") is False and str(ending.get("event", "")).strip():
-            missing.append(f"the ending ({str(ending['event']).strip()}) must happen in the LAST two lines")
+        if isinstance(ending, dict) and ending.get("in_last_lines") is False and _field(ending.get("event")):
+            missing.append(f"the ending ({_field(ending['event'])}) must happen in the LAST two lines")
         if answer.get("in_order") is False:
             missing.append("the brief's events must happen in the brief's order")
-        thing = str(answer.get("ending_object") or "").strip()
-        event = str(ending.get("event") or "").strip() if isinstance(ending, dict) else ""
+        ending = ending if isinstance(ending, dict) else {}
+        thing, event = (_field(ending.get(key)) for key in ("object", "event"))
         return missing, {"object": thing, "event": event}
     except Exception:  # the check is advice; a failure must not stop the story
         return [], {}
 
 
+def _field(value) -> str:
+    """A model's text field, "" when it is empty or only echoes a field name: with the object an optional top-level
+    "ending_object", qwen3:8b left it out and wrote "ending_object" as the ending event, every run (Cake Surprise)."""
+    text = re.sub(r"\s+", " ", str(value or "")).strip(" .,\"'")
+    return "" if text.lower().replace(" ", "_") in FIELD_NAMES else text
+
+
 def ensure_ending(result: dict, ending: dict, brief: str, ids: list[str]) -> dict:
-    """The brief's last image on screen: the object its ending is about (ending_object, said in the brief) is shown
+    """The brief's last image on screen: the object its ending is about (ending.object, said in the brief) is shown
     in the story's last shot — the story's own phrase for it when it already has one, else the brief's — and when
     the ending event has a character holding it ("Tiko holds the cake"), the last shot's action says so (looks.held
     puts it in their hands). "Cake Chaos" ended without the cake on screen. Changes `result` in place; the ending is
@@ -441,7 +450,7 @@ def show_ending(plan: list[Shot], ending: dict | None, brief: str, names: dict[s
     thing = re.sub(r"\s+", " ", re.sub(r"[*_`#\"]+", "", str(ending.get("object") or ""))).strip(" .,")[:60]
     event = str(ending.get("event") or "")
     known = [prop for shot in plan for prop in shot.props]
-    if not thing or not grounded([thing], brief):  # the checker gave no object ("Cake Trap": "ending_object")
+    if not thing or not grounded([thing], brief):  # the checker named no object the brief says
         thing, event = _brief_ending(brief, known)
     if not thing or not plan:
         return plan

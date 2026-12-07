@@ -97,7 +97,16 @@ def mouth_open(v, delta):  # lip_variation_three
 # -------------------------------------------------------------------------------------------------------------------
 
 
-EDITS = {"smile": smile, "wink": wink, "eyebrow": eyebrow, "pursing": pursing, "grin": grin, "mouth_open": mouth_open}
+def eyes(v, delta):  # both eyelids, v > 0 = closing (the blink in talk_worker.py; ~14 = shut)
+    delta[0, 11, 1] += v * 0.001
+    delta[0, 13, 1] += v * -0.0003
+    delta[0, 15, 1] += v * 0.001
+    delta[0, 16, 1] += v * -0.0003
+    return delta
+
+
+EDITS = {"smile": smile, "wink": wink, "eyebrow": eyebrow, "pursing": pursing, "grin": grin, "mouth_open": mouth_open,
+         "eyes": eyes}
 
 
 def load(root: Path):

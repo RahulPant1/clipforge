@@ -11,6 +11,7 @@ import StoryStudio from './components/StoryStudio.jsx'
 import CharacterStudio from './components/CharacterStudio.jsx'
 import ExplainerStudio from './components/ExplainerStudio.jsx'
 import Showcase from './components/Showcase.jsx'
+import ReleaseWatch from './components/ReleaseWatch.jsx'
 import VoiceLab from './components/VoiceLab.jsx'
 import RevoicePanel from './components/RevoicePanel.jsx'
 import ScriptShort from './components/ScriptShort.jsx'
@@ -32,11 +33,12 @@ const STORY = 'story'
 const CHARACTERS = 'characters'
 const EXPLAINER = 'explainer'
 const SHOWCASE = 'showcase'
+const RELEASE_WATCH = 'release-watch'
 const ACTIVITY = 'activity'
 const READY = 'ready'
 const IDEA = 'idea'
 const LEARN_VIDEO = 'learn-video'
-const creationPages = [null, VIDEO_SHORTS, REVOICE, SCRIPT_SHORT, LEARN_VIDEO, EXPLAINER, IDEA, SHOWCASE]
+const creationPages = [null, VIDEO_SHORTS, REVOICE, SCRIPT_SHORT, LEARN_VIDEO, EXPLAINER, IDEA, SHOWCASE, RELEASE_WATCH]
 
 const STORY_BUSY = ['queued', 'running', 'editing']
 
@@ -80,6 +82,11 @@ function CreateHome({ onChoose, jobs, onDelete, onDraft, onStory, showCreate }) 
       <button className="card create-path" onClick={() => onChoose(SHOWCASE)}>
         <strong>Daily tool post</strong>
         <span>A character introduces one ClipForge tool a day: six Instagram slides and a caption.</span>
+      </button>
+      <button className="card create-path" onClick={() => onChoose(RELEASE_WATCH)}>
+        <strong>Release Watch</strong>
+        <span>GPU Uncle reacts to one AI release a day: a one-pager from official sources, researched by Claude Code
+          or Codex.</span>
       </button>
     </div>
     <p className="small muted">Or open one directly:{' '}
@@ -288,6 +295,8 @@ export default function App() {
             <CharacterStudio />
           ) : selectedId === SHOWCASE ? (
             <Showcase />
+          ) : selectedId === RELEASE_WATCH ? (
+            <ReleaseWatch />
           ) : selectedId === EXPLAINER ? (
             <ExplainerStudio seed={seed?.format === 'explainer' ? seed : null} />
           ) : selectedId === VOICE ? (

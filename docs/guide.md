@@ -596,6 +596,36 @@ tool a day in six Instagram slides (1080x1350) plus a caption to paste.
 - Edit the words and **Redraw the slides** (no model, a second or so). **Download slides + caption** gets a zip;
   **Copy caption**; paste the post's link and **Mark posted**. Posting stays manual.
 
+## Release Watch
+
+Projects → **Release Watch**: GPU Uncle (a design character; Series settings → Host) reacts to one AI release a day.
+You get a one-pager (1080x1350) in a retro comic style plus up to three detail pages and a caption. The one-pager
+reads top to bottom:
+- a headline written for that release, with the model name under it
+- GPU Uncle (his face and what he holds fit the news) and his line in a speech bubble
+- three numbers, rounded for reading (1M, not 1,048,576)
+- **The clever bit**: how it works in one sentence, with a small illustration
+- **Why care?**
+- **Hype check**: exactly what is still unproven. The colour shows solid, mixed or unproven.
+- the **8GB GPU test**: runs, with tricks, or too big
+- the sources, with "Less hype. More bytes." in the footer
+
+- **The research happens outside ClipForge.** In Claude Code, type `/release-watch` in this project. In Codex, ask
+  it to "do the Release Watch research". Both follow docs/release-watch-research.md: the last week's releases,
+  ONE story, only pages on the approved list (backend/app/release_sources.json: the makers' own blogs, docs, model
+  cards and GitHub / Hugging Face orgs; edit the list to add a maker). The agent saves one file in
+  backend/data/release_watch/inbox/ and stops. Then press **Reload**.
+- **Checked before drawing.** Each highlight, detail point and laptop verdict quotes its official page word for
+  word, and every number shown must be in that quote. Numbers in his line, the why, the hype check and the caption
+  must be in some quote. A non-official link, a number nobody published, a text too long or a release already
+  covered shows under the item as **Needs fixing**, and it can't be drawn until the agent fixes it.
+- **Draw pages** takes about a second, or ~10 s the first time he makes a new face (LivePortrait). His face
+  follows the item's reaction: excited, happy, shocked, sly, suspicious, unimpressed, confused or sleepy. Change it
+  with **Face**, and what he holds up (🔍, 🧮, 💸, 🎉, 💤 …) with **Holds**.
+- Edit the headline, his line, the why, the hype check or the caption under **Edit the words**. The same checks run again. Then
+  **Download pages + caption**, **Copy caption**, paste the post's link and **Mark posted**, or **Skip** an item.
+  Episode numbers count up as items are first drawn. Posting stays manual.
+
 ## Housekeeping
 - **Report a problem:** failed jobs, stories, edits, explainers, recordings and character steps show a **Report a
   problem** link (stories always have one). It downloads a small zip: the item's settings, progress, errors and

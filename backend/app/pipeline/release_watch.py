@@ -1,0 +1,949 @@
+"""Release Watch: a daily AI release one-pager (1080x1350, + up to 3 detail pages) hosted by a design character
+(GPU Uncle), from research done OUTSIDE the app.
+
+ClipForge stays local: the online research is run by Claude Code (/release-watch skill) or Codex, following
+docs/release-watch-research.md, and lands as one JSON file per post in data/release_watch/inbox/. This module only
+checks and draws it:
+- check(item) → problems. Errors block drawing: every source must be an approved official page (app/
+  release_sources.json, prefix match), every stat / detail point / laptop verdict carries a source and a verbatim
+  evidence quote, and every number it shows must appear in that quote; numbers in the host's line, "why" and the hype
+  check must appear in some evidence. Lengths are refused, never cut (the researcher fixes them).
+- render() → page_1.png (the one-pager: header, host + speech bubble, What's new tiles, Why should you care, Hype
+  check, Will it run on my laptop?, source footer) + page_2..4 for the item's detail pages. Host = showcase.
+  host_image (the design's own cut-out, LivePortrait face when installed).
+- caption = the researcher's hook/body + the laptop verdict + the sources + ≤ 5 hashtags.
+State (episode number, status queued → rendered → published | skipped, url) in data/release_watch/state.json.
+`python -m app.pipeline.release_watch --check FILE` / `--covered` are what the research procedure runs.
+"""
+import argparse
+import json
+import math
+import re
+import sys
+import threading
+import time
+from datetime import date
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+
+from ..config import settings
+from ..files import atomic_output
+from . import carousel, emoji, showcase
+from .content import IG_MAX_HASHTAGS, norm_tags
+
+W, H, M = 1080, 1350, 40
+SOURCES = Path(__file__).resolve().parents[1] / "release_sources.json"
+SAFE_ID = re.compile(r"^[a-z0-9][a-z0-9.\-]{2,80}$")
+KINDS = {"model": "MODEL ALERT", "agents": "AGENT NEWS", "tool": "NEW TOOL", "update": "BIG UPDATE"}  # header tag
+VERDICTS = {"yes": "RUNS!", "maybe": "WITH TRICKS", "no": "TOO BIG!"}  # default label; local.label overrides
+HYPE = ("solid", "mixed", "unproven")
+ICONS = {"speed": "⚡", "image": "🖼", "video": "🎬", "audio": "🎧", "voice": "🗣", "cost": "💰", "context": "📚",
+         "memory": "💾", "size": "🧠", "open": "🔓", "licence": "📜", "benchmark": "📊", "agent": "🤖", "tool": "🛠",
+         "code": "💻", "language": "🌐", "accuracy": "🎯", "date": "📅", "gpu": "🖥", "search": "🔎", "safety": "🛡"}
+# "The clever bit": one small illustrative diagram per post (drawn by rule, fixed words, never numbers)
+DIAGRAMS = ("experts", "quantize", "reasoning", "context", "agent", "embedding", "decision", "robotics", "diffusion",
+            "distill", "multimodal")
+# what GPU Uncle holds up (a colour emoji beside him; "head" props float by his head)
+PROPS = {"magnifier": ("🔍", "hand"), "calculator": ("🧮", "hand"), "money": ("💸", "hand"), "party": ("🎉", "hand"),
+         "sleep": ("💤", "head"), "remote": ("🕹", "hand"), "shrink": ("🤏", "hand"), "fire": ("🔥", "hand"),
+         "idea": ("💡", "head"), "warning": ("⚠", "hand"), "trophy": ("🏆", "hand"), "rocket": ("🚀", "hand")}
+LIMITS = {"title": 40, "maker": 40, "headline": 48, "quote": 90, "stat_value": 8, "stat_label": 16, "why": 90,
+          "hype": 90, "local_text": 45, "local_label": 12, "clever": 90, "page_title": 40, "point": 140, "aside": 90,
+          "evidence": 400, "hook": 125, "body": 600}
+MAX_AGE_DAYS = 14
+STATUSES = ("queued", "rendered", "published", "skipped")
+DEFAULT_SERIES = {"name": "GPU Uncle", "host": "gpu-uncle", "tagline": "Follow for daily AI bytes",
+                  "signature": "Less hype. More bytes.", "gpu_test": "8GB GPU test"}
+# the host's face per release (item "reaction"): expressions.PRESETS / showcase.HOST_FACES names
+REACTIONS = {"excited": "laugh", "happy": "happy", "shocked": "surprised", "sly": "wink", "suspicious": "suspicious",
+             "unimpressed": "unimpressed", "confused": "confused", "sleepy": "sleepy"}
+DEFAULT_REACTION = {"model": "shocked", "agents": "excited", "tool": "happy", "update": "happy"}
+NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+SCALED = re.compile(r"(\d+(?:[.,]\d+)*)(?:\s*(thousand|million|billion|trillion|[kmbt])(?![a-z]))?", re.I)
+MULTIPLIER = {"k": 1e3, "thousand": 1e3, "m": 1e6, "million": 1e6, "b": 1e9, "billion": 1e9, "t": 1e12,
+              "trillion": 1e12}
+ROUNDING = 0.05  # "1M" may stand for 1,048,576: a scaled number within 5 % of one in the quote
+
+_lock = threading.Lock()
+
+
+# ------------------------------------------------------------------ files
+
+def folder() -> Path:
+    return settings.data_dir / "release_watch"
+
+
+def inbox() -> Path:
+    return folder() / "inbox"
+
+
+def post_dir(ident: str) -> Path:
+    return folder() / "posts" / ident
+
+
+def _read(path: Path, default):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return default
+
+
+def _write(path: Path, data) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with atomic_output(path) as staged:
+        staged.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def series() -> dict:
+    return {**DEFAULT_SERIES, **_read(folder() / "series.json", {})}
+
+
+def save_series(patch: dict) -> dict:
+    current = _read(folder() / "series.json", {})
+    for key in ("name", "host", "tagline", "signature", "gpu_test"):
+        if patch.get(key) is not None:
+            current[key] = re.sub(r"\s+", " ", str(patch[key])).strip()[:60]
+    if current.get("host"):
+        showcase.host_member(current["host"])  # a design character, else KeyError / ValueError
+    _write(folder() / "series.json", current)
+    return series()
+
+
+def _state() -> dict:
+    return _read(folder() / "state.json", {"items": {}})
+
+
+def _store(ident: str, **fields) -> dict:
+    with _lock:
+        state = _state()
+        state["items"].setdefault(ident, {}).update(fields)
+        _write(folder() / "state.json", state)
+        return state["items"][ident]
+
+
+def publishers() -> list[dict]:
+    return json.loads(SOURCES.read_text(encoding="utf-8"))["publishers"]
+
+
+def publisher_of(url: str) -> str | None:
+    """The approved publisher of an official page, None for anything else."""
+    bare = re.sub(r"^https?://(www\.)?", "", str(url or "").strip(), flags=re.I)
+    if bare == str(url or "").strip() or not bare:
+        return None  # not an http(s) link
+    for publisher in publishers():
+        if any(bare.lower().startswith(prefix.lower()) for prefix in publisher["prefixes"]):
+            return publisher["name"]
+    return None
+
+
+# ------------------------------------------------------------------ checking
+
+def _numbers(text: str) -> set[str]:
+    return {n.replace(",", "") for n in NUMBER.findall(str(text or ""))}
+
+
+def _values(text: str) -> list[tuple[str, float, bool]]:
+    """(digits, value, scaled?) for every number: "1M" → ("1", 1e6, True), "1,048,576" → ("1048576", 1048576, False)."""
+    found = []
+    for digits, unit in SCALED.findall(str(text or "")):
+        raw = digits.replace(",", "")
+        try:
+            value = float(raw)
+        except ValueError:
+            continue
+        found.append((raw, value * MULTIPLIER.get(unit.lower(), 1) if unit else value, bool(unit)))
+    return found
+
+
+def unsupported(shown: str, evidence: str) -> set[str]:
+    """Numbers in `shown` that the evidence does not give: the same digits, or a rounded "1M" / "35 billion" within
+    ROUNDING of a number the quote has (1,048,576 → 1M, 35B → 35 billion)."""
+    quoted = _values(evidence)
+    digits = {raw for raw, _, _ in quoted}
+    missing = set()
+    for raw, value, scaled in _values(shown):
+        if raw in digits:
+            continue
+        if scaled and any(v and abs(value - v) <= ROUNDING * v for _, v, _ in quoted):
+            continue
+        missing.add(raw)
+    return missing
+
+
+def _date(value) -> date | None:
+    try:
+        return date.fromisoformat(str(value)[:10])
+    except ValueError:
+        return None
+
+
+def check(item: dict, covered: dict[str, str] | None = None) -> list[dict]:
+    """Problems with an item: [{level: error|warning, field, message}]. Errors block drawing."""
+    problems: list[dict] = []
+
+    def error(field: str, message: str) -> None:
+        problems.append({"level": "error", "field": field, "message": message})
+
+    def text(field: str, value, limit: int, required: bool = True) -> str:
+        value = value if isinstance(value, str) else ""
+        if required and not value.strip():
+            error(field, "missing")
+        elif len(value) > limit:
+            error(field, f"{len(value)} characters, at most {limit}")
+        return value
+
+    if not isinstance(item, dict):
+        return [{"level": "error", "field": "", "message": "not a JSON object"}]
+    ident = str(item.get("id", ""))
+    if not SAFE_ID.match(ident):
+        error("id", "lowercase letters, digits, dots and dashes (3-80), e.g. 2026-12-07-gemma-4")
+    if item.get("kind") not in KINDS:
+        error("kind", f"one of {', '.join(KINDS)}")
+    if item.get("reaction") is not None and item.get("reaction") not in REACTIONS:
+        error("reaction", f"one of {', '.join(REACTIONS)} (or leave it out)")
+    if item.get("prop") is not None and item.get("prop") not in PROPS:
+        error("prop", f"one of {', '.join(PROPS)} (or leave it out)")
+    text("title", item.get("title"), LIMITS["title"])
+    text("maker", item.get("maker"), LIMITS["maker"])
+    sources = item.get("sources") if isinstance(item.get("sources"), list) else []
+    if not 1 <= len(sources) <= 6:
+        error("sources", "1-6 official sources")
+    evidence_all: list[str] = []
+    for k, source in enumerate(sources):
+        url = source.get("url") if isinstance(source, dict) else None
+        if not publisher_of(url):
+            error(f"sources[{k}]", f"not an approved official source: {url!r} (app/release_sources.json)")
+
+    def grounded(field: str, entry: dict, shown: str) -> None:
+        index, evidence = entry.get("source"), entry.get("evidence")
+        if not isinstance(index, int) or not 0 <= index < len(sources):
+            error(field, "source must be the index of an entry in sources")
+        if not isinstance(evidence, str) or len(evidence.strip()) < 8:
+            error(field, "evidence must quote the source page word for word")
+            return
+        if len(evidence) > LIMITS["evidence"]:
+            error(field, f"evidence over {LIMITS['evidence']} characters: quote just the sentence")
+        evidence_all.append(evidence)
+        missing = unsupported(shown, evidence)
+        if missing:
+            error(field, f"number(s) {', '.join(sorted(missing))} not in the evidence quote")
+
+    stats = item.get("stats") if isinstance(item.get("stats"), list) else []
+    if len(stats) != 3:
+        error("stats", "exactly 3 stats")
+    for k, stat in enumerate(stats):
+        if not isinstance(stat, dict):
+            error(f"stats[{k}]", "not an object")
+            continue
+        if stat.get("icon") not in ICONS:
+            error(f"stats[{k}].icon", f"one of {', '.join(ICONS)}")
+        value = text(f"stats[{k}].value", stat.get("value"), LIMITS["stat_value"])
+        label = text(f"stats[{k}].label", stat.get("label"), LIMITS["stat_label"])
+        grounded(f"stats[{k}]", stat, f"{value} {label}")
+    local = item.get("local") if isinstance(item.get("local"), dict) else {}
+    if local.get("verdict") not in VERDICTS:
+        error("local.verdict", "yes, maybe or no")
+    shown = text("local.text", local.get("text"), LIMITS["local_text"])
+    shown += " " + text("local.label", local.get("label"), LIMITS["local_label"], required=False)
+    grounded("local", local, shown)
+    clever = item.get("clever")
+    if clever is not None:
+        if not isinstance(clever, dict):
+            error("clever", "an object: diagram, text, source, evidence")
+        else:
+            if clever.get("diagram") not in DIAGRAMS:
+                error("clever.diagram", f"one of {', '.join(DIAGRAMS)}")
+            grounded("clever", clever, text("clever.text", clever.get("text"), LIMITS["clever"]))
+    pages = item.get("pages") if isinstance(item.get("pages"), list) else []
+    asides: list[tuple] = []  # the host's optional line per detail page
+    if len(pages) > 3:
+        error("pages", "at most 3 detail pages")
+    for p, page in enumerate(pages[:3]):
+        if not isinstance(page, dict):
+            error(f"pages[{p}]", "not an object")
+            continue
+        text(f"pages[{p}].title", page.get("title"), LIMITS["page_title"])
+        asides.append((f"pages[{p}].aside", page.get("aside") or "", LIMITS["aside"], False))
+        points = page.get("points") if isinstance(page.get("points"), list) else []
+        if not 2 <= len(points) <= 4:
+            error(f"pages[{p}].points", "2-4 points")
+        for k, point in enumerate(points):
+            if isinstance(point, dict):
+                grounded(f"pages[{p}].points[{k}]", point,
+                         text(f"pages[{p}].points[{k}].text", point.get("text"), LIMITS["point"]))
+    hype = item.get("hype_check") if isinstance(item.get("hype_check"), dict) else {}
+    if hype.get("level") not in HYPE:
+        error("hype_check.level", f"one of {', '.join(HYPE)}")
+    caption = item.get("caption") if isinstance(item.get("caption"), dict) else {}
+    every = " ".join(evidence_all)
+    for field, value, limit, required in (
+            ("headline", item.get("headline"), LIMITS["headline"], True),
+            ("quote", item.get("quote"), LIMITS["quote"], True), ("why", item.get("why"), LIMITS["why"], True),
+            ("hype_check.text", hype.get("text"), LIMITS["hype"], True), *asides,
+            ("caption.hook", caption.get("hook"), LIMITS["hook"], True),
+            ("caption.body", caption.get("body"), LIMITS["body"], True)):
+        invented = unsupported(text(field, value, limit, required), every)
+        if invented:
+            error(field, f"number(s) {', '.join(sorted(invented))} appear in no evidence quote")
+    released, researched = _date(item.get("released")), _date(item.get("researched_at"))
+    if released is None:
+        error("released", "the release date, YYYY-MM-DD")
+    if researched is None:
+        error("researched_at", "the research date, YYYY-MM-DD")
+    if released and researched and (researched - released).days > MAX_AGE_DAYS:
+        problems.append({"level": "warning", "field": "released",
+                         "message": f"released {(researched - released).days} days before the research"})
+    if item.get("researched_by") not in ("claude-code", "codex"):
+        problems.append({"level": "warning", "field": "researched_by", "message": "claude-code or codex"})
+    if clever is None:
+        problems.append({"level": "warning", "field": "clever",
+                         "message": "no clever bit: say how it works when an official page explains it"})
+    if covered and ident not in covered:
+        title = str(item.get("title", "")).strip().lower()
+        twin = next((other for other, name in covered.items() if name.strip().lower() == title), None)
+        if twin:
+            error("title", f"already covered by {twin}")
+    return problems
+
+
+# ------------------------------------------------------------------ catalog of posts
+
+def items() -> list[dict]:
+    """Every inbox item, newest first, with its problems and state."""
+    found, titles = [], {}
+    for path in sorted(inbox().glob("*.json")):
+        data = _read(path, None)
+        if isinstance(data, dict):
+            titles[str(data.get("id", path.stem))] = str(data.get("title", ""))
+    state = _state()["items"]
+    for path in sorted(inbox().glob("*.json"), reverse=True):
+        data = _read(path, None)
+        ident = data.get("id", path.stem) if isinstance(data, dict) else path.stem
+        if isinstance(data, dict) and ident != path.stem:
+            problems = [{"level": "error", "field": "id", "message": f"the file must be named {ident}.json"}]
+        else:
+            problems = check(data, {k: v for k, v in titles.items() if k != ident})
+        saved = {"status": "queued", "episode": None, "files": [], "caption": "", "url": "", "version": 0,
+                 **state.get(ident, {})}
+        found.append({"id": ident, "item": data if isinstance(data, dict) else None, "problems": problems,
+                      "ok": not any(p["level"] == "error" for p in problems), **saved})
+    return found
+
+
+def get(ident: str) -> dict:
+    for entry in items():
+        if entry["id"] == ident:
+            return entry
+    raise KeyError(ident)
+
+
+def covered() -> list[str]:
+    """What the research must not repeat: every item's id, title and status."""
+    return [f"{entry['id']} · {(entry['item'] or {}).get('title', '?')} · {entry['status']}" for entry in items()]
+
+
+# ------------------------------------------------------------------ drawing (retro comic: cream, navy ink, outlines,
+# offset shadows, halftone; yellow / coral / mint panels). Page 1 follows the series wireframe: headline → host +
+# bubble → 3 numbers → the clever bit → why care → hype check | GPU test → source + signature.
+
+CREAM, NAVY, YELLOW, CORAL, MINT = (248, 239, 226), (27, 42, 74), (255, 212, 71), (255, 119, 89), (62, 193, 164)
+WHITE, SOFT, GREY = (255, 255, 255), (86, 98, 124), (214, 218, 226)
+OUT, SHADOW = 3, 6  # outline width, shadow offset (the review: lighter than the first draft's 5 / 9)
+TILE_COLOURS = (YELLOW, CORAL, MINT)
+VERDICT_COLOURS = {"yes": MINT, "maybe": YELLOW, "no": CORAL}
+HYPE_COLOURS = {"solid": MINT, "mixed": YELLOW, "unproven": CORAL}
+FONTS = {  # first file found wins; tests / CI fall back to showcase's DejaVu
+    "head": (settings.data_dir / "fonts" / "impact.ttf", "/usr/share/fonts/truetype/lato/Lato-Black.ttf"),
+    "black": ("/usr/share/fonts/truetype/lato/Lato-Black.ttf",),
+    "bold": ("/usr/share/fonts/truetype/lato/Lato-Bold.ttf",),
+    "regular": ("/usr/share/fonts/truetype/lato/Lato-Medium.ttf",),
+}
+
+
+def _font(size: int, kind: str = "bold"):
+    for path in FONTS.get(kind, ()):
+        if Path(path).is_file():
+            return ImageFont.truetype(str(path), size)
+    return showcase._font(size, "regular" if kind == "regular" else "bold")
+
+
+def _wrap(draw, text: str, font, width: int) -> list[str]:
+    return carousel.wrap(draw, carousel.clean(text), font, width)
+
+
+def _fitted(draw, text: str, width: int, sizes: tuple[int, ...], lines: int, kind: str = "bold"):
+    """The biggest font whose wrap fits in `lines` lines."""
+    for size in sizes:
+        font = _font(size, kind)
+        wrapped = _wrap(draw, text, font, width)
+        if len(wrapped) <= lines:
+            return font, wrapped
+    font = _font(sizes[-1], kind)
+    return font, _wrap(draw, text, font, width)[:lines]
+
+
+def _emoji(img: Image.Image, char: str, centre: tuple[int, int], px: int) -> None:
+    path = emoji.png(char, px) if char else None
+    if path is None:
+        return  # no emoji font: drawn without it
+    glyph = Image.open(path).convert("RGBA")
+    glyph.thumbnail((px, px))
+    img.paste(glyph, (centre[0] - glyph.width // 2, centre[1] - glyph.height // 2), glyph)
+
+
+def _icon(img: Image.Image, name: str, centre: tuple[int, int], px: int) -> None:
+    _emoji(img, ICONS.get(name, ""), centre, px)
+
+
+def _panel(draw, box, fill, radius: int = 16, shadow: bool = True) -> None:
+    """A comic panel: hard navy shadow down-right, navy outline."""
+    x0, y0, x1, y1 = box
+    if shadow:
+        draw.rounded_rectangle([x0 + SHADOW, y0 + SHADOW, x1 + SHADOW, y1 + SHADOW], radius=radius, fill=NAVY)
+    draw.rounded_rectangle(box, radius=radius, fill=fill, outline=NAVY, width=OUT)
+
+
+def _halftone(img: Image.Image, box, colour, step: int = 22, grow: str = "down", radius: int = 14) -> None:
+    """Halftone dots inside a rounded box, bigger toward one side."""
+    x0, y0, x1, y1 = (int(v) for v in box)
+    layer = Image.new("RGBA", (x1 - x0, y1 - y0), (0, 0, 0, 0))
+    dots = ImageDraw.Draw(layer)
+    for row, y in enumerate(range(step // 2, y1 - y0, step)):
+        share = y / max(y1 - y0, 1) if grow == "down" else 1 - y / max(y1 - y0, 1)
+        r = 1 + share * step * 0.22
+        for x in range(step // 2 + (step // 2 if row % 2 else 0), x1 - x0, step):
+            dots.ellipse([x - r, y - r, x + r, y + r], fill=(*colour, 255))
+    mask = Image.new("L", layer.size, 0)
+    ImageDraw.Draw(mask).rounded_rectangle([OUT, OUT, layer.width - OUT - 1, layer.height - OUT - 1], radius=radius,
+                                           fill=255)
+    layer.putalpha(Image.composite(layer.getchannel("A"), mask, mask))
+    img.paste(layer, (x0, y0), layer)
+
+
+def _shade(colour, by: float):
+    return tuple(max(0, min(255, round(c * by))) for c in colour)
+
+
+def _tag(draw, xy, text: str, fill, ink, size: int = 26, anchor: str = "la", kind: str = "head"):
+    """A small outlined caption box (comic narration box) holding `text`; returns its box."""
+    font = _font(size, kind)
+    width = int(draw.textlength(text, font=font)) + 30
+    height = size + 18
+    x, y = xy
+    if anchor == "ra":
+        x -= width
+    elif anchor == "ma":
+        x -= width // 2
+    box = (x, y, x + width, y + height)
+    draw.rectangle([x + 4, y + 4, x + width + 4, y + height + 4], fill=NAVY)
+    draw.rectangle(box, fill=fill, outline=NAVY, width=OUT)
+    draw.text((x + width // 2, y + height // 2 + 1), text, font=font, fill=ink, anchor="mm")
+    return box
+
+
+def _balanced(draw, lines: list[str], font) -> list[str]:
+    """Two lines of a headline broken where they are closest in width ("ONLY 3 / BILLION" read badly)."""
+    if len(lines) != 2:
+        return lines
+    words = " ".join(lines).split()
+    best = min(range(1, len(words)), key=lambda k: max(draw.textlength(" ".join(words[:k]), font=font),
+                                                       draw.textlength(" ".join(words[k:]), font=font)))
+    return [" ".join(words[:best]), " ".join(words[best:])]
+
+
+def _header(img, draw, info: dict, episode: int, day: date, tag: str, headline: str, title: str) -> int:
+    """Series line, the post's own headline (big), the model name in a navy pill. Returns the bottom."""
+    top = 30
+    font, lines = _fitted(draw, headline.upper(), W - 2 * M - 70, (62, 56, 50, 44, 40), 2, "head")
+    lines = _balanced(draw, lines, font)
+    step = font.size + 4
+    height = 62 + len(lines) * step + 70
+    box = (M, top, W - M - SHADOW, top + height)
+    _panel(draw, box, YELLOW, radius=20)
+    _halftone(img, box, _shade(YELLOW, 0.93), grow="up", radius=18)
+    name_font = _font(28, "head")
+    draw.text((M + 26, top + 18), carousel.clean(info["name"]).upper(), font=name_font, fill=NAVY)
+    if tag:
+        _tag(draw, (M + 26 + int(draw.textlength(carousel.clean(info["name"]).upper(), font=name_font)) + 16,
+                    top + 14), tag, CORAL, NAVY, 20)
+    _tag(draw, (box[2] - 22, top + 14), f"EP. {episode:03d} · {day.strftime('%d %b').upper()}", NAVY, CREAM, 20, "ra")
+    y = top + 60
+    centre = (box[0] + box[2]) // 2
+    for line in lines:
+        draw.text((centre, y + step // 2), line, font=font, fill=NAVY, anchor="mm")
+        y += step
+    pill_font, pill = _fitted(draw, title, W - 2 * M - 200, (30, 26, 22), 1, "black")
+    text = pill[0] if pill else ""
+    width = int(draw.textlength(text, font=pill_font)) + 44
+    draw.rounded_rectangle([centre - width // 2, y + 12, centre + width // 2, y + 56], radius=22, fill=NAVY)
+    draw.text((centre, y + 34), text, font=pill_font, fill=CREAM, anchor="mm")
+    return box[3] + SHADOW
+
+
+def _footer(draw, info: dict, item: dict) -> None:
+    names = list(dict.fromkeys(publisher_of(s["url"]) for s in item["sources"]))
+    font, lines = _fitted(draw, "Source: " + " · ".join(n for n in names if n), 600, (24, 21, 18), 1, "bold")
+    draw.text((M, H - 30), lines[0] if lines else "", font=font, fill=NAVY, anchor="ls")
+    signature = carousel.clean(info.get("signature", "")).upper()
+    if signature:
+        draw.text((W - M, H - 30), signature, font=_font(28, "head"), fill=NAVY, anchor="rs")
+
+
+def _bubble(img, text: str, box: tuple[int, int, int, int], tip: tuple[int, int], sizes=(40, 36, 32, 28)) -> None:
+    """A comic speech bubble (outline, tail joined to the body) centred vertically in box, tail to tip."""
+    draw = ImageDraw.Draw(img)
+    x0, y0, x1, y1 = box
+    font, lines = _fitted(draw, carousel.clean(text), x1 - x0 - 60, sizes, 5, "black")
+    step = font.size + 8
+    height = len(lines) * step + 50
+    top = y0 + max(0, (y1 - y0 - height) // 2)
+    mid = min(max(tip[1], top + 46), top + height - 46)
+    side = x0 if tip[0] < x0 else x1
+    inward = 30 if side == x0 else -30
+    tail = [(side + inward, mid - 22), (side + inward, mid + 22), tip]
+    border = OUT + 1
+    draw.rounded_rectangle([x0 - border, top - border, x1 + border, top + height + border], radius=38, fill=NAVY)
+    draw.polygon(tail, fill=NAVY)
+    draw.line([*tail, tail[0]], fill=NAVY, width=border * 2, joint="curve")
+    draw.rounded_rectangle([x0, top, x1, top + height], radius=34, fill=WHITE)
+    draw.polygon(tail, fill=WHITE)
+    for k, line in enumerate(lines):
+        draw.text(((x0 + x1) // 2, top + 25 + k * step + step // 2 - 3), line, font=font, fill=NAVY, anchor="mm")
+
+
+def _trimmed(host: Image.Image) -> Image.Image:
+    return host.crop(host.getchannel("A").getbbox() or (0, 0, host.width, host.height))
+
+
+def _host_free(img, host: Image.Image, area, prop: str | None) -> tuple[int, int, int, int]:
+    """GPU Uncle without a box: a mint burst behind him, his cut-off waist below area's bottom (the number cards drawn
+    after it cover it, so he stands behind them), a prop emoji beside him. Returns the figure's box."""
+    x0, y0, x1, y1 = area
+    host = _trimmed(host)
+    tall = y1 - y0 + 26
+    scale = min(tall / host.height, (x1 - x0) / host.width)
+    figure = host.resize((max(1, round(host.width * scale)), max(1, round(host.height * scale))), Image.LANCZOS)
+    left, top = x0 + (x1 - x0 - figure.width) // 2, y1 + 26 - figure.height
+    cx, cy = (x0 + x1) // 2, top + figure.height * 0.42
+    radius = min(x1 - x0, y1 - y0) * 0.5
+    draw = ImageDraw.Draw(img)
+    points = []
+    for k in range(28):  # comic burst: alternating radii
+        angle = k / 28 * 6.2832
+        r = radius * (1.0 if k % 2 else 0.84)
+        points.append((cx + r * math.cos(angle), cy + r * math.sin(angle)))
+    draw.polygon([(x + 5, y + 5) for x, y in points], fill=NAVY)
+    draw.polygon(points, fill=MINT, outline=NAVY, width=OUT)
+    img.paste(figure, (left, top), figure)
+    if prop in PROPS:
+        char, where = PROPS[prop]
+        if where == "head":  # beside the head, never on the face
+            _emoji(img, char, (min(left + figure.width + 30, x1 + 10), top + 34), 84)
+        else:
+            _emoji(img, char, (left + int(figure.width * 0.9), y1 - 70), 120)
+    return left, top, left + figure.width, top + figure.height
+
+
+def _host_panel(img, host: Image.Image, box) -> tuple[int, int, int, int]:
+    """The host in a mint panel (detail pages)."""
+    draw = ImageDraw.Draw(img)
+    _panel(draw, box, MINT, radius=20)
+    _halftone(img, box, _shade(MINT, 0.9), radius=18)
+    x0, y0, x1, y1 = box
+    host = _trimmed(host)
+    inner = Image.new("RGBA", (x1 - x0 - 2 * OUT, y1 - y0 - 2 * OUT), (0, 0, 0, 0))
+    scale = min((inner.width - 20) / host.width, (inner.height - 10) / host.height)
+    figure = host.resize((max(1, round(host.width * scale)), max(1, round(host.height * scale))), Image.LANCZOS)
+    left, top = (inner.width - figure.width) // 2, inner.height - figure.height
+    inner.paste(figure, (left, top), figure)
+    img.paste(inner, (x0 + OUT, y0 + OUT), inner)
+    return (x0 + OUT + left, y0 + OUT + top, x0 + OUT + left + figure.width, y0 + OUT + top + figure.height)
+
+
+# ---- the clever bit: small illustrative diagrams, fixed words only
+
+def _arrow(draw, a, b, width: int = 5) -> None:
+    draw.line([a, b], fill=NAVY, width=width)
+    angle = math.atan2(b[1] - a[1], b[0] - a[0])
+    head = [b, (b[0] - 18 * math.cos(angle - 0.45), b[1] - 18 * math.sin(angle - 0.45)),
+            (b[0] - 18 * math.cos(angle + 0.45), b[1] - 18 * math.sin(angle + 0.45))]
+    draw.polygon(head, fill=NAVY)
+
+
+def _block(draw, box, fill, label: str = "", size: int = 24) -> None:
+    draw.rounded_rectangle(box, radius=10, fill=fill, outline=NAVY, width=OUT)
+    if label:
+        draw.text(((box[0] + box[2]) // 2, (box[1] + box[3]) // 2), label, font=_font(size, "black"), fill=NAVY,
+                  anchor="mm")
+
+
+def _diagram(img, draw, name: str, box) -> None:
+    x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
+    small = _font(22, "bold")
+    if name == "experts":  # a grid of experts, a few lit per token
+        cols, rows, gap = 12, 3, 10
+        size = min((w - 140 - gap * (cols - 1)) // cols, (h - gap * (rows - 1)) // rows)
+        gx = x1 - cols * size - (cols - 1) * gap
+        lit = {(0, 4), (1, 5), (2, 5)}
+        draw.text((x0, y0 + h // 2 - 12), "each token", font=small, fill=SOFT, anchor="lm")
+        _arrow(draw, (x0 + 4, y0 + h // 2 + 16), (gx - 16, y0 + h // 2 + 16), 4)
+        for r in range(rows):
+            for c in range(cols):
+                x, y = gx + c * (size + gap), y0 + (h - rows * size - (rows - 1) * gap) // 2 + r * (size + gap)
+                draw.rounded_rectangle([x, y, x + size, y + size], radius=6, fill=MINT if (r, c) in lit else GREY,
+                                       outline=NAVY if (r, c) in lit else _shade(GREY, 0.85), width=OUT)
+    elif name == "quantize":  # full-size block → squeezed block
+        _block(draw, (x0 + 60, y0 + 10, x0 + 60 + int(w * 0.34), y1 - 10), YELLOW, "full size")
+        _arrow(draw, (x0 + 80 + int(w * 0.34), y0 + h // 2), (x0 + int(w * 0.56), y0 + h // 2))
+        side = int(h * 0.55)
+        _block(draw, (x0 + int(w * 0.6), y0 + (h - side) // 2, x0 + int(w * 0.6) + side * 2, y0 + (h + side) // 2),
+               MINT, "squeezed", 22)
+    elif name == "reasoning":  # thinking steps before the answer
+        n = 5
+        for k in range(n):
+            cx = x0 + 40 + k * (w - 260) // (n - 1)
+            r = 14 + k * 4
+            draw.ellipse([cx - r, y0 + h // 2 - r, cx + r, y0 + h // 2 + r], fill=YELLOW, outline=NAVY, width=OUT)
+            if k:
+                px = x0 + 40 + (k - 1) * (w - 260) // (n - 1)
+                draw.line([(px + 14 + (k - 1) * 4, y0 + h // 2), (cx - r, y0 + h // 2)], fill=NAVY, width=3)
+        _arrow(draw, (x1 - 210, y0 + h // 2), (x1 - 170, y0 + h // 2))
+        _block(draw, (x1 - 160, y0 + h // 2 - 34, x1, y0 + h // 2 + 34), MINT, "answer")
+        draw.text((x0 + 40, y0 + h // 2 + 50), "thinks step by step", font=small, fill=SOFT, anchor="lm")
+    elif name == "context":  # a long row of pages, all in view
+        n = 16
+        pw = (w - 20) // n
+        for k in range(n):
+            x = x0 + 10 + k * pw
+            draw.rectangle([x, y0 + 30, x + pw - 8, y1 - 40], fill=WHITE, outline=NAVY, width=2)
+            for line in range(3):
+                ly = y0 + 46 + line * 14
+                draw.line([(x + 6, ly), (x + pw - 14, ly)], fill=GREY, width=3)
+        draw.line([(x0 + 10, y1 - 26), (x1 - 18, y1 - 26)], fill=CORAL, width=5)
+        draw.text(((x0 + x1) // 2, y1 - 6), "read in one go", font=small, fill=SOFT, anchor="ms")
+    elif name == "agent":  # plan → act → check, and round again
+        labels = ("plan", "act", "check")
+        bw = (w - 200) // 3
+        for k, label in enumerate(labels):
+            bx = x0 + 20 + k * (bw + 80)
+            _block(draw, (bx, y0 + 10, bx + bw, y0 + h // 2 + 10), TILE_COLOURS[k], label)
+            if k:
+                _arrow(draw, (bx - 74, y0 + h // 4 + 10), (bx - 8, y0 + h // 4 + 10))
+        draw.line([(x0 + 20 + 2 * (bw + 80) + bw // 2, y0 + h // 2 + 12), (x0 + 20 + 2 * (bw + 80) + bw // 2, y1 - 14),
+                   (x0 + 20 + bw // 2, y1 - 14)], fill=NAVY, width=4)
+        _arrow(draw, (x0 + 20 + bw // 2, y1 - 14), (x0 + 20 + bw // 2, y0 + h // 2 + 16), 4)
+    elif name == "embedding":  # similar meanings land close together
+        import random
+        rng = random.Random(7)
+        for k, (cx, cy) in enumerate(((0.2, 0.4), (0.5, 0.65), (0.8, 0.35))):
+            for _ in range(9):
+                px, py = x0 + (cx + rng.uniform(-0.08, 0.08)) * w, y0 + (cy + rng.uniform(-0.25, 0.25)) * h
+                draw.ellipse([px - 10, py - 10, px + 10, py + 10], fill=TILE_COLOURS[k], outline=NAVY, width=2)
+        draw.text((x1, y1 - 4), "close = similar meaning", font=small, fill=SOFT, anchor="rs")
+    elif name == "decision":  # options scored, best picked
+        widths = (0.45, 0.85, 0.6)
+        bh = (h - 30) // 3
+        for k, share in enumerate(widths):
+            y = y0 + k * (bh + 15)
+            draw.text((x0, y + bh // 2), f"option {'ABC'[k]}", font=small, fill=NAVY, anchor="lm")
+            best = k == 1
+            draw.rounded_rectangle([x0 + 130, y, x0 + 130 + int((w - 200) * share), y + bh], radius=8,
+                                   fill=MINT if best else GREY, outline=NAVY, width=OUT if best else 2)
+        draw.text((x1, y0 + bh + 15 + bh // 2), "✓ pick", font=_font(26, "black"), fill=NAVY, anchor="rm")
+    elif name == "robotics":  # see → think → move
+        for k, (char, label) in enumerate((("👁", "sees"), ("🧠", "decides"), ("🦾", "acts"))):
+            cx = x0 + w // 6 + k * w // 3
+            _emoji(img, char, (cx, y0 + h // 2 - 14), 80)
+            draw.text((cx, y1 - 4), label, font=small, fill=SOFT, anchor="ms")
+            if k:
+                _arrow(draw, (cx - w // 3 + 70, y0 + h // 2 - 14), (cx - 70, y0 + h // 2 - 14))
+    elif name == "diffusion":  # noise → picture, step by step
+        import random
+        rng = random.Random(3)
+        side = h - 20
+        for k in range(3):
+            bx = x0 + 40 + k * (w - 80 - side) // 2
+            tile = Image.new("RGB", (side, side), CREAM)
+            px = tile.load()
+            for yy in range(side):
+                for xx in range(side):
+                    clean = MINT if (xx - side / 2) ** 2 + (yy - side / 2) ** 2 < (side / 3) ** 2 else YELLOW
+                    noise = 1 - k / 2
+                    if rng.random() < noise * 0.9:
+                        px[xx, yy] = tuple(rng.randint(60, 230) for _ in range(3))
+                    else:
+                        px[xx, yy] = clean
+            img.paste(tile, (bx, y0 + 10))
+            draw.rectangle([bx, y0 + 10, bx + side, y0 + 10 + side], outline=NAVY, width=OUT)
+            if k:
+                prev = x0 + 40 + (k - 1) * (w - 80 - side) // 2 + side
+                _arrow(draw, (prev + 14, y0 + 10 + side // 2), (bx - 14, y0 + 10 + side // 2))
+    elif name == "distill":  # a big teacher → a small student
+        _block(draw, (x0 + 60, y0 + 6, x0 + 60 + int(w * 0.3), y1 - 6), YELLOW, "teacher")
+        _arrow(draw, (x0 + 80 + int(w * 0.3), y0 + h // 2), (x0 + int(w * 0.6) - 20, y0 + h // 2))
+        side = int(h * 0.6)
+        _block(draw, (x0 + int(w * 0.6), y0 + (h - side) // 2, x0 + int(w * 0.6) + int(side * 1.8),
+                      y0 + (h + side) // 2), MINT, "student", 22)
+    else:  # multimodal: text, image, video → one model
+        for k, char in enumerate(("📝", "🖼", "🎬")):
+            cy = y0 + 20 + k * (h - 40) // 2
+            _emoji(img, char, (x0 + 60, cy), 52)
+            _arrow(draw, (x0 + 100, cy), (x0 + int(w * 0.45) - 10, y0 + h // 2), 4)
+        _block(draw, (x0 + int(w * 0.45), y0 + h // 2 - 44, x0 + int(w * 0.75), y0 + h // 2 + 44), MINT, "one model")
+        _arrow(draw, (x0 + int(w * 0.75) + 10, y0 + h // 2), (x1 - 80, y0 + h // 2))
+        _emoji(img, "💬", (x1 - 40, y0 + h // 2), 56)
+
+
+def _section(img, draw, box, title: str, chip, body: str, size: int = 26, lines: int = 2, fill=WHITE,
+             ink=NAVY) -> None:
+    _panel(draw, box, fill)
+    _tag(draw, (box[0] + 22, box[1] + 16), title, chip, NAVY, 24)
+    font, wrapped = _fitted(draw, body, box[2] - box[0] - 50, (size, size - 2, size - 4), lines, "bold")
+    for k, line in enumerate(wrapped):
+        draw.text((box[0] + 26, box[1] + 72 + k * (font.size + 8)), line, font=font, fill=ink)
+
+
+def _one_pager(item: dict, host: Image.Image, episode: int, day: date, info: dict) -> Image.Image:
+    img = Image.new("RGB", (W, H), CREAM)
+    draw = ImageDraw.Draw(img)
+    top = _header(img, draw, info, episode, day, KINDS[item["kind"]], item["headline"], item["title"])
+    right = W - M - SHADOW
+    floor = H - 66  # above the footer
+    # bottom row: hype check | GPU test
+    row_h = 168
+    row_top = floor - row_h
+    half = (right - M - 20) // 2
+    hype = item["hype_check"]
+    _section(img, draw, (M, row_top, M + half, floor), "HYPE CHECK", WHITE, hype["text"], 24, 3,
+             fill=HYPE_COLOURS[hype["level"]])
+    local = item["local"]
+    gpu = (M + half + 20, row_top, right, floor)
+    _panel(draw, gpu, NAVY)
+    draw.text((gpu[0] + 24, gpu[1] + 18), carousel.clean(info.get("gpu_test", "")).upper(), font=_font(28, "head"),
+              fill=YELLOW)
+    label = local.get("label") or VERDICTS[local["verdict"]]
+    font, fit = _fitted(draw, label.upper(), gpu[2] - gpu[0] - 50, (56, 48, 40), 1, "head")
+    draw.text((gpu[0] + 24, gpu[1] + 58), fit[0] if fit else "", font=font, fill=VERDICT_COLOURS[local["verdict"]])
+    font, fit = _fitted(draw, local["text"], gpu[2] - gpu[0] - 50, (23, 21, 19), 2, "bold")
+    for k, line in enumerate(fit):
+        draw.text((gpu[0] + 24, gpu[1] + 122 + k * (font.size + 4) - (font.size + 4) * (len(fit) - 1)), line,
+                  font=font, fill=CREAM)
+    # why care
+    why_h = 120
+    why_top = row_top - 22 - why_h
+    _section(img, draw, (M, why_top, right, why_top + why_h), "WHY CARE?", YELLOW, item["why"], 27, 2)
+    # the clever bit
+    clever = item.get("clever")
+    bottom = why_top - 22
+    if clever:
+        font, fit = _fitted(draw, clever["text"], right - M - 60, (27, 25, 23), 2, "bold")
+        clever_h = 214 + len(fit) * (font.size + 6)
+        box = (M, bottom - clever_h, right, bottom)
+        _panel(draw, box, WHITE)
+        _tag(draw, (box[0] + 22, box[1] + 16), "THE CLEVER BIT", MINT, NAVY, 24)
+        draw.text((box[2] - 24, box[1] + 30), "illustration", font=_font(20, "bold"), fill=SOFT, anchor="rm")
+        _diagram(img, draw, clever["diagram"], (box[0] + 36, box[1] + 72, box[2] - 36, box[1] + 186))
+        for k, line in enumerate(fit):
+            draw.text(((box[0] + box[2]) // 2, box[1] + 212 + k * (font.size + 6)), line, font=font, fill=NAVY,
+                      anchor="mm")
+        bottom = box[1] - 22
+    # three numbers: drawn after the host, so he stands behind them
+    tiles_h = 120
+    tiles_top = bottom - tiles_h
+    host_area = (M, top - 10, M + 400, tiles_top)  # he pops over the header's bottom edge
+    figure = _host_free(img, host, host_area, item.get("prop"))
+    _bubble(img, item["quote"], (M + 420, top + 30, right, tiles_top - 26),
+            (figure[2] - int((figure[2] - figure[0]) * 0.18), figure[1] + int((figure[3] - figure[1]) * 0.3)))
+    gap = 20
+    width = (right - M - gap * 2) // 3
+    for k, stat in enumerate(item["stats"]):
+        x = M + k * (width + gap)
+        _panel(draw, (x, tiles_top, x + width, tiles_top + tiles_h), TILE_COLOURS[k % 3])
+        font, fit = _fitted(draw, stat["value"], width - 90, (60, 52, 44, 36), 1, "head")
+        value = fit[0] if fit else ""
+        span = int(draw.textlength(value, font=font)) + 46
+        start = x + (width - span) // 2
+        _icon(img, stat["icon"], (start + 18, tiles_top + 46), 36)
+        draw.text((start + 46, tiles_top + 46), value, font=font, fill=NAVY, anchor="lm")
+        font, fit = _fitted(draw, stat["label"], width - 24, (24, 21), 1, "bold")
+        draw.text((x + width // 2, tiles_top + 95), fit[0] if fit else "", font=font, fill=NAVY, anchor="mm")
+    _footer(draw, info, item)
+    return img
+
+
+def _detail_page(item: dict, page: dict, host: Image.Image, episode: int, day: date, info: dict, number: int,
+                 total: int) -> Image.Image:
+    img = Image.new("RGB", (W, H), CREAM)
+    draw = ImageDraw.Draw(img)
+    y = _header(img, draw, info, episode, day, f"{number} / {total}", page["title"], item["title"]) + 30
+    floor = H - 66 - SHADOW
+    for size in (38, 34, 30):  # the biggest text that leaves the host his corner
+        font = _font(size, "regular")
+        wrapped = [_wrap(draw, point["text"], font, W - 2 * M - 150) for point in page["points"]]
+        heights = [30 + len(lines) * (size + 12) + 46 for lines in wrapped]
+        if y + sum(h + SHADOW + 20 for h in heights) <= floor - 300:
+            break
+    for k, (point, lines, height) in enumerate(zip(page["points"], wrapped, heights, strict=True)):
+        _panel(draw, (M, y, W - M - SHADOW, y + height), WHITE)
+        cx, cy = M + 56, y + 50
+        draw.ellipse([cx - 28, cy - 28, cx + 28, cy + 28], fill=TILE_COLOURS[k % 3], outline=NAVY, width=OUT)
+        draw.text((cx, cy + 2), str(k + 1), font=_font(32, "head"), fill=NAVY, anchor="mm")
+        for n, line in enumerate(lines):
+            draw.text((M + 106, y + 24 + n * (font.size + 12)), line, font=font, fill=NAVY)
+        link = re.sub(r"^https?://(www\.)?", "", item["sources"][point["source"]]["url"]).rstrip("/")
+        _, short = _fitted(draw, f"Source: {link}", W - 2 * M - 160, (21,), 1, "bold")
+        draw.text((M + 106, y + height - 40), short[0] if short else "", font=_font(21, "bold"), fill=SOFT)
+        y += height + SHADOW + 20
+    room = floor - y
+    if room > 240:
+        tall = min(room - 6, 430)
+        panel = (M, floor - tall, M + min(round(tall * 0.82), 360), floor)
+        figure = _host_panel(img, host, panel)
+        _bubble(img, page.get("aside") or info.get("signature") or "",
+                (panel[2] + 56, panel[1], W - M - SHADOW, floor - 30),
+                (panel[2] - 30, figure[1] + (figure[3] - figure[1]) // 3))
+    _footer(draw, info, item)
+    return img
+
+
+def render_pages(item: dict, host: Image.Image, episode: int, day: date, out_dir: Path,
+                 info: dict | None = None) -> list[str]:
+    info = info or series()
+    details = item.get("pages") or []
+    pages = [_one_pager(item, host, episode, day, info)]
+    pages += [_detail_page(item, page, host, episode, day, info, k, 1 + len(details))
+              for k, page in enumerate(details, 2)]
+    out_dir.mkdir(parents=True, exist_ok=True)
+    names = []
+    for k, picture in enumerate(pages, 1):
+        name = f"page_{k}.png"
+        with atomic_output(out_dir / name) as staged:
+            picture.save(staged, format="PNG", optimize=True)
+        names.append(name)
+    for stale in out_dir.glob("page_*.png"):
+        if stale.name not in names:
+            stale.unlink()
+    return names
+
+
+def caption(item: dict, info: dict | None = None) -> str:
+    info = info or series()
+    local = item["local"]
+    label = carousel.clean(local.get("label") or VERDICTS[local["verdict"]]).capitalize()
+    test = carousel.clean(info.get("gpu_test") or "Will it run on my laptop?")
+    lines = [item["caption"]["hook"], item["caption"]["body"], f"{test}: {label} {local['text']}",
+             "Sources:\n" + "\n".join(f"{publisher_of(s['url'])}: {s['url']}" for s in item["sources"]),
+             carousel.clean(info.get("tagline", ""))]
+    body = "\n\n".join(line for line in lines if line)
+    inline = {tag.lower() for tag in re.findall(r"#\w+", body)}
+    tags = [t for t in norm_tags(item["caption"].get("hashtags"), 30) if t.lower() not in inline]
+    tags = tags[:max(IG_MAX_HASHTAGS - len(inline), 0)]
+    return body + ("\n.\n.\n.\n" + " ".join(tags) if tags else "")
+
+
+def reaction(item: dict) -> str:
+    return item.get("reaction") or DEFAULT_REACTION[item["kind"]]
+
+
+def render(ident: str, make_faces: bool = True) -> dict:
+    """Draw an item's pages + caption (LivePortrait face when make_faces and installed). Status → rendered."""
+    entry = get(ident)
+    if not entry["ok"]:
+        raise ValueError("Fix the item first: " + "; ".join(f"{p['field']}: {p['message']}" for p in entry["problems"]
+                                                            if p["level"] == "error"))
+    if entry["status"] == "published":
+        raise ValueError("Already posted")
+    info = series()
+    showcase.host_member(info["host"])
+    host, _ = showcase.host_image(info["host"], REACTIONS[reaction(entry["item"])], make=make_faces)
+    with _lock:
+        state = _state()["items"]
+        episode = entry.get("episode") or 1 + max((s.get("episode") or 0 for s in state.values()), default=0)
+    day = _date(entry.get("rendered_on")) or date.today()
+    files = render_pages(entry["item"], host, episode, day, post_dir(ident), info)
+    words = caption(entry["item"], info)
+    with atomic_output(post_dir(ident) / "caption.txt") as staged:
+        staged.write_text(words + "\n", encoding="utf-8")
+    _store(ident, status="rendered", episode=episode, rendered_on=day.isoformat(), files=files, caption=words,
+           version=int(entry.get("version") or 0) + 1)
+    return get(ident)
+
+
+def edit(ident: str, patch: dict) -> dict:
+    """Your changes: the host's line / reaction / why / hype text / caption (written back to the inbox file, checked
+    again, redrawn without new faces: a new reaction is drawn by render()), status, url."""
+    entry = get(ident)
+    item = entry["item"]
+    if item is None:
+        raise ValueError("The inbox file is not valid JSON")
+    words = {key: patch[key] for key in ("headline", "quote", "why", "hype", "hook", "body", "reaction", "prop")
+             if patch.get(key) is not None}
+    if words:
+        changed = json.loads(json.dumps(item))
+        changed.update({k: words[k] for k in ("headline", "quote", "why", "reaction") if k in words})
+        if "prop" in words:
+            changed["prop"] = words["prop"] or None  # "" = none
+        if "hype" in words:
+            changed["hype_check"] = {**changed.get("hype_check", {}), "text": words["hype"]}
+        for key in ("hook", "body"):
+            if key in words:
+                changed["caption"] = {**changed.get("caption", {}), key: words[key]}
+        errors = [p for p in check(changed) if p["level"] == "error"]
+        if errors:
+            raise ValueError("; ".join(f"{p['field']}: {p['message']}" for p in errors))
+        _write(inbox() / f"{ident}.json", changed)
+        if entry["files"]:
+            entry = render(ident, make_faces=False)
+    fields = {}
+    if patch.get("status"):
+        if patch["status"] not in STATUSES:
+            raise ValueError(f"Status is one of {', '.join(STATUSES)}")
+        if patch["status"] == "published" and not entry["files"]:
+            raise ValueError("Draw the pages first")
+        fields["status"] = patch["status"]
+    if "url" in patch:
+        fields["url"] = str(patch["url"] or "").strip()[:500]
+        if fields["url"] and entry["files"]:
+            fields["status"] = "published"
+    if fields.get("status") == "published":
+        fields["published_at"] = round(time.time())
+    if fields:
+        _store(ident, **fields)
+    return get(ident)
+
+
+# ------------------------------------------------------------------ the research procedure's commands
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Release Watch: check a researched item / list what is covered")
+    parser.add_argument("--check", metavar="FILE", help="check an item JSON (exit 1 on errors)")
+    parser.add_argument("--covered", action="store_true", help="list items already in the inbox")
+    parser.add_argument("--sources", action="store_true", help="list the approved publishers")
+    args = parser.parse_args(argv)
+    if args.covered:
+        print("\n".join(covered()) or "nothing yet")
+    if args.sources:
+        for publisher in publishers():
+            print(f"{publisher['name']}: {', '.join(publisher['prefixes'])}")
+    if args.check:
+        path = Path(args.check)
+        data = _read(path, None)
+        if data is None:
+            print(f"error: {path} is not valid JSON")
+            return 1
+        titles = {e["id"]: (e["item"] or {}).get("title", "") for e in items() if e["id"] != data.get("id")}
+        problems = check(data, titles)
+        for problem in problems:
+            print(f"{problem['level']}: {problem['field']}: {problem['message']}")
+        if not any(p["level"] == "error" for p in problems):
+            print(f"ok: {data.get('id')} — save it as {inbox() / (str(data.get('id')) + '.json')}")
+            return 0
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+

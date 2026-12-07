@@ -1,0 +1,244 @@
+"""Release Watch: official sources only, numbers grounded in verbatim evidence, comic pages, caption, edits, API."""
+import io
+import json
+import zipfile
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from app.pipeline import release_watch, showcase
+
+DOC = Path(__file__).resolve().parents[2] / "docs" / "release-watch-research.md"
+SKILL = Path(__file__).resolve().parents[2] / ".claude" / "skills" / "release-watch" / "SKILL.md"
+
+
+def make_item(**changes) -> dict:
+    item = {
+        "id": "2026-12-07-example-model", "kind": "model", "title": "Example Model 2", "maker": "Qwen (Alibaba)",
+        "released": "2026-12-05", "researched_at": "2026-12-07", "researched_by": "claude-code",
+        "headline": "35 billion parameters. Only 3 billion working?",
+        "reaction": "suspicious", "prop": "magnifier",
+        "quote": "Only 3B awake at a time. Like me after lunch!",
+        "stats": [
+            {"icon": "size", "value": "3B", "label": "Active params", "source": 0,
+             "evidence": "Number of Parameters: 35B with 3B activated"},
+            {"icon": "context", "value": "1M", "label": "Token context", "source": 0,
+             "evidence": "Context Length: 1,048,576 natively."},
+            {"icon": "open", "value": "Open", "label": "Apache-2.0", "source": 1,
+             "evidence": "is licensed under Apache-2.0"},
+        ],
+        "clever": {"diagram": "experts", "text": "Only 3B of 35B parameters work on each token.", "source": 0,
+                   "evidence": "Number of Parameters: 35B with 3B activated"},
+        "why": "An open model for agents and coding that you can download.",
+        "hype_check": {"level": "mixed", "text": "The comparison is the maker's own chart."},
+        "local": {"verdict": "no", "label": "Too big!", "text": "Few active params, lots of memory", "source": 1,
+                  "evidence": "Checkpoints: BF16, FP8, GGUF quantized versions"},
+        "pages": [{"title": "What's new", "aside": "It naps more than me.", "points": [
+            {"text": "35B parameters, 3B active per token.", "source": 0,
+             "evidence": "Number of Parameters: 35B with 3B activated"},
+            {"text": "Text, images and video in.", "source": 1, "evidence": "native text, image, and video inputs"},
+        ]}],
+        "sources": [{"url": "https://huggingface.co/Qwen/Example-Model-2", "title": "Model card"},
+                    {"url": "https://www.qwen.ai/blog/example-2", "title": "Blog"}],
+        "caption": {"hook": "A 35B model that only wakes up 3B at a time.", "body": "Open weights.\nAgents and code.",
+                    "hashtags": ["Qwen", "#OpenWeights", "#LocalAI", "#AIAgents", "#GPUUncle", "#Extra", "#More"]},
+    }
+    item.update(changes)
+    return item
+
+
+def errors(item, covered=None) -> dict[str, str]:
+    return {p["field"]: p["message"] for p in release_watch.check(item, covered) if p["level"] == "error"}
+
+
+def save(item) -> None:
+    release_watch.inbox().mkdir(parents=True, exist_ok=True)
+    (release_watch.inbox() / f"{item['id']}.json").write_text(json.dumps(item))
+
+
+@pytest.fixture
+def host(monkeypatch):
+    """A drawn stand-in host (tests have no design sheets and never run LivePortrait); records the faces asked for."""
+    figure = Image.new("RGBA", (400, 500), (0, 0, 0, 0))
+    figure.paste((230, 120, 60, 255), (100, 100, 300, 500))
+    asked = []
+
+    def image(ident, mood, make=True):
+        asked.append((mood, make))
+        return figure.copy(), mood
+
+    monkeypatch.setattr(showcase, "host_member", lambda ident: SimpleNamespace(id=ident, name="GPU Uncle", design=True))
+    monkeypatch.setattr(showcase, "host_image", image)
+    return asked
+
+
+@pytest.fixture(autouse=True)
+def fresh(tmp_path, monkeypatch):
+    """Each test gets its own release_watch folder."""
+    monkeypatch.setattr(release_watch, "folder", lambda: tmp_path / "release_watch")
+
+
+def test_only_approved_official_pages_count_as_sources():
+    assert release_watch.publisher_of("https://huggingface.co/Qwen/Qwen4") == "Qwen (Alibaba)"
+    assert release_watch.publisher_of("https://www.anthropic.com/news/x") == "Anthropic"
+    assert release_watch.publisher_of("https://huggingface.co/blog/qwen4") == "Hugging Face"
+    assert release_watch.publisher_of("https://huggingface.co/someone/Qwen4-fake") is None  # a re-upload, not the maker
+    assert release_watch.publisher_of("https://techcrunch.com/2026/12/qwen") is None
+    assert release_watch.publisher_of("huggingface.co/Qwen/Qwen4") is None  # not a link
+    assert release_watch.publisher_of("https://openai.com.evil.example/") is None
+    assert not errors(make_item())
+
+
+def test_rounded_numbers_count_only_when_the_quote_backs_them():
+    assert not release_watch.unsupported("1M context", "Context Length: 1,048,576 natively.")
+    assert not release_watch.unsupported("35 billion, 3 billion", "35B with 3B activated")
+    assert not release_watch.unsupported("128K", "131,072 tokens")
+    assert release_watch.unsupported("~3B active", "3.8B active") == {"3"}  # 3.8 is not 3
+    assert release_watch.unsupported("2x faster, 4-bit", "BF16 4-bit") == {"2"}  # a bare 2x is no unit
+
+
+def test_numbers_must_come_from_the_evidence_and_lengths_are_refused():
+    item = make_item()
+    item["sources"][1]["url"] = "https://www.reddit.com/r/LocalLLaMA/qwen"
+    item["stats"][0]["value"] = "4B"  # not what the quote says
+    item["stats"][1]["evidence"] = "short"
+    item["quote"] = "It beats 9 rivals!"  # a number no page gave
+    item["why"] = "x" * 161
+    item["pages"][0]["aside"] = "Faster than my 2015 laptop"
+    item["caption"]["body"] = "Costs $5 a month"
+    item["headline"] = "100 experts inside!"
+    item["clever"]["text"] = "Uses 8 experts per token."
+    found = errors(item)
+    assert "not an approved official source" in found["sources[1]"]
+    assert found["stats[0]"] == "number(s) 4 not in the evidence quote"
+    assert "word for word" in found["stats[1]"]
+    assert "9" in found["quote"] and "161 characters" in found["why"]
+    assert "2015" in found["pages[0].aside"] and "5" in found["caption.body"]
+    assert "100" in found["headline"] and "8" in found["clever"]
+
+
+def test_shape_rules_reaction_dates_and_duplicates():
+    found = errors(make_item(kind="rumour", reaction="angry", prop="sword", stats=[], released="soon", id="Bad Id",
+                             headline="", clever={"diagram": "sankey", "text": "x", "source": 0,
+                                                  "evidence": "Number of Parameters: 35B"}))
+    assert {"kind", "reaction", "prop", "stats", "released", "id", "headline", "clever.diagram"} <= set(found)
+    no_clever = release_watch.check(make_item(clever=None))
+    assert not [p for p in no_clever if p["level"] == "error"]
+    assert any(p["field"] == "clever" and p["level"] == "warning" for p in no_clever)
+    old = release_watch.check(make_item(released="2026-11-01"))
+    assert any(p["level"] == "warning" and p["field"] == "released" for p in old)
+    assert "already covered" in errors(make_item(), {"2026-12-01-other": "example model 2"})["title"]
+    assert not errors(make_item(), {"2026-12-07-example-model": "Example Model 2"})  # itself
+
+
+def test_inbox_lists_problems_and_a_misnamed_file():
+    save(make_item())
+    (release_watch.inbox() / "wrong-name.json").write_text(json.dumps(make_item(id="2026-12-07-other", title="Other")))
+    listed = {e["id"]: e for e in release_watch.items()}
+    assert listed["2026-12-07-example-model"]["ok"] and listed["2026-12-07-example-model"]["status"] == "queued"
+    assert not listed["2026-12-07-other"]["ok"]
+    assert "2026-12-07-example-model · Example Model 2 · queued" in release_watch.covered()
+
+
+def test_render_draws_the_one_pager_and_detail_pages_with_the_reaction_face(host):
+    save(make_item())
+    entry = release_watch.render("2026-12-07-example-model")
+    assert entry["status"] == "rendered" and entry["episode"] == 1 and entry["version"] == 1
+    assert entry["files"] == ["page_1.png", "page_2.png"]
+    folder = release_watch.post_dir("2026-12-07-example-model")
+    for name in entry["files"]:
+        assert Image.open(folder / name).size == (1080, 1350)
+    assert host == [("suspicious", True)]  # the item's reaction → the host-only face
+    save(make_item(id="2026-12-08-second", title="Second", reaction=None, kind="agents", pages=[]))
+    second = release_watch.render("2026-12-08-second")
+    assert second["episode"] == 2 and second["files"] == ["page_1.png"]
+    assert host[-1] == ("laugh", True)  # agents news defaults to "excited"
+    again = release_watch.render("2026-12-07-example-model")
+    assert again["episode"] == 1 and again["version"] == 2  # a redraw keeps its episode
+
+
+@pytest.mark.parametrize("diagram", release_watch.DIAGRAMS)
+def test_every_clever_bit_diagram_draws(tmp_path, diagram):
+    figure = Image.new("RGBA", (300, 400), (0, 0, 0, 0))
+    figure.paste((230, 120, 60, 255), (60, 40, 240, 400))
+    item = make_item(clever={**make_item()["clever"], "diagram": diagram}, prop="sleep", pages=[])
+    names = release_watch.render_pages(item, figure, 3, release_watch.date(2026, 12, 7), tmp_path,
+                                       release_watch.DEFAULT_SERIES)
+    page = Image.open(tmp_path / names[0])
+    assert page.size == (1080, 1350)
+    assert page.getpixel((540, 1349)) == release_watch.CREAM  # nothing runs off the bottom
+
+
+def test_caption_adds_verdict_and_sources_and_keeps_five_tags():
+    words = release_watch.caption(make_item(), {"tagline": "Follow for daily AI bytes", "gpu_test": "8GB GPU test"})
+    assert words.startswith("A 35B model")
+    assert "8GB GPU test: Too big! Few active params, lots of memory" in words
+    assert "Qwen (Alibaba): https://huggingface.co/Qwen/Example-Model-2" in words
+    assert words.split(".\n.\n.\n")[1].count("#") == 5
+
+
+def test_edits_are_checked_written_back_and_a_url_marks_it_posted(host):
+    save(make_item())
+    with pytest.raises(ValueError):
+        release_watch.edit("2026-12-07-example-model", {"status": "published"})  # nothing drawn yet
+    release_watch.render("2026-12-07-example-model")
+    with pytest.raises(ValueError, match="quote"):
+        release_watch.edit("2026-12-07-example-model", {"quote": "Now with 12 experts"})
+    edited = release_watch.edit("2026-12-07-example-model", {"quote": "Small brain, big dreams.", "reaction": "happy"})
+    saved = json.loads((release_watch.inbox() / "2026-12-07-example-model.json").read_text())
+    assert saved["quote"] == "Small brain, big dreams." and saved["reaction"] == "happy"
+    assert edited["version"] == 2 and host[-1] == ("happy", False)  # redrawn without running LivePortrait
+    posted = release_watch.edit("2026-12-07-example-model", {"url": "https://instagram.com/p/abc"})
+    assert posted["status"] == "published" and posted["published_at"]
+    with pytest.raises(ValueError, match="Already posted"):
+        release_watch.render("2026-12-07-example-model")
+
+
+def test_api_lists_draws_under_the_gpu_lock_and_serves_the_pages(host):
+    from app.jobs import GPU_LOCK
+    from app.main import create_app
+
+    save(make_item())
+    app = create_app(pipeline=lambda *a, **k: [], start_worker=False)
+    with TestClient(app) as c:
+        listing = c.get("/api/release-watch").json()
+        assert listing["items"][0]["id"] == "2026-12-07-example-model" and "suspicious" in listing["reactions"]
+        assert listing["series"]["signature"] == "Less hype. More bytes."
+        with GPU_LOCK:
+            assert c.post("/api/release-watch/2026-12-07-example-model/render").status_code == 409
+        made = c.post("/api/release-watch/2026-12-07-example-model/render").json()
+        assert made["files"] == ["page_1.png", "page_2.png"]
+        assert c.get("/api/release-watch/2026-12-07-example-model/files/page_1.png").status_code == 200
+        assert c.get("/api/release-watch/2026-12-07-example-model/files/..%2Fstate.json").status_code == 404
+        assert c.get("/api/release-watch/nope/files/page_1.png").status_code == 404
+        pack = zipfile.ZipFile(io.BytesIO(c.get("/api/release-watch/2026-12-07-example-model/zip").content))
+        assert sorted(pack.namelist()) == ["caption.txt", "page_1.png", "page_2.png"]
+        assert c.patch("/api/release-watch/2026-12-07-example-model", json={"why": "y" * 200}).status_code == 400
+        face = c.patch("/api/release-watch/2026-12-07-example-model", json={"reaction": "shocked"}).json()
+        assert face["version"] == 3 and host[-1] == ("surprised", True)  # a new face is drawn with LivePortrait
+        assert c.put("/api/release-watch/series", json={"signature": "Bytes, not hype."}).json()["signature"] \
+            == "Bytes, not hype."
+
+
+def test_cli_check_exit_codes(tmp_path, capsys):
+    good, bad = tmp_path / "good.json", tmp_path / "bad.json"
+    good.write_text(json.dumps(make_item()))
+    bad.write_text(json.dumps(make_item(quote="Beats 7 models")))
+    assert release_watch.main(["--check", str(good)]) == 0
+    assert "ok: 2026-12-07-example-model" in capsys.readouterr().out
+    assert release_watch.main(["--check", str(bad)]) == 1
+    assert "quote" in capsys.readouterr().out
+
+
+def test_the_research_procedure_matches_the_checker():
+    doc = DOC.read_text(encoding="utf-8")
+    for command in ("release_watch --covered", "release_watch --sources", "release_watch --check"):
+        assert command in doc
+    for name in release_watch.ICONS:
+        assert name in doc  # the icon list the researcher picks from
+    for name in (*release_watch.REACTIONS, *release_watch.DIAGRAMS, *release_watch.PROPS):
+        assert f"`{name}`" in doc
+    assert "docs/release-watch-research.md" in SKILL.read_text(encoding="utf-8")

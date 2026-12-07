@@ -1,0 +1,29 @@
+{
+  "note": "Approved official sources for Release Watch (docs/release-watch-research.md). A source URL is accepted only when, without its scheme and a leading 'www.', it starts with one of these prefixes. Official pages of the maker only: no news sites, aggregators, social media or leaks. Edit freely; the validator reads this file.",
+  "machine": "RTX 4060 Laptop GPU with 8 GB VRAM, 16 GB system RAM (about 12-14 GB visible to WSL), Windows 11 + WSL2 Ubuntu",
+  "publishers": [
+    {"name": "OpenAI", "prefixes": ["openai.com/", "platform.openai.com/", "help.openai.com/", "cdn.openai.com/", "github.com/openai/", "huggingface.co/openai/"]},
+    {"name": "Anthropic", "prefixes": ["anthropic.com/", "docs.anthropic.com/", "docs.claude.com/", "claude.com/", "support.claude.com/", "github.com/anthropics/"]},
+    {"name": "Google", "prefixes": ["blog.google/", "deepmind.google/", "ai.google.dev/", "developers.googleblog.com/", "cloud.google.com/blog/", "github.com/google-deepmind/", "github.com/google-gemini/", "huggingface.co/google/"]},
+    {"name": "Meta", "prefixes": ["ai.meta.com/", "github.com/meta-llama/", "github.com/facebookresearch/", "huggingface.co/meta-llama/", "huggingface.co/facebook/"]},
+    {"name": "Microsoft", "prefixes": ["microsoft.com/en-us/research/", "news.microsoft.com/", "azure.microsoft.com/en-us/blog/", "techcommunity.microsoft.com/", "github.com/microsoft/", "huggingface.co/microsoft/"]},
+    {"name": "Mistral AI", "prefixes": ["mistral.ai/", "docs.mistral.ai/", "huggingface.co/mistralai/"]},
+    {"name": "Qwen (Alibaba)", "prefixes": ["qwenlm.github.io/", "qwen.ai/", "github.com/QwenLM/", "huggingface.co/Qwen/"]},
+    {"name": "Wan (Alibaba)", "prefixes": ["wan.video/", "github.com/Wan-Video/", "huggingface.co/Wan-AI/"]},
+    {"name": "DeepSeek", "prefixes": ["deepseek.com/", "api-docs.deepseek.com/", "github.com/deepseek-ai/", "huggingface.co/deepseek-ai/"]},
+    {"name": "xAI", "prefixes": ["x.ai/", "docs.x.ai/"]},
+    {"name": "NVIDIA", "prefixes": ["blogs.nvidia.com/", "developer.nvidia.com/blog/", "nvidianews.nvidia.com/", "github.com/NVIDIA/", "huggingface.co/nvidia/"]},
+    {"name": "Black Forest Labs", "prefixes": ["bfl.ai/", "blackforestlabs.ai/", "docs.bfl.ai/", "huggingface.co/black-forest-labs/", "github.com/black-forest-labs/"]},
+    {"name": "Stability AI", "prefixes": ["stability.ai/", "huggingface.co/stabilityai/", "github.com/Stability-AI/"]},
+    {"name": "Lightricks", "prefixes": ["lightricks.com/", "ltx.video/", "github.com/Lightricks/", "huggingface.co/Lightricks/"]},
+    {"name": "Moonshot AI", "prefixes": ["moonshot.ai/", "github.com/MoonshotAI/", "huggingface.co/moonshotai/"]},
+    {"name": "Zhipu AI", "prefixes": ["z.ai/", "github.com/zai-org/", "huggingface.co/zai-org/"]},
+    {"name": "Apple", "prefixes": ["machinelearning.apple.com/", "github.com/apple/"]},
+    {"name": "Cohere", "prefixes": ["cohere.com/", "docs.cohere.com/", "huggingface.co/CohereLabs/"]},
+    {"name": "Hugging Face", "prefixes": ["huggingface.co/blog/", "github.com/huggingface/"]},
+    {"name": "GitHub", "prefixes": ["github.blog/"]},
+    {"name": "Ollama", "prefixes": ["ollama.com/blog/", "github.com/ollama/"]},
+    {"name": "ComfyUI", "prefixes": ["blog.comfy.org/", "docs.comfy.org/", "github.com/comfyanonymous/", "github.com/Comfy-Org/"]},
+    {"name": "LangChain", "prefixes": ["blog.langchain.com/", "changelog.langchain.com/", "github.com/langchain-ai/"]}
+  ]
+}

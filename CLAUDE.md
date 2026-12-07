@@ -323,6 +323,25 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         else neutral) cached in data/showcase/hosts. render() = 6 slides on carousel.py helpers; caption
                         = model hook/body + facts lines + link only when set + ≤ 5 tags. State data/showcase/catalog.json,
                         files posts/<id>/. Real run 2026-12-07 (Zara host): first post 77 s (Gemma load), then ~8 s
+    release_watch.py    Release Watch (Projects → Release Watch, ReleaseWatch.jsx, api/release_watch.py): GPU Uncle's
+                        daily AI release one-pager. Research is OUTSIDE the app: Claude Code (.claude/skills/release-
+                        watch) or Codex (AGENTS.md) follow docs/release-watch-research.md and write ONE JSON item into
+                        data/release_watch/inbox/<id>.json. check(): sources must match app/release_sources.json
+                        prefixes (official maker pages only), every stat / detail point / laptop verdict has source +
+                        VERBATIM evidence and each number it shows is in that quote; numbers in quote/why/hype/asides/
+                        caption must be in some quote; lengths refused, never cut; same title = already covered.
+                        unsupported(): a rounded number with a unit ("1M", "35 billion") counts within ROUNDING 5 % of
+                        a quoted one; "~3B" for "3.8B" does not. `python -m app.pipeline.release_watch --check FILE |
+                        --covered | --sources`. Page 1 = the series wireframe (2026-12-07 review): own headline (≤ 48,
+                        never "New model alert") + model pill → host WITHOUT a box (mint burst, waist hidden behind the
+                        3 number cards, PROPS emoji beside him) + bubble → 3 stats → "The clever bit" (DIAGRAMS drawn by
+                        rule, fixed words, "illustration") → Why care? → Hype check (colour = level) | GPU test (navy,
+                        local.label or VERDICTS) → sources + signature. Comic style: cream/navy/yellow/coral/mint,
+                        outline 3 / shadow 6, halftone, Impact (data/fonts) else Lato Black. Detail pages: numbered
+                        points + source path, host panel + bubble (page aside / signature). Host faces = REACTIONS →
+                        expressions.PRESETS or showcase.HOST_FACES (suspicious, unimpressed, confused, sleepy = the
+                        worker's "eyes" control). caption = hook/body + GPU test line + sources + ≤ 5 tags. State
+                        data/release_watch/state.json, series.json (name, host, tagline, signature, gpu_test)
     voice.py            brand voice: your posts per platform (data/brand_voice.json, all jobs) → voice_block()
                         few-shot examples in PROMPT (≤5 per platform, borrows 2 from others if none); notes → Voice:
     tts.py              🗣 Voice Library (Qwen3-TTS reference cloning, NO training — never call a build "training"):

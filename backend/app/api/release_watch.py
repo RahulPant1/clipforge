@@ -1,0 +1,98 @@
+"""Release Watch (release_watch.py): researched items from the inbox with their problems, drawing the pages (GPU
+for the host's LivePortrait face), your edits, the pages and a zip to post from."""
+import io
+import zipfile
+
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse, Response
+from pydantic import BaseModel
+
+from ..pipeline import release_watch, showcase
+from .deps import SAFE_NAME, Services
+
+
+class SeriesBody(BaseModel):
+    name: str | None = None
+    host: str | None = None
+    tagline: str | None = None
+    signature: str | None = None
+    gpu_test: str | None = None
+
+
+class ItemPatch(BaseModel):
+    status: str | None = None
+    url: str | None = None
+    quote: str | None = None
+    why: str | None = None
+    hype: str | None = None
+    hook: str | None = None
+    body: str | None = None
+    reaction: str | None = None
+    prop: str | None = None
+    headline: str | None = None
+
+
+def router(s: Services) -> APIRouter:
+    router = APIRouter()
+
+    def entry_of(ident: str) -> dict:
+        try:
+            return release_watch.get(ident)
+        except KeyError:
+            raise HTTPException(404, "No such item in the Release Watch inbox") from None
+
+    @router.get("/api/release-watch")
+    def list_items() -> dict:
+        return {"series": release_watch.series(), "items": release_watch.items(), "hosts": showcase.host_choices(),
+                "reactions": list(release_watch.REACTIONS),
+                "props": {name: char for name, (char, _) in release_watch.PROPS.items()},
+                "inbox": str(release_watch.inbox())}
+
+    @router.put("/api/release-watch/series")
+    def put_series(body: SeriesBody) -> dict:
+        try:
+            return release_watch.save_series(body.model_dump(exclude_none=True))
+        except KeyError:
+            raise HTTPException(404, "No such character") from None
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+
+    @router.post("/api/release-watch/{ident}/render")
+    def render(ident: str) -> dict:
+        entry_of(ident)
+        return s.gpu_work(lambda: release_watch.render(ident))  # the host's face: LivePortrait on the GPU
+
+    @router.patch("/api/release-watch/{ident}")
+    def patch_item(ident: str, body: ItemPatch) -> dict:
+        entry = entry_of(ident)
+        patch = body.model_dump(exclude_unset=True)
+        try:
+            edited = release_watch.edit(ident, patch)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        if patch.get("reaction") and entry["files"]:  # a new face: LivePortrait, so redraw under the GPU lock
+            return s.gpu_work(lambda: release_watch.render(ident))
+        return edited
+
+    @router.get("/api/release-watch/{ident}/files/{name}")
+    def file(ident: str, name: str):
+        entry_of(ident)
+        path = release_watch.post_dir(ident) / name
+        if not SAFE_NAME.match(name) or not path.is_file():
+            raise HTTPException(404, "not found")
+        return FileResponse(path, headers={"Cache-Control": "no-cache"})
+
+    @router.get("/api/release-watch/{ident}/zip")
+    def pack(ident: str):
+        entry = entry_of(ident)
+        if not entry["files"]:
+            raise HTTPException(404, "Draw the pages first")
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            for name in entry["files"]:
+                archive.write(release_watch.post_dir(ident) / name, name)
+            archive.writestr("caption.txt", entry["caption"] + "\n")
+        return Response(buffer.getvalue(), media_type="application/zip",
+                        headers={"Content-Disposition": f'attachment; filename="{ident}.zip"'})
+
+    return router

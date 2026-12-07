@@ -24,7 +24,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from ..config import settings
 from ..files import atomic_output
-from . import audience, brand, carousel, cast, composite, expressions, face_id, voice
+from . import audience, brand, carousel, cast, composite, drawn_faces, expressions, face_id, voice
 from .carousel import PAD, H, W, clean, wrap
 from .content import IG_MAX_HASHTAGS, NAMES, norm_tags, plain
 from .history import ContentHistory
@@ -293,22 +293,71 @@ def host_choices() -> list[dict]:
     return [{"id": m.id, "name": m.name} for m in cast.members() if m.design and m.images]
 
 
-def _upper_body(member) -> Image.Image:
+def host_config(ident: str) -> dict:
+    """data/showcase/hosts.json per host: "body" = share of the figure shown from the top (UPPER by default; 1.0 =
+    the whole mascot, legs and tail), "face" = a drawn face (drawn_faces.py). Change "body" → delete the host's
+    cached pictures in data/showcase/hosts/."""
+    try:
+        found = json.loads((folder() / "hosts.json").read_text(encoding="utf-8")).get(ident)
+    except (OSError, json.JSONDecodeError, AttributeError):
+        found = None
+    return found if isinstance(found, dict) else {}
+
+
+def _upper_body(member, geometry: bool = False):
+    """The host picture: the top `body` share of the design's cut-out. geometry=True → (picture, cut-out, (x, y,
+    scale)) with picture pixel = (cut-out pixel - (x, y)) × scale."""
     cut = composite._matte_of(composite.sheet_id(member))
     box = cut.getchannel("A").point(lambda v: 255 if v > 128 else 0).getbbox()
     if box is None:
         raise ValueError(f"{member.name}'s sheet has no cut-out")
-    upper = cut.crop((box[0], box[1], box[2], box[1] + int((box[3] - box[1]) * UPPER)))
-    upper = upper.crop(upper.getbbox() or (0, 0, upper.width, upper.height))
+    share = float(host_config(member.id).get("body") or UPPER)
+    upper = cut.crop((box[0], box[1], box[2], box[1] + int((box[3] - box[1]) * min(max(share, 0.3), 1.0))))
+    inner = upper.getbbox() or (0, 0, upper.width, upper.height)
+    upper = upper.crop(inner)
+    scale = 1.0
     if upper.height > HOST_MAX:
-        upper = upper.resize((round(upper.width * HOST_MAX / upper.height), HOST_MAX), Image.LANCZOS)
-    return upper
+        scale = HOST_MAX / upper.height
+        upper = upper.resize((round(upper.width * scale), HOST_MAX), Image.LANCZOS)
+    return (upper, cut, (box[0] + inner[0], box[1] + inner[1], scale)) if geometry else upper
+
+
+def _marked_face(member, size: tuple[int, int]) -> tuple[int, int, int] | None:
+    """Face crop (x0, y0, side) on the host picture from the MOUTH MARK (animals YuNet can't find: Rocco, Tiko):
+    the mark is in portrait fractions, the portrait = the cut-out's head square → mapped onto the picture."""
+    if not member.mouth:
+        return None
+    upper, cut, (ox, oy, scale) = _upper_body(member, geometry=True)
+    head = composite._head_box(cut)
+    if head is None or upper.size != size:
+        return None
+    left, top, side = ((head[0] - ox) * scale, (head[1] - oy) * scale, head[2] * scale)
+    portrait = Image.new("RGB", (max(1, round(side)), max(1, round(side))), composite.SHEET)
+    x0, y0, face = expressions.face_box(portrait, member)  # a blank square: the mark alone places the face
+    return round(left + x0), round(top + y0), face
+
+
+# host-only faces (Release Watch reactions) on top of expressions.PRESETS, same LivePortrait controls
+HOST_FACES = {
+    "suspicious": {"controls": {"eyebrow": -14, "gaze_x": 16, "smile": 0.15}, "pose": (0, 8, 0)},
+    "unimpressed": {"controls": {"eyebrow": -8, "gaze_y": -8, "smile": -0.3}, "pose": (3, 0, 0)},
+    "confused": {"controls": {"eyebrow": 12, "pursing": 6, "gaze_x": -12}, "pose": (0, -4, 9)},
+    "sleepy": {"controls": {"eyes": 13, "eyebrow": -6, "smile": 0.25}, "pose": (6, 0, 8)},
+}
+
+
+def _face(mood: str) -> dict | None:
+    if mood in expressions.PRESETS:
+        return expressions.edit_for(mood)
+    face = HOST_FACES.get(mood)
+    return {"controls": dict(face["controls"]), "pose": list(face["pose"])} if face else None
 
 
 def host_image(ident: str, mood: str, make: bool = True) -> tuple[Image.Image, str]:
     """(RGBA upper body, the mood it shows). make=False never runs LivePortrait (a cached face or neutral)."""
     hosts = folder() / "hosts"
-    if mood in expressions.PRESETS and (hosts / f"{ident}_{mood}.png").is_file():
+    face = drawn_faces.spec(ident)
+    if face is None and _face(mood) and (hosts / f"{ident}_{mood}.png").is_file():
         return Image.open(hosts / f"{ident}_{mood}.png").convert("RGBA"), mood
     neutral = hosts / f"{ident}_neutral.png"
     member = host_member(ident)
@@ -317,15 +366,17 @@ def host_image(ident: str, mood: str, make: bool = True) -> tuple[Image.Image, s
         hosts.mkdir(parents=True, exist_ok=True)
         with atomic_output(neutral) as staged:
             upper.save(staged, format="PNG")
-    if not make or mood not in expressions.PRESETS or expressions.available() is not None:
+    if face:  # a screen / sticker face: drawn by code for every mood, no LivePortrait
+        return drawn_faces.draw(upper, face, mood), mood if mood in drawn_faces.MOODS else "neutral"
+    if not make or _face(mood) is None or expressions.available() is not None:
         return upper, "neutral"
     board = Image.new("RGB", upper.size, composite.SHEET)
     board.paste(upper, (0, 0), upper)
-    if not face_id.boxes(board):
-        return upper, "neutral"  # no face YuNet can place (Tiko's muzzle): the design as drawn
+    box = expressions.face_box(board, member) if face_id.boxes(board) else _marked_face(member, upper.size)
+    if box is None:
+        return upper, "neutral"  # no face to place and no mouth mark: the design as drawn
     try:
-        box = expressions.face_box(board, member)
-        warped = expressions.warp([(board, [(box, expressions.edit_for(mood))])])[0].convert("RGBA")
+        warped = expressions.warp([(board, [(box, _face(mood))])])[0].convert("RGBA")
     except (RuntimeError, ValueError, OSError) as e:
         log.warning("showcase: %s expression for %s failed: %s", mood, ident, e)
         return upper, "neutral"

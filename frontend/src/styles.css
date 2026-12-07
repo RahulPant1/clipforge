@@ -927,3 +927,6 @@ main.rail-collapsed > aside { display: none; }
 .showcase-slides img { width: 100%; aspect-ratio: 4 / 5; border-radius: 8px; border: 1px solid var(--line); display: block; }
 .showcase-table { width: 100%; border-collapse: collapse; }
 .showcase-table td { padding: 8px 6px; border-top: 1px solid var(--line); vertical-align: middle; }
+.rw-problems { margin: 0.3rem 0 0; padding-left: 1.1rem; }
+.rw-problems li.error { color: var(--danger, #c0392b); }
+.rw-problems li.warning { color: var(--muted, #888); }

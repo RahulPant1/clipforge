@@ -456,7 +456,7 @@ Needs the Images and animation install. Also under **Stories** in the rail.
 - **Length:** pick 15, 20, 30 or 45 s on the form, or write "about 20 seconds" in the brief (default 20 s). The
   writer is told how many lines fit, and a draft that runs more than about 15 % over or short is written again.
   Every line costs about a second of its own, so short stories have few lines rather than tiny ones.
-- **Quick draft first** (on by default): the story is made with camera moves and painted mouths instead of AI motion
+- **Quick draft first** (on by default): the story is made with camera moves and quick lips instead of AI motion
   and voice-driven talking shots, so it takes minutes, not an hour. Check the script, timing, pictures and props, and
   fix them with edits (seconds on a draft). Then press **Make the final version**: only the motion is rendered again
   (LTX and S2V, as chosen on the form). Script, voices, stills, faces, sounds and music are kept, and the draft stays
@@ -468,7 +468,7 @@ Needs the Images and animation install. Also under **Stories** in the rail.
   offers **Try again**. Every shot that edit had already rendered is kept, so a final render that stopped after 5 of
   8 talking shots only renders the last 3.
 - **Time estimate:** under **Make the story**, the form shows how long it will take on this laptop for the chosen
-  length, characters and talking mode, and what the quick painted mouth would take instead. With a quick draft it
+  length, characters and talking mode, and what quick lips would take instead. With a quick draft it
   shows the draft's time and the final version's time separately. It starts from
   stories measured with WSL at 12 GB and learns from each new story's own timings.
 - **Props in the stills:** objects the story is about (a bowl of eggs, a blanket) are drawn once per story and
@@ -498,12 +498,15 @@ Needs the Images and animation install. Also under **Stories** in the rail.
   - An identity check (DINOv2) re-renders a shot that drifted and flags one that might have.
 - **Talking shots:** Wan 2.2 S2V animates lips, head and blinks from each speaker's voice. Clips are checked
   for text the model invented; a clip with such text gets one re-render and the cleaner take is kept. With too
-  little RAM, or `TALK_ENGINE=mouth`, a painted mouth driven by the narration's loudness is used instead (CPU).
-  The painted mouth is quick, but the motion model can move a second mouth under it. In the shot editor,
-  **Talking shots** switches between **Every line voice-driven**, **Key lines only** and **Painted mouths**,
+  little RAM, or `TALK_ENGINE=mouth`, speaking shots get **quick lips** instead: LivePortrait opens and closes the
+  character's own lips with their lines (and blinks every few seconds) on every frame of the shot, about 20 s per
+  shot. Whatever the motion model did to the mouth is undone first, so there is never a second mouth. It works for
+  animated characters (even Tiko's muzzle) and for human cast. It needs LivePortrait
+  (`bash scripts/setup_liveportrait.sh`); without it a painted mouth is used. In the shot editor,
+  **Talking shots** switches between **Every line voice-driven**, **Key lines only** and **Quick lips**,
   and re-makes only the speaking shots whose way of talking changes. Stills and silent shots are kept.
   **Key lines only** gives S2V to two speaking shots (`STORY_S2V_KEY_SHOTS`): the one with the last line (the
-  punchline), the opening speaker, then emotional lines. The rest get painted mouths, so a final version takes
+  punchline), the opening speaker, then emotional lines. The rest get quick lips, so a final version takes
   a fraction of the time. Choose it on the story form under **Custom → Talking shots** as well.
 - **Hindi captions:** a story whose lines are in Hindi (characters with a Hindi voice) shows them in Hinglish
   ("are beta, phone rakho") by default, since most viewers read that faster. English words keep their English

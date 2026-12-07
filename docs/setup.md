@@ -88,14 +88,14 @@ ClipForge starts its own offline, loopback-only ComfyUI process and closes it be
   [`backend/app/model_registry.json`](../backend/app/model_registry.json). Each feature reports what is missing
   instead of failing.
 - Talking shots (Wan 2.2 S2V) need about 11 GB of WSL memory (`memory=` in `%UserProfile%\.wslconfig`); with less,
-  stories use a painted mouth instead.
+  stories use quick lips from the voice (LivePortrait) instead.
 
 ## Extras
 
 | Extra | Install |
 |---|---|
 | Expressive narration (Chatterbox presets, cloned cast voices) | `bash scripts/setup_chatterbox.sh` |
-| Character expressions (LivePortrait) | `bash scripts/setup_liveportrait.sh` (~0.5 GB of weights) |
+| Character expressions and talking lips (LivePortrait) | `bash scripts/setup_liveportrait.sh` (~0.5 GB of weights) |
 | Human cast keep their face and outfit in stories (IP-Adapter) | `bash scripts/setup_cast_identity.sh` |
 | Generated background music (ACE-Step) | A compatible launcher at `~/.local/share/ace-step/ace-step`, or set `ACE_STEP_LAUNCHER` |
 | Keep the original room sound under a new voice (Demucs) | See below |

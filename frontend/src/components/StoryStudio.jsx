@@ -30,8 +30,8 @@ function Result({ story }) {
           : `Needs a look: ${failed.map(([name, count]) => `${CHECK_NAMES[name] || name} (${count})`).join(', ')}`}</p>
         {result.talking === 's2v' && <p className="muted">🗣 {result.talking_shots} talking shot(s) driven by the
           voice (lips, head and gestures).</p>}
-        {result.talking === 'mouth' && result.talking_note && <p className="muted">Talking shots used the quick
-          painted mouth: {result.talking_note}</p>}
+        {result.talking === 'mouth' && result.talking_note && <p className="muted">Talking shots used quick
+          lips from the voice: {result.talking_note}</p>}
         {(result.identity_check || []).length > 0 && <p>Character may have drifted in shot
           {' '}{result.identity_check.map((item) => item.shot).join(', ')}: worth a look.</p>}
         <img src={api.storyFile(story.id, 'contact.jpg') + version} alt="One frame per shot"
@@ -45,8 +45,8 @@ function Result({ story }) {
 // One choice instead of motion / talking / draft (backend story_job.PRESETS); Custom shows the options themselves.
 const QUALITIES = [
   ['best', 'Best', 'Quick draft first, then AI motion and voice-driven talking shots (slow: an hour or more)'],
-  ['balanced', 'Balanced', 'Quick draft first, then AI motion with painted mouths (about 10–20 min)'],
-  ['fast', 'Fast', 'Camera moves and painted mouths only (minutes)'],
+  ['balanced', 'Balanced', 'Quick draft first, then AI motion with lips moved by the voice (about 10–20 min)'],
+  ['fast', 'Fast', 'Camera moves and quick lips only (minutes)'],
   ['custom', 'Custom', 'Choose motion, talking shots and the draft yourself'],
 ]
 
@@ -197,7 +197,7 @@ export default function StoryStudio({ openId = null, seed = null }) {
             {' '}Expressive voices</label>
         </div>
         <p className="muted small">{QUALITIES.find(([value]) => value === quality)[2]}
-          {quality === 'best' && s2vProblem ? `. Voice-driven talking shots can't run here (${s2vProblem}): painted mouths instead.` : ''}</p>
+          {quality === 'best' && s2vProblem ? `. Voice-driven talking shots can't run here (${s2vProblem}): quick lips from the voice instead.` : ''}</p>
         {quality === 'custom' && <div className="row-btns story-options">
           <label>Motion <select value={motion} onChange={(e) => setMotion(e.target.value)}>
             {MOTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
@@ -206,8 +206,8 @@ export default function StoryStudio({ openId = null, seed = null }) {
             title={s2vProblem || 'The voice drives lips, head and gestures (Wan S2V): about 4 minutes per second of dialogue'}>
             <option value="auto">{s2vProblem ? 'Quick (S2V unavailable)' : 'Natural (voice-driven, slow)'}</option>
             {!s2vProblem && <option value="key">Key lines voice-driven, the rest quick</option>}
-            <option value="mouth">Quick (painted mouth)</option></select></label>
-          <label title="Camera moves and painted mouths first (minutes); render the slow AI motion once the story is right">
+            <option value="mouth">Quick (lips from the voice)</option></select></label>
+          <label title="Camera moves and quick lips first (minutes); render the slow AI motion once the story is right">
             <input type="checkbox" checked={draft} onChange={(e) => setDraft(e.target.checked)} /> Quick draft first</label>
         </div>}
         <button type="button" className="btn" disabled={!brief.trim() || chosen.length === 0}
@@ -221,7 +221,7 @@ export default function StoryStudio({ openId = null, seed = null }) {
               + (estimate.talking === 's2v' ? ` (${estimate.talking_shots} voice-driven talking shots).` : '.')
             : estimate.talking === 's2v'
             ? `, ${estimate.talking_shots} voice-driven talking shots (~${estimate.per_talking_shot} min each). `
-              + `Quick (painted mouth) would take ${estimate.quick[0]}–${estimate.quick[1]} min.`
+              + `Quick (lips from the voice) would take ${estimate.quick[0]}–${estimate.quick[1]} min.`
             : '.'}
         </p>}
         {error && <p className="banner error">{error}</p>}

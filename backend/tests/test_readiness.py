@@ -40,7 +40,7 @@ def test_no_ollama_no_gpu_and_a_story_setup_that_falls_back(monkeypatch, tmp_pat
     monkeypatch.setattr(kokoro, "available", lambda: False)
     items = by_id(readiness.checks())
     assert items["gpu"]["state"] == "fail" and items["ollama"]["state"] == "fail" and "gemma" not in items
-    assert items["s2v"]["state"] == "warn" and "painted mouth" in items["s2v"]["detail"]
+    assert items["s2v"]["state"] == "warn" and "quick lips" in items["s2v"]["detail"]
     assert ".wslconfig" in items["s2v"]["fix"]
     assert items["kokoro"]["state"] == "fail"
     assert {item["area"] for item in items.values()} <= set(readiness.AREAS)

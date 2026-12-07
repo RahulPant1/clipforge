@@ -577,6 +577,25 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         shots, crowding), story.json mouth_marks; track_patch() follows that patch frame to frame
                         (Tiko, Rook's beak: no face for YuNet) and snaps to YuNet's mouth whenever a frontal face is
                         near (the patch alone drifted to Zara's nose under LTX motion). Run 3: 4/4 speaking shots
+    lips.py             QUICK LIPS (talking "mouth" mode, drafts, non-key shots of "key"): LivePortrait on every frame of
+                        the motion clip (workers/talk_worker.py, ComfyUI's venv, same install as expressions.py): the
+                        frame's own keypoints, LIP keypoints (6 12 14 17 19 20) reset to the still's (frame 0) so the
+                        motion model's own mouth moves are undone, then mouth_open = OPEN_MAX 80 × mouth.envelope (the
+                        speaker's lines only) + a blink every 2.5-4.5 s → expressions.paste (mask × change gate). Crop =
+                        expressions.face_in_still mapped to the clip + mouth.track_patch shift (design mark), else YuNet
+                        boxes per frame (human cast: before this they had no talking mouth at all). One worker run per
+                        story, batches of 4 (~2.5 GB; 8 = 4.1 GB), ~0.3 s/frame. story_job._talk: lips.key (clip + voice
+                        slice + gates + VERSION) → a shot whose key is unchanged keeps its lips (line edits re-run _talk
+                        on every shot); worker failure / not installed → _paint (mouth.flap_scene). Replaced the painted
+                        mouth after the Reminder App review (2026-12-07): its slot read as a bar under the lips, a 1-2 px
+                        line crossed the face (fixed in mouth.open_mouth too), Dadi's mark sat on her chin under LTX's
+                        own moving mouth. Trial (data/story-tests/lips-trial): own lips on Munna, Dadi, Tiko's muzzle,
+                        Zara; lip-sync proxy (mouth darkness vs voice) r 0.80-0.85 vs −0.08-0.62 raw LTX; Reminder App
+                        re-cut 8 shots + Cake Surprise 8 shots in ~2.4 min each, checks as before (Tiko's face is now
+                        found by YuNet, so 2 caption overlaps that were "unmeasured" are now measured). Through the API
+                        (data/story-tests/lips-trial/results.json): cake draft 9 shots / 387 frames in ~90 s, human cast
+                        (Asha + Daniel, face detector) 10 shots / 434 frames ~2.5 min, cake final (LTX) 9 shots ~2.5 min;
+                        every check passed (the final's 2 identity flags = Tiko's LTX head turns, 0.83)
     talking.py          voice-driven speaking shots: Wan 2.2 S2V 14B (Q3_K_S GGUF + 4-step lightx2v LoRA at S2V_STEPS 6,
                         cfg 1) in ComfyUI — lips, head, blinks, paws from the voice. Trial (benchmarks/s2v_trial.py, data/
                         story-tests/talking-trial): the painted mouth was 0-42 ms from the voice yet read as out of sync

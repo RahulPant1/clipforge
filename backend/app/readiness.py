@@ -150,15 +150,16 @@ def _story() -> list[dict]:
                           "takes minutes)"))
     else:
         out.append(_check("s2v", "story", "Talking shots (Wan S2V)", "warn",
-                          s2v + ": speaking shots use LTX + a painted mouth",
+                          s2v + ": speaking shots use LTX + quick lips from the voice",
                           "Raise memory= in %UserProfile%\\.wslconfig, then `wsl --shutdown`" if "memory" in s2v
                           else ""))
     depth = parallax.available()
     out.append(_check("parallax", "story", "Depth camera moves", "warn" if depth else "ok",
                       (depth + ": a slow push is used instead") if depth else "ready"))
     faces = expressions.available()
-    out.append(_check("expressions", "story", "Character expressions (LivePortrait)", "off" if faces else "ok",
-                      (faces + ": characters keep their design face") if faces else "ready"))
+    out.append(_check("expressions", "story", "Character expressions and talking lips (LivePortrait)",
+                      "off" if faces else "ok", (faces + ": characters keep their design face and talking shots get a "
+                                                 "painted mouth") if faces else "ready"))
     return out
 
 

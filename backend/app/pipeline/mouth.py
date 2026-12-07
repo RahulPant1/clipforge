@@ -197,7 +197,9 @@ def open_mouth(frame: np.ndarray, left: np.ndarray, right: np.ndarray, amount: f
     roi = frame[y0:y1, x0:x1].astype(np.float32)
     moved = cv2.remap(frame, map_x, map_y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE).astype(np.float32)
     gap = drop * across  # the opening: pixels whose source would lie above the mouth line
-    inside = np.clip((gap - v) / 1.5, 0, 1) * np.clip(v / 1.5 + 1, 0, 1) * (v >= -1)
+    # only where the jaw really drops: without the last factor a 1-2 px line of mouth colour ran across the whole
+    # face at the mouth line, past the corners to the ear (The Reminder App, 2026-12-07)
+    inside = np.clip((gap - v) / 1.5, 0, 1) * np.clip(v / 1.5 + 1, 0, 1) * (v >= -1) * np.clip(gap, 0, 1)
     teeth = np.clip(1 - v / max(1.0, 0.22 * gap.max()), 0, 1) * (amount > 0.35)
     colour = INSIDE * (1 - teeth[..., None] * 0.85) + TEETH * teeth[..., None] * 0.85
     out = moved * (1 - inside[..., None]) + colour * inside[..., None]

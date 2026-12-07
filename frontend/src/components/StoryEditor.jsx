@@ -12,10 +12,10 @@ const LOOKS = [['', 'Eyeline: keep'], ['screen_right', 'Looks right'], ['screen_
 const kindName = (kind) => (KINDS.find(([value]) => value === kind) || [kind, kind])[1]
 
 // How speaking shots move their lips: every one voice-driven (S2V, one mouth moved by the voice, slow), only the key
-// lines (the punchline, the opening speaker: backend story_job.key_shots), or the painted mouth over AI motion
+// lines (the punchline, the opening speaker: backend story_job.key_shots), or quick lips (lips.py, LivePortrait) over AI motion
 // (quick, but the motion model may move its own mouth too). Stills and silent shots are kept; only shots whose way
 // of talking changes are re-made.
-const TALKING = { s2v: 'every line voice-driven (S2V)', key: 'key lines voice-driven', mouth: 'painted mouth' }
+const TALKING = { s2v: 'every line voice-driven (S2V)', key: 'key lines voice-driven', mouth: 'quick lips from the voice' }
 
 function TalkingSwitch({ plan, busy, s2vProblem, edit }) {
   const speaking = plan.shots.filter((shot) => shot.speaker).length
@@ -31,10 +31,10 @@ function TalkingSwitch({ plan, busy, s2vProblem, edit }) {
         <button key={mode} type="button" className="btn ghost small" disabled={busy || Boolean(mode !== 'mouth' && s2vProblem)}
           title={mode !== 'mouth' && s2vProblem ? s2vProblem : mode === 's2v'
             ? 'The voice moves lips, head and gestures on every speaking shot. About 5 minutes per shot.'
-            : mode === 'key' ? `Voice-driven on the ${key} key shots (the punchline and the opening line); the rest get painted mouths.`
-            : 'Quick: a mouth painted over the AI motion. The motion model may move a second mouth.'}
+            : mode === 'key' ? `Voice-driven on the ${key} key shots (the punchline and the opening line); the rest get quick lips from the voice.`
+            : 'Quick: the AI motion, with each character\'s own lips moved by their lines (LivePortrait). About 20 s per shot.'}
           onClick={() => edit({ op: 'talking', mode })}>
-          {mode === 'mouth' ? 'Painted mouths (quick)' : mode === 'key'
+          {mode === 'mouth' ? 'Quick lips (fast)' : mode === 'key'
             ? `Key lines only (~${minutes.key} min)` : `Every line voice-driven (~${minutes.s2v} min)`}
         </button>
       ))}
@@ -94,7 +94,7 @@ function CaptionScript({ plan, busy, edit }) {
   )
 }
 
-// A quick draft (camera moves, painted mouths) → the final version: only the motion is rendered again, with the
+// A quick draft (camera moves, quick lips) → the final version: only the motion is rendered again, with the
 // motion and talking mode the story was asked for. Script, voices, stills, faces and music are kept.
 function DraftBar({ story, plan, busy, s2vProblem, edit, onChanged }) {
   const [minutes, setMinutes] = useState(null)
@@ -112,13 +112,13 @@ function DraftBar({ story, plan, busy, s2vProblem, edit, onChanged }) {
   const s2v = ['ltx', 'wan'].includes(wanted.motion) && wanted.talking !== 'mouth' && !s2vProblem
   return (
     <div className="banner editor-actions">
-      <p><strong>Quick draft.</strong> Camera moves and painted mouths, so you can check the script, timing,
+      <p><strong>Quick draft.</strong> Camera moves and quick lips, so you can check the script, timing,
         pictures and props before the slow render. Fix what you want first: edits on a draft take seconds.</p>
       <button type="button" className="btn" disabled={busy} onClick={() => edit({ op: 'final' })}>
         Make the final version{minutes ? ` (~${minutes[0]}–${minutes[1]} min)` : ''}</button>
       <span className="small muted"> Renders every shot's motion with {wanted.motion.toUpperCase()}
         {s2v ? (wanted.talking === 'key' ? ' and voice-driven key lines (S2V)' : ' and voice-driven talking shots (S2V)')
-          : ' and painted mouths'}; everything else is kept.</span>
+          : ' and quick lips from the voice'}; everything else is kept.</span>
       <PlanFinal story={story} busy={busy} onChanged={onChanged} />
     </div>
   )

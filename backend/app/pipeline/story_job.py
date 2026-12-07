@@ -618,6 +618,9 @@ def history(root: Path) -> dict:
 
 
 FINISH_SECONDS = 60.0  # the final version re-cuts and re-checks after its motion (cut ~20 s, check ~30 s)
+# quick lips (lips.py): ~0.3 s per frame = ~7.5 s per second of speaking footage + the worker's start; Cake Surprise
+# 8 shots in 142 s (2026-12-07). The painted mouth (no LivePortrait) is ~1 s a shot: counted as nothing
+LIPS_PER_SECOND, LIPS_START = 7.5, 20.0
 
 
 def _range(total: float) -> list[int]:
@@ -627,7 +630,7 @@ def _range(total: float) -> list[int]:
 def estimate(seconds: int, cast_size: int, talking: str = "auto", motion: str = "ltx", music: bool = True,
              expressive: bool = False, root: Path | None = None, draft: bool = False) -> dict:
     """Minutes a story of `seconds` with `cast_size` characters will take here: (low, high) + what drives it.
-    draft: minutes = the quick draft (camera moves, painted mouths); final_minutes = its "Make the final version"
+    draft: minutes = the quick draft (camera moves, quick lips); final_minutes = its "Make the final version"
     afterwards (the motion only: writing, voices, pictures and music are already done)."""
     from . import animate, story
 
@@ -651,17 +654,23 @@ def estimate(seconds: int, cast_size: int, talking: str = "auto", motion: str = 
         talking = "s2v" if motion in animate.ENGINES else "mouth"
     voiced = min(speaking, settings.story_s2v_key_shots) if key else speaking
     rest = (learned["rest"] or REST_SECONDS) + (60 if expressive else 0) - (0 if music else 80)
+    footage = max(1.0, seconds - lead) * 0.8  # silent reactions and the lead-in are not voice-driven
+    from . import lips
+
+    def quick_lips(share: float) -> float:  # LivePortrait lips on that share of the speaking footage
+        return LIPS_START + LIPS_PER_SECOND * footage * share if share > 0 and lips.available() is None else 0.0
+
     if talking == "s2v":
         rate = learned["s2v_rate"] or S2V_RATE_8 * settings.s2v_steps / 8
-        footage = max(1.0, seconds - lead) * 0.8  # silent reactions and the lead-in are not voice-driven
-        moving = rate * footage * voiced / speaking + LTX_SHOT * (shots - voiced)
+        moving = rate * footage * voiced / speaking + LTX_SHOT * (shots - voiced) + quick_lips(1 - voiced / speaking)
     elif motion in animate.ENGINES:
-        moving = LTX_SHOT * shots
+        moving = LTX_SHOT * shots + quick_lips(1.0)
     else:
-        moving = CAMERA_SHOT * shots
+        moving = CAMERA_SHOT * shots + quick_lips(1.0)
     total = rest + moving
     if draft:
-        return {"minutes": _range(rest + CAMERA_SHOT * shots), "final_minutes": _range(moving + FINISH_SECONDS),
+        return {"minutes": _range(rest + CAMERA_SHOT * shots + quick_lips(1.0)),
+                "final_minutes": _range(moving + FINISH_SECONDS),
                 "draft": True, "talking": talking, "shots": shots, "seconds": seconds,
                 "talking_shots": voiced if talking == "s2v" else 0,
                 "basis": learned["s2v_stories"] if talking == "s2v" and learned["s2v_rate"] else 0,
@@ -736,15 +745,25 @@ def talking_mode(options: StoryOptions) -> tuple[str, str | None]:
 
 
 def _talk(planned: dict, plan, indices: list[int], meta: dict, options: StoryOptions, report) -> None:
-    """Final asset per shot: the motion clip, with a talking mouth (animated speakers) or lip-sync (opt-in,
-    humans) laid onto it for the shot's slice of the narration. Re-run after any timing change: CPU, seconds."""
-    from . import broll, cast, mouth, script_short
+    """Final asset per shot: the motion clip, with the speaker's lips moved by their own lines — lips.py
+    (LivePortrait on the clip's own frames: design characters by their mouth mark, human cast by face detection),
+    else the painted mouth (mouth.py, animated speakers only) when LivePortrait is not installed or fails — or
+    lip-sync (opt-in). Re-run after any timing change: a shot whose clip and voice slice are unchanged keeps its lips
+    (lips.key), so a line edit only re-makes the shots it touched."""
+    from PIL import Image
+
+    from . import broll, cast, lips, script_short, visuals
 
     edges = _edges(meta, planned["scene_starts"])
     narration = script_short.preview_file(planned["preview_id"])
     talk = planned.setdefault("talk", [None] * len(plan))
+    marks = planned.get("mouth_marks") or [None] * len(plan)
+    faces = planned.get("faces") or [None] * len(plan)
+    use_lips = options.mouths and lips.available() is None
+    pending: list[tuple[int, lips.Job]] = []
     for i in indices:
         shot, clip = plan[i], planned["motion"][i]
+        previous = talk[i] or {}
         planned["assets"][i], talk[i] = clip["asset"], None
         talker = cast.get(shot.speaker) if shot.speaker else None
         if clip.get("engine") == "s2v":  # lips already come from the voice: nothing painted on top
@@ -753,30 +772,24 @@ def _talk(planned: dict, plan, indices: list[int], meta: dict, options: StoryOpt
         if talker is None or not clip.get("name"):
             continue
         tag = f"{planned['images'][i][:12]}-{i}-{planned['revisions'][i]}"
-        if talker.kind == "animated" and options.mouths:
-            report("motion", 0.76, f"Talking mouth on shot {i + 1}")
+        mark = (marks[i] or {}).get(shot.speaker)
+        if use_lips and (mark or talker.kind != "animated"):
             gates = speaker_gates(meta["lines"], planned["speakers"], planned["scene_starts"], i, shot.speaker,
                                   edges)
-            mark = ((planned.get("mouth_marks") or [None] * len(plan))[i] or {}).get(shot.speaker)
-            try:
-                still = None
-                if mark:
-                    from PIL import Image
-
-                    from . import visuals
-
-                    with Image.open(visuals.image_path(planned["images"][i])) as picture:
-                        still = picture.size
-                talking = mouth.flap_scene(broll.library_root() / clip["name"], narration, edges[i], edges[i + 1],
-                                           gates, tag, anchor=tuple(mark) if mark else None, still=still)
-            except Exception as error:  # a mouth never fails a story (cv2.error is none of the usual types)
-                log.warning("Talking mouth on shot %s failed: %s", i + 1, error)
-                talking = None
-            talk[i] = {"kind": "mouth", "applied": bool(talking), **({"speaking": talking["speaking"],
-                                                                       "tracker": talking["tracker"]}
-                                                                      if talking else {})}
-            if talking:
-                planned["assets"][i] = talking["asset"]
+            still = None
+            if mark:
+                with Image.open(visuals.image_path(planned["images"][i])) as picture:
+                    still = picture.convert("RGB")
+            job = lips.Job(clip=broll.library_root() / clip["name"], narration=narration, start=edges[i],
+                           end=edges[i + 1], gates=gates, name=tag, anchor=tuple(mark) if mark else None,
+                           still=still, face=(faces[i] or {}).get(shot.speaker))
+            if (previous.get("kind") == "lips" and previous.get("applied") and previous.get("key") == lips.key(job)
+                    and (broll.library_root() / previous.get("name", "")).is_file()):
+                planned["assets"][i], talk[i] = previous["asset"], previous  # same clip, same words: kept
+                continue
+            pending.append((i, job))
+        elif talker.kind == "animated" and options.mouths:
+            _paint(planned, plan, i, meta, edges, narration, tag, report)
         elif options.lipsync and len(shot.cast) == 1 and shot.kind in ("close_up", "over_shoulder"):
             from . import lipsync
 
@@ -784,6 +797,56 @@ def _talk(planned: dict, plan, indices: list[int], meta: dict, options: StoryOpt
             synced = lipsync.sync_scene(broll.library_root() / clip["name"], narration, edges[i], edges[i + 1], tag)
             planned["assets"][i] = synced["asset"]
             talk[i] = {"kind": "lipsync", "applied": True}
+    if not pending:
+        return
+    count = len(pending)
+    report("motion", 0.76, f"Talking lips on {count} shot{'s' if count != 1 else ''}")
+
+    def progress(done: int, total: int) -> None:
+        report("motion", 0.76 + 0.1 * done / max(1, total), f"Talking lips · frame {done} of {total}")
+
+    try:
+        made = lips.talk_many([job for _, job in pending], progress)
+        failed = False
+    except Exception as error:  # lips never fail a story: the painted mouth takes over
+        log.warning("Talking lips failed: %s", error)
+        made, failed = [None] * count, True
+    for (i, job), result in zip(pending, made, strict=True):
+        if result:
+            planned["assets"][i] = result["asset"]
+            talk[i] = {"kind": "lips", "applied": True, **{k: result[k] for k in ("speaking", "tracker", "key",
+                                                                                   "asset", "name")}}
+        elif failed and cast.get(plan[i].speaker).kind == "animated":
+            _paint(planned, plan, i, meta, edges, narration, job.name, report)
+        else:
+            talk[i] = {"kind": "lips", "applied": False}
+
+
+def _paint(planned: dict, plan, i: int, meta: dict, edges: list[float], narration: Path, tag: str, report) -> None:
+    """The painted mouth (mouth.py, CPU) on shot i: the fallback without LivePortrait."""
+    from PIL import Image
+
+    from . import broll, mouth, visuals
+
+    shot, clip, talk = plan[i], planned["motion"][i], planned["talk"]
+    report("motion", 0.76, f"Talking mouth on shot {i + 1}")
+    gates = speaker_gates(meta["lines"], planned["speakers"], planned["scene_starts"], i, shot.speaker, edges)
+    mark = ((planned.get("mouth_marks") or [None] * len(plan))[i] or {}).get(shot.speaker)
+    try:
+        still = None
+        if mark:
+            with Image.open(visuals.image_path(planned["images"][i])) as picture:
+                still = picture.size
+        talking = mouth.flap_scene(broll.library_root() / clip["name"], narration, edges[i], edges[i + 1],
+                                   gates, tag, anchor=tuple(mark) if mark else None, still=still)
+    except Exception as error:  # a mouth never fails a story (cv2.error is none of the usual types)
+        log.warning("Talking mouth on shot %s failed: %s", i + 1, error)
+        talking = None
+    talk[i] = {"kind": "mouth", "applied": bool(talking), **({"speaking": talking["speaking"],
+                                                               "tracker": talking["tracker"]}
+                                                              if talking else {})}
+    if talking:
+        planned["assets"][i] = talking["asset"]
 
 
 def _finish(out: Path, planned: dict, plan, meta: dict, report, timings: dict | None = None) -> dict:

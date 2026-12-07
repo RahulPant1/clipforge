@@ -7,12 +7,16 @@ Follow `docs/release-watch-research.md` exactly. It is the one procedure Codex u
 
 1. In `backend/`, run `python -m app.pipeline.release_watch --status`. If `next:` is `post_waiting` or `done_today`,
    stop and tell the user why, unless they already said to go ahead. Then run `--covered`, `--backlog` and `--sources`.
-2. Search for releases from the last 7 days with WebSearch, then read each official page you will cite. Use the
+2. Sweep EVERY lane in step 2 of the doc (LLMs, agents, image & video, voice & music, embeddings & vision, local
+   AI tools, prices & platform updates) for the last 7 days with WebSearch, plus the big makers' news pages. Read
+   each official page you will cite. Use the
    web-fetch agent or WebFetch. Approved prefixes are in `backend/app/release_sources.json`. A search snippet is
    never a source.
-3. Rank 2-6 candidates (new finds + still-good backlog entries), write them to
+3. Score each candidate with the doc's priority rubric (0-14), keep the best 2-6 (new finds + still-good backlog
+   entries, re-scored), write them to
    `backend/data/release_watch/shortlist.json` and run `--shortlist data/release_watch/shortlist.json --by claude-code`.
-4. Ask the user with AskUserQuestion which ONE to post (up to 4 options, best first, "(Recommended)" with the reason).
+4. Show one line per lane (found / nothing new), then ask with AskUserQuestion which ONE to post (top 4 by score,
+   "(Recommended)" on the first, each with score, lane, maker, date and pitch).
    If they pick none, stop. The others stay in the backlog.
 5. Write `backend/data/release_watch/inbox/<id>.json` for the chosen one, with verbatim evidence for every fact and
    number. Run `--check <file>` until it prints `ok`.

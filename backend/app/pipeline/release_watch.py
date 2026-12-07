@@ -55,6 +55,11 @@ MAX_AGE_DAYS = 14  # an item / a backlog candidate older than this is no longer 
 SAME_MAKER_DAYS = 2  # a warning: the same maker posted this recently
 SHORTLIST_MAX = 6  # candidates the agent may add per run (it asks you to pick one)
 CANDIDATE_LIMITS = {"title": 60, "maker": 40, "pitch": 140}
+# The areas every research run sweeps (docs/release-watch-research.md step 2); each candidate names its lane
+LANES = {"llm": "LLMs", "agents": "Agents & coding agents", "image_video": "Image & video",
+         "voice_music": "Voice, speech & music", "embedding_vision": "Embeddings, vision & multimodal",
+         "local_tools": "Local AI & dev tools", "platform": "Prices, limits & platform updates"}
+SCORE_MAX = 14  # the priority rubric's total (step 2)
 STATUSES = ("queued", "rendered", "published", "skipped")
 DEFAULT_SERIES = {"name": "GPU Uncle", "host": "gpu-uncle", "tagline": "Follow for daily AI bytes",
                   "signature": "Less hype. More bytes.", "gpu_test": "8GB GPU test"}
@@ -453,6 +458,11 @@ def check_candidate(candidate: dict, posted: list[dict] | None = None, taken: li
             problems.append(f"{key}: {len(value)} characters, at most {limit}")
     if candidate.get("kind") not in KINDS:
         problems.append(f"kind: one of {', '.join(KINDS)}")
+    if candidate.get("lane") not in LANES:
+        problems.append(f"lane: one of {', '.join(LANES)}")
+    score = candidate.get("score")
+    if not isinstance(score, int) or isinstance(score, bool) or not 0 <= score <= SCORE_MAX:
+        problems.append(f"score: the priority rubric's points, 0-{SCORE_MAX}")
     released = _date(candidate.get("released"))
     if released is None:
         problems.append("released: YYYY-MM-DD")
@@ -471,7 +481,8 @@ def check_candidate(candidate: dict, posted: list[dict] | None = None, taken: li
 
 def candidates(include_closed: bool = False) -> list[dict]:
     """The backlog: releases the agent found that you did not pick yet. Fresh (≤ MAX_AGE_DAYS since release), not
-    posted, not in the inbox; newest release first. include_closed adds dropped / taken / stale ones."""
+    posted, not in the inbox; highest priority score first, then newest. include_closed adds dropped / taken /
+    stale ones."""
     saved = _read(folder() / "candidates.json", [])
     posted = history()
     inboxed = [e["item"] for e in items() if e["item"]]
@@ -487,7 +498,7 @@ def candidates(include_closed: bool = False) -> list[dict]:
             state = "stale"
         if state == "open" or include_closed:
             shown.append({**candidate, "status": state})
-    return sorted(shown, key=lambda c: (c.get("released") or "", c.get("found_at") or ""), reverse=True)
+    return sorted(shown, key=lambda c: (c.get("score") or 0, c.get("released") or ""), reverse=True)
 
 
 def add_shortlist(entries: list, researched_by: str = "") -> tuple[list[dict], list[str]]:
@@ -506,7 +517,9 @@ def add_shortlist(entries: list, researched_by: str = "") -> tuple[list[dict], l
             if problems:
                 refused.append(f"[{k}] {entry.get('title') if isinstance(entry, dict) else ''}: " + "; ".join(problems))
                 continue
-            record = {key: str(entry[key]).strip() for key in ("title", "maker", "kind", "released", "url", "pitch")}
+            record = {key: str(entry[key]).strip() for key in ("title", "maker", "kind", "released", "url", "pitch",
+                                                                   "lane")}
+            record["score"] = entry["score"]
             record["cid"] = re.sub(r"[^a-z0-9]+", "-", record["title"].lower()).strip("-")[:60] or f"c{k}"
             old = next((c for c in saved if same_title(c.get("title")) == same_title(record["title"])), None)
             if old is not None:
@@ -1224,7 +1237,8 @@ def main(argv: list[str] | None = None) -> int:
         print("\n".join(covered()) or "nothing yet")
     if args.backlog:
         for c in candidates():
-            print(f"{c['cid']} · {c['title']} · {c['maker']} · {c['kind']} · released {c['released']} · {c['url']}"
+            print(f"{c['cid']} · score {c.get('score', '?')} · {c['title']} · {c['maker']} · "
+                  f"{LANES.get(c.get('lane'), c.get('lane', '?'))} · released {c['released']} · {c['url']}"
                   f"\n    {c['pitch']}")
         if not candidates():
             print("backlog empty")

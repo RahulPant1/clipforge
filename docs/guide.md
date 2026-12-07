@@ -617,8 +617,9 @@ reads top to bottom:
   1. **Rhythm.** The aim is one post a day at most, ideally one every 1-3 days. The banner at the top says where you
      are. The agent stops when an item is still waiting to be posted or skipped, or when you already posted today,
      unless you tell it to go on.
-  2. **You pick the story.** The agent ranks 2-6 releases from the last week (models, agents, tools, updates) and
-     asks which ONE to post, with its recommendation. The others go into the **Backlog** and are offered again on the
+  2. **You pick the story.** The agent sweeps every area each run: LLMs, agents and coding agents, image and video,
+     voice and music, embeddings and vision, local AI tools, and price or platform changes. It shows what it found
+     in each, scores the releases by a fixed priority rubric, and asks which ONE to post, with its recommendation. The others go into the **Backlog** and are offered again on the
      next days. **Drop** the ones you never want; they also disappear 14 days after release.
   3. **You check the facts.** The agent writes the item and shows you every fact beside its official quote and link,
      then the headline, his line and the caption. Ask for changes until you approve. The same table is under **Check

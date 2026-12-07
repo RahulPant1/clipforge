@@ -32,36 +32,58 @@ same main official page as a post in it.
 
 ## 2. Find candidates, then let the user pick ONE
 
-Look at the **last 7 days** (14 at most, for a release that is still news). A candidate is:
+Look at the **last 7 days** (14 at most, for a release that is still news).
 
-- a **new model** (language, image, video, voice, music, embedding) with a clear improvement its maker states, or
-- **agents** news: a new agent product, SDK, protocol (e.g. MCP), computer-use or coding-agent capability, or
-- a **tool** or **big update** that creators or developers can use now.
+**Sweep every lane, every run.** Search each lane below, even when an early one already has a good story: the
+user wants to see the whole week before choosing.
 
-Skip:
+| `lane` | What to look for | Usual `kind` |
+|---|---|---|
+| `llm` | LLMs: frontier and open-weight releases, reasoning models, small / on-device models, big version updates | `model` |
+| `agents` | agent products, SDKs, protocols (MCP, A2A), computer use, coding agents (Claude Code, Codex, Copilot, Cursor) | `agents` |
+| `image_video` | image and video generation and editing models | `model` |
+| `voice_music` | text-to-speech, voice cloning, speech recognition, music and sound models | `model` |
+| `embedding_vision` | embeddings, rerankers, vision-language and other multimodal models | `model` |
+| `local_tools` | running AI yourself: Ollama, llama.cpp, vLLM, LM Studio, ComfyUI, official quantised releases | `tool` / `update` |
+| `platform` | price cuts, free tiers, bigger context or rate limits, licence changes, model retirements | `update` |
+
+Also open the news / blog pages of the biggest makers on the approved list (OpenAI, Anthropic, Google, Meta,
+Mistral, Qwen, DeepSeek) directly. Search engines can lag a day behind them.
+
+Related news counts when it changes what a creator or developer can do or use now. Skip:
 - rumours, leaks and waitlists with nothing to try
-- papers without a release
+- papers without released weights, code or product
 - benchmark-only claims with no product
+- funding, hiring, lawsuits and policy news
 - anything in `--covered`, and backlog entries the user dropped
 
-**Rank** them, best first. Rank higher:
-- releases a creator can use this week
-- open weights that run on the machine below
-- a price drop
-- a capability with numbers the maker publishes
-- variety: a different maker and kind than the last post (the checker warns when the same maker was posted in the
-  last 2 days)
+**Priority score** (0-14). Score each candidate and rank by it, highest first:
+
+| Points | When |
+|---|---|
+| +3 | usable now: download, API or app (0 for a waitlist or "coming soon") |
+| +2 | open weights |
+| +2 | runs on the machine below (8 GB VRAM), as is or in an official quantised version |
+| +2 | a major lab, or a big change to a widely used product |
+| +1 | agents or coding capability (the audience cares most about these) |
+| +1 | the maker publishes numbers (benchmarks, speed, price) the post can show |
+| +1 | a price drop or a new free tier |
+| +1 | released in the last 3 days |
+| +1 | a different lane AND maker than the last post (`--status`) |
+
+On a tie, prefer the one a creator can try today.
 
 The machine (for the 8GB GPU test) is an RTX 4060 Laptop GPU with 8 GB VRAM and 16 GB RAM (about 12-14 GB
 visible to WSL).
 
-**Shortlist.** Write the best 2-6 (new finds plus still-good `--backlog` entries) as a JSON list. Use the official
+**Shortlist.** Write the best 2-6 by score (new finds plus still-good `--backlog` entries, re-scored) as a JSON
+list. Use the official
 page you found for each (step 3 rules), then add them to the backlog:
 
 ```json
 [
-  {"title": "Example Model 2", "maker": "Example Lab", "kind": "model", "released": "2026-12-05",
-   "url": "https://example-lab.com/blog/example-model-2",
+  {"title": "Example Model 2", "maker": "Example Lab", "kind": "model", "lane": "llm", "score": 11,
+   "released": "2026-12-05", "url": "https://example-lab.com/blog/example-model-2",
    "pitch": "One line: why it would make a good post (≤ 140 characters)"}
 ]
 ```
@@ -73,9 +95,11 @@ python -m app.pipeline.release_watch --shortlist data/release_watch/shortlist.js
 Entries it refuses are printed with the reason (not official, older than 14 days, already posted, dropped before).
 
 **Ask the user which one to post**, and wait for the answer:
-- Claude Code: one AskUserQuestion with up to 4 candidates, best first, marked "(Recommended)" with the reason. Each
-  option says the maker, the kind, the release date and the pitch.
-- Codex: list them numbered with the same details and your recommendation, then wait.
+- First show the sweep in one line per lane: what you found or "nothing new" ("LLMs: 3 found · Agents: 2 ·
+  Image & video: nothing new · …"), so the user sees nothing was missed.
+- Claude Code: one AskUserQuestion with the top 4 by score, best first, the top one marked "(Recommended)". Each
+  option says the score, the lane, the maker, the release date and the pitch.
+- Codex: list them numbered by score with the same details and your recommendation, then wait.
 - The user may pick none ("nothing today"): stop there. The ones not picked stay in the backlog for the next days
   (dropped in the app, or gone 14 days after release).
 - Only one story is researched and written per run, even when several are good.

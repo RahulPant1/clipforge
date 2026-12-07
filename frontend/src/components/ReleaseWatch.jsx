@@ -18,6 +18,9 @@ function Problems({ problems }) {
   </ul>
 }
 
+const LANES = { llm: 'LLMs', agents: 'Agents', image_video: 'Image & video', voice_music: 'Voice & music',
+  embedding_vision: 'Embeddings & vision', local_tools: 'Local AI tools', platform: 'Prices & platforms' }
+
 function FactCheck({ rows }) {
   const facts = rows.filter((r) => r.evidence)
   const voice = rows.filter((r) => !r.evidence && r.shown)
@@ -56,11 +59,12 @@ function Backlog({ candidates, onChanged }) {
   const drop = (cid) => api.setReleaseWatchCandidate(cid, 'dropped').then(onChanged).catch((e) => setError(e.message))
   return <details className="card" open={candidates.length > 0}><summary>Backlog · {candidates.length}</summary>
     <p className="small muted">Releases the agent found that you did not pick yet. Next time it offers them again with
-      its new finds and asks which one to post. Drop the ones you never want. They disappear 14 days after release.</p>
+      its new finds, highest priority score first, and asks which one to post. Drop the ones you never want. They disappear 14 days after release.</p>
     {candidates.length === 0 && <p className="muted small">Empty.</p>}
     <table className="showcase-table"><tbody>
       {candidates.map((c) => <tr key={c.cid}>
-        <td><strong>{c.title}</strong> <span className="small muted">{c.maker} · {c.kind} · released {c.released}</span>
+        <td><strong>{c.title}</strong> <span className="small muted">score {c.score} · {LANES[c.lane] || c.lane} ·
+          {' '}{c.maker} · released {c.released}</span>
           <div className="small">{c.pitch}</div></td>
         <td className="small"><a href={c.url} target="_blank" rel="noreferrer">official page</a></td>
         <td><button className="btn sm ghost" onClick={() => drop(c.cid)}>Drop</button></td>

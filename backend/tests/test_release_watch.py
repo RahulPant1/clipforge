@@ -296,18 +296,23 @@ def test_not_posted_after_all_leaves_the_history_and_old_posts_are_backfilled(ho
 
 def candidate(**changes) -> dict:
     c = {"title": "Tiny Voice 1", "maker": "Mistral AI", "kind": "model", "url": "https://mistral.ai/news/tiny-voice",
-         "released": (date.today() - timedelta(days=2)).isoformat(), "pitch": "A 1B voice model that runs on a laptop."}
+         "released": (date.today() - timedelta(days=2)).isoformat(), "pitch": "A 1B voice model that runs on a laptop.",
+         "lane": "voice_music", "score": 10}
     c.update(changes)
     return c
 
 
 def test_shortlist_goes_into_the_backlog_until_picked_posted_dropped_or_stale(host):
     added, refused = release_watch.add_shortlist([
-        candidate(), candidate(title="Agent Kit", kind="agents", url="https://openai.com/index/agent-kit"),
+        candidate(), candidate(title="Agent Kit", kind="agents", lane="agents", score=12,
+                               url="https://openai.com/index/agent-kit"),
+        candidate(title="No lane", lane="gossip", score=99),
         candidate(title="Rumour", url="https://news.example.com/rumour"),
         candidate(title="Old news", released=(date.today() - timedelta(days=30)).isoformat()),
     ], "claude-code")
     assert [c["cid"] for c in added] == ["tiny-voice-1", "agent-kit"]
+    assert any("lane" in r and "score" in r for r in refused)
+    assert [c["title"] for c in release_watch.candidates()] == ["Agent Kit", "Tiny Voice 1"]  # priority first
     assert any("Rumour" in r and "approved" in r for r in refused) and any("no longer news" in r for r in refused)
     assert {c["title"] for c in release_watch.candidates()} == {"Tiny Voice 1", "Agent Kit"}
     release_watch.set_candidate("agent-kit", "dropped")

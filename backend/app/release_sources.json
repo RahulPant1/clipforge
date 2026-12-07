@@ -24,6 +24,21 @@
     {"name": "GitHub", "prefixes": ["github.blog/"]},
     {"name": "Ollama", "prefixes": ["ollama.com/blog/", "github.com/ollama/"]},
     {"name": "ComfyUI", "prefixes": ["blog.comfy.org/", "docs.comfy.org/", "github.com/comfyanonymous/", "github.com/Comfy-Org/"]},
-    {"name": "LangChain", "prefixes": ["blog.langchain.com/", "changelog.langchain.com/", "github.com/langchain-ai/"]}
+    {"name": "LangChain", "prefixes": ["blog.langchain.com/", "changelog.langchain.com/", "github.com/langchain-ai/"]},
+    {"name": "Amazon", "prefixes": ["aboutamazon.com/news/", "aws.amazon.com/blogs/", "docs.aws.amazon.com/nova/", "github.com/amazon-science/"]},
+    {"name": "Tencent Hunyuan", "prefixes": ["hunyuan.tencent.com/", "github.com/Tencent-Hunyuan/", "huggingface.co/tencent/"]},
+    {"name": "MiniMax", "prefixes": ["minimax.io/", "github.com/MiniMax-AI/", "huggingface.co/MiniMaxAI/"]},
+    {"name": "ByteDance Seed", "prefixes": ["seed.bytedance.com/", "github.com/ByteDance-Seed/", "huggingface.co/ByteDance-Seed/"]},
+    {"name": "IBM", "prefixes": ["ibm.com/new/", "research.ibm.com/blog/", "github.com/ibm-granite/", "huggingface.co/ibm-granite/"]},
+    {"name": "Ai2", "prefixes": ["allenai.org/", "github.com/allenai/", "huggingface.co/allenai/"]},
+    {"name": "Liquid AI", "prefixes": ["liquid.ai/", "huggingface.co/LiquidAI/"]},
+    {"name": "ElevenLabs", "prefixes": ["elevenlabs.io/blog/", "elevenlabs.io/docs/"]},
+    {"name": "Runway", "prefixes": ["runwayml.com/"]},
+    {"name": "Perplexity", "prefixes": ["perplexity.ai/hub/"]},
+    {"name": "Cursor", "prefixes": ["cursor.com/blog/", "cursor.com/changelog"]},
+    {"name": "Model Context Protocol", "prefixes": ["modelcontextprotocol.io/", "blog.modelcontextprotocol.io/", "github.com/modelcontextprotocol/"]},
+    {"name": "llama.cpp (ggml)", "prefixes": ["github.com/ggml-org/"]},
+    {"name": "vLLM", "prefixes": ["blog.vllm.ai/", "docs.vllm.ai/", "github.com/vllm-project/"]},
+    {"name": "LM Studio", "prefixes": ["lmstudio.ai/blog/", "lmstudio.ai/docs/"]}
   ]
 }

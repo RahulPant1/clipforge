@@ -349,8 +349,10 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         after all", backfilled from state.json), never deleted with the inbox file; check(history=)
                         refuses the same title (same_title: letters+digits only) or the same main official page
                         (same_url of sources[0]); same maker posted ≤ SAME_MAKER_DAYS ago = warning. Shortlist: agent
-                        ranks 2-6 → --shortlist FILE (check_candidate: official url, ≤ 14 days old, not posted/inboxed/
-                        dropped) → candidates.json backlog → AskUserQuestion (Codex: asks and waits); a candidate whose
+                        sweeps every LANES entry (llm agents image_video voice_music embedding_vision local_tools
+                        platform), scores by the doc's rubric (0-SCORE_MAX 14), keeps 2-6 → --shortlist FILE
+                        (check_candidate: official url, lane, score, ≤ 14 days old, not posted/inboxed/dropped) →
+                        candidates.json backlog (score order) → AskUserQuestion (Codex: asks and waits); a candidate whose
                         title reaches the inbox = taken; Drop in the UI. review() / --review FILE = each fact beside
                         its verbatim quote + link, then the voice lines → shown to the user for approval before the
                         hand-over; also "Check facts" per inbox item. UI: cadence banner, Backlog, Posted

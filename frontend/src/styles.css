@@ -930,6 +930,8 @@ main.rail-collapsed > aside { display: none; }
 .rw-cadence { border: 1px solid var(--line); border-left: 4px solid var(--good); border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; }
 .rw-cadence.wait { border-left-color: var(--warn); }
 .rw-factcheck summary { cursor: pointer; font-weight: 600; }
+.rw-medium > summary { cursor: pointer; font-weight: 600; }
+.rw-medium label .small { display: block; font-weight: normal; }
 .rw-facts td { vertical-align: top; }
 .rw-facts td:first-child { width: 34%; }
 .rw-problems { margin: 0.3rem 0 0; padding-left: 1.1rem; }

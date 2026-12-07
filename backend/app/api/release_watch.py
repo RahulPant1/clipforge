@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
-from ..pipeline import release_watch, showcase
+from ..pipeline import medium_article, release_watch, showcase
 from .deps import SAFE_NAME, Services
 
 
@@ -21,6 +21,16 @@ class SeriesBody(BaseModel):
 
 class CandidatePatch(BaseModel):
     status: str
+
+
+class MediumBody(BaseModel):
+    title: str | None = None
+    subtitle: str | None = None
+    take: str | None = None
+    run: str | None = None
+    doubts: str | None = None
+    try_first: str | None = None
+    url: str | None = None
 
 
 class ItemPatch(BaseModel):
@@ -87,6 +97,35 @@ def router(s: Services) -> APIRouter:
         if patch.get("reaction") and entry["files"]:  # a new face: LivePortrait, so redraw under the GPU lock
             return s.gpu_work(lambda: release_watch.render(ident))
         return edited
+
+    @router.get("/api/release-watch/{ident}/medium")
+    def medium(ident: str) -> dict:
+        entry_of(ident)
+        try:
+            return medium_article.get(ident)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+
+    @router.put("/api/release-watch/{ident}/medium")
+    def put_medium(ident: str, body: MediumBody) -> dict:
+        entry_of(ident)
+        patch = body.model_dump(exclude_unset=True)
+        if "try_first" in patch:
+            patch["try"] = patch.pop("try_first")
+        try:
+            return medium_article.save(ident, patch)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+
+    @router.get("/api/release-watch/{ident}/medium.md")
+    def medium_markdown(ident: str):
+        entry_of(ident)
+        try:
+            article = medium_article.get(ident)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        return Response(article["markdown"], media_type="text/markdown; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{ident}-medium.md"'})
 
     @router.get("/api/release-watch/{ident}/files/{name}")
     def file(ident: str, name: str):

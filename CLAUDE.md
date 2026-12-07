@@ -359,6 +359,15 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         title reaches the inbox = taken; Drop in the UI. review() / --review FILE = each fact beside
                         its verbatim quote + link, then the voice lines → shown to the user for approval before the
                         hand-over; also "Check facts" per inbox item. UI: cadence banner, Backlog, Posted
+    medium_article.py   Release Watch → Medium article (Medium's AI policy: disclose AI help at the start, mostly-AI
+                        writing not distributed / not paywalled, AI images captioned): NO model text. Facts = the item's
+                        verbatim evidence quotes (distinct source+quote, stat value+label as bold leads, linked); research
+                        sentences (points, why, hype, asides, caption) never reused. User writes title + take (≥ MIN_TAKE
+                        150 words) + optional run/doubts/try; app adds DISCLOSURE (first paragraph), gpu_summary(), sources,
+                        IMAGE_CAPTION for page_1 when drawn. share() = your words vs app headings/labels (quotes and notes
+                        apart); copied() = 8-word run from ai_text(); repeats() = take vs earlier takes (3-gram Jaccard >
+                        0.35). posts/<id>/medium.json; GET/PUT /api/release-watch/{id}/medium, medium.md; HTML for the
+                        clipboard (picture added by hand: Medium can't fetch localhost). MediumArticle in ReleaseWatch.jsx
     voice.py            brand voice: your posts per platform (data/brand_voice.json, all jobs) → voice_block()
                         few-shot examples in PROMPT (≤5 per platform, borrows 2 from others if none); notes → Voice:
     tts.py              🗣 Voice Library (Qwen3-TTS reference cloning, NO training — never call a build "training"):

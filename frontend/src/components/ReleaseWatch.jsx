@@ -111,6 +111,82 @@ function SeriesSettings({ series, hosts, onSaved }) {
   </details>
 }
 
+const countWords = (text) => (String(text || '').match(/[\w'’]+/g) || []).length
+
+function MediumArticle({ entry }) {
+  const [open, setOpen] = useState(false)
+  const [data, setData] = useState(null)
+  const [answers, setAnswers] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [copied, setCopied] = useState('')
+  useEffect(() => {
+    if (!open) return
+    api.releaseWatchMedium(entry.id).then((d) => { setData(d); setAnswers(d.answers) }).catch((e) => setError(e.message))
+  }, [open, entry.id])
+  const flash = (what) => { setCopied(what); setTimeout(() => setCopied(''), 1500) }
+  const save = () => {
+    setBusy(true); setError('')
+    return api.saveReleaseWatchMedium(entry.id, { ...answers, try_first: answers.try })
+      .then((d) => { setData(d); setAnswers(d.answers); return d })
+      .catch((e) => { setError(e.message); return null }).finally(() => setBusy(false))
+  }
+  const copyArticle = async () => {
+    const d = await save()
+    if (!d || !d.ready) return
+    try {
+      await navigator.clipboard.write([new ClipboardItem({
+        'text/html': new Blob([d.html], { type: 'text/html' }),
+        'text/plain': new Blob([d.markdown], { type: 'text/plain' }) })])
+    } catch { await navigator.clipboard.writeText(d.markdown) }
+    flash('article')
+  }
+  const copyText = (text, what) => navigator.clipboard.writeText(text).then(() => flash(what))
+  const set = (key) => (e) => setAnswers({ ...answers, [key]: e.target.value })
+  const text = (key, label, rows = 3) => <label>{label}
+    <span className="small muted">{data.prompts[key]}</span>
+    <textarea rows={rows} value={answers[key] || ''} onChange={set(key)} /></label>
+  const w = data?.words
+  const takeWords = countWords(answers?.take)
+  return <details className="rw-medium" onToggle={(e) => setOpen(e.target.open)}>
+    <summary>Medium article (you write the take)</summary>
+    {!data && !error && <p className="small muted">Loading…</p>}
+    {data && answers && <div className="form">
+      <p className="small muted">Medium holds back stories that are mostly AI-written. Here the facts are the makers' own
+        quotes (already checked), the AI help is disclosed in the first paragraph and the picture gets an AI-image
+        caption. The title and your take are yours: the app only asks questions.</p>
+      <label>Title<span className="small muted">{data.prompts.title}</span>
+        <input value={answers.title} placeholder={entry.item.headline} onChange={set('title')} /></label>
+      <label>Subtitle<span className="small muted">{data.prompts.subtitle}</span>
+        <input value={answers.subtitle} onChange={set('subtitle')} /></label>
+      {text('take', `My take · ${takeWords} / ${data.min_take}+ words`, 9)}
+      {text('run', 'Can you run it at home? (under the GPU line)')}
+      {text('doubts', "What I'm not sure about")}
+      {text('try', "What I'd try first")}
+      {w && <p className="small">Your words: <strong>{w.yours}</strong> · app headings and labels: {w.app} · quoted
+        from the makers: {w.quoted} · <strong>{Math.round(w.share * 100)}%</strong> of the unquoted text is yours</p>}
+      {data.missing.length > 0 && <div className="banner">Still needed: {data.missing.join('; ')}</div>}
+      {data.warnings.length > 0 && <ul className="rw-problems">{data.warnings.map((m) => <li key={m} className="warning">{m}</li>)}</ul>}
+      <div className="row-btns">
+        <button className="btn ghost" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save'}</button>
+        <button className="btn" disabled={busy} onClick={copyArticle}
+          title="Saves first; copies only when the title and your take are there">
+          {copied === 'article' ? 'Copied' : 'Copy for Medium'}</button>
+        <a className="btn ghost" href={api.releaseWatchMediumFile(entry.id)}>Download .md</a>
+        {data.image && <a className="btn ghost" href={api.releaseWatchFile(entry.id, data.image, entry.version)} download>
+          Download the picture</a>}
+        {data.image && <button className="btn ghost" onClick={() => copyText(data.image_caption, 'caption')}>
+          {copied === 'caption' ? 'Copied' : 'Copy picture caption'}</button>}
+      </div>
+      <p className="small muted">Paste into a new Medium story, then add the picture above its caption (Medium can't
+        take pictures from this app) and keep the first-paragraph note. Tags (Medium takes 5): {data.tags.join(', ')}.
+        Use the paywall only for writing that is yours: Medium keeps AI-written stories out of it.</p>
+      <label>Link to the Medium story<input value={answers.url} placeholder="https://medium.com/…" onChange={set('url')} /></label>
+    </div>}
+    {error && <div className="banner error">{error}</div>}
+  </details>
+}
+
 function ItemEditor({ entry, reactions, props, onChanged }) {
   const item = entry.item
   const initial = () => ({ headline: item.headline, quote: item.quote, why: item.why, hype: item.hype_check?.text, hook: item.caption?.hook,
@@ -152,6 +228,7 @@ function ItemEditor({ entry, reactions, props, onChanged }) {
     </div>
     <label>Caption<textarea rows={10} readOnly value={entry.caption} /></label>
     </>}
+    <MediumArticle entry={entry} />
     <details><summary>Edit the words</summary>
       <p className="small muted">The same checks run again: a number must still appear in an official quote.</p>
       {field('headline', 'Headline')}

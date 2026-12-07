@@ -639,6 +639,21 @@ reads top to bottom:
 - Edit the headline, his line, the why, the hype check or the caption under **Edit the words**. The same checks run again. Then
   **Download pages + caption**, **Copy caption**, paste the post's link and **Mark posted**, or **Skip** an item.
   Episode numbers count up as items are first drawn. Posting stays manual.
+- **Medium article (you write the take).** Under each inbox item. Medium's AI policy holds back stories that are
+  mostly AI-written with little human editing, wants AI help disclosed at the start, keeps AI-written stories out of
+  the paywall and wants AI-made pictures captioned. So the app writes none of the article's sentences itself:
+  - **The facts** are the makers' own words: every quote you already checked, word for word, each linked to its
+    official page (the stat labels in bold). Sentences the research agent wrote are not used.
+  - **Your part:** a title in your own words and **My take** (at least 150 words), plus optional "Can you run it at
+    home?", "What I'm not sure about" and "What I'd try first". The app only asks guiding questions.
+  - **Added for you:** a first-paragraph note on how AI helped (finding the release, collecting the quotes) and that
+    the opinions are yours, the GPU line, the source list, and a caption for page 1 saying GPU Uncle is AI-made art.
+  - **Checks:** a word meter (your words vs the app's headings and labels; the makers' quotes counted apart), a
+    warning when an answer copies 8 or more words in a row from the AI-written research, and a warning when your
+    take reads very close to an earlier article's (Medium holds back near-identical posts).
+  - **Copy for Medium** (once the title and your take are there) copies the story with headings, quotes and links:
+    paste it into a new Medium story, then add the downloaded picture above its caption. Also **Download .md**,
+    **Copy picture caption** and the five tags to use. Saved per item; the Instagram post is not changed.
 
 ## Housekeeping
 - **Report a problem:** failed jobs, stories, edits, explainers, recordings and character steps show a **Report a

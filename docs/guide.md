@@ -4,17 +4,28 @@ Open ClipForge with the **ClipForge** shortcut on the desktop or in the Start me
 `bash scripts/install_desktop.sh`, see [setup](setup.md#opening-clipforge)). Closing its window does not stop work
 in progress; **Stop ClipForge** in the Start menu does.
 
-This guide follows the app. The rail on the left has **Projects**, **Activity**, **Stories**, **Characters**,
-**Voice Library**, **Brand** (visual identity, writing style, audiences) and **Ready to run?**. **Projects** (or **+ New project**) starts everything in three groups:
+This guide follows the app. ClipForge has four parts, each with a tile on **Home**:
 
-- **Start from a video:** make shorts, learn from a video (study notes), or re-voice a recording.
-- **Start from an idea:** describe the video in a sentence. ClipForge recommends an animated story (characters
-  named or a scene described), a whiteboard explainer ("explain", "how does…", "what is…") or a narrated short
-  (anything else), says why, and opens it with your brief filled in. The characters your brief names are already
-  selected. Pick another kind if you prefer; each one can also be opened directly.
-- **Your assets:** characters, voices and brand, used by everything above.
+- **🎬 Clips:** make shorts (and posts) from a long video, or learn from a video (study notes).
+- **🎨 Create:** start from an idea, animated stories, whiteboard explainers, Script → Short, characters.
+  **From an idea:** describe the video in a sentence. ClipForge recommends an animated story (characters named or
+  a scene described), a whiteboard explainer ("explain", "how does…", "what is…") or a narrated short (anything
+  else), says why, and opens it with your brief filled in. The characters your brief names are already selected.
+  Pick another kind if you prefer; each one can also be opened directly.
+- **🎙 Voice:** the Voice Library and re-voicing a recording.
+- **📣 Social:** Release Watch and the daily tool post.
 
-**Continue working** lists anything in progress.
+Each tile says where things stand ("2 to review", "a post is waiting") and shows a badge when something needs you.
+Open a part and the rail on the left shows only that part's screens (Clips also lists your video projects).
+**Home**, **Activity**, **Brand** (visual identity, writing style, audiences), **Ready to run?** and **Settings** are
+always there. **Characters** appears in Create and in Social (the series hosts).
+
+**Settings → Parts** switches a part off: its tile and screens disappear, its checks leave **Ready to run?**, its
+"Needs you" items leave **Activity**, and its background clock pauses (the watched folder for Clips, planned story
+edits for Create). Nothing is deleted; switch it back on and everything is there. Work already running still
+finishes and stays in Activity. All parts are on to start with.
+
+**Continue working** on Home lists anything in progress.
 
 **Story quality:** one choice on the story form. **Best** = quick draft first, then AI motion and voice-driven
 talking shots (an hour or more; quick lips from the voice if this machine can't run them). **Balanced** = quick
@@ -313,7 +324,7 @@ job folder's `timings.json`.
 ## 2. Re-voice a recording
 Needs the Voice install.
 
-- **🔁 Re-voice a recording:** under **Re-voice a recording** (Projects home), record or import your narration (audio or video, up to 3 min)
+- **🔁 Re-voice a recording:** under **Re-voice a recording** (Voice), record or import your narration (audio or video, up to 3 min)
   and have it spoken again in any library voice — every sentence starts where you said it, so the timing and pauses
   stay (your intonation doesn't: the voice reads the words its own way). A video keeps its picture
 - **🎭 Keep my delivery:** with a voice chosen, this converts the recording itself instead of re-speaking it: your
@@ -351,7 +362,7 @@ Script → short with your voice and local footage or generated images.
   ClipForge data. In **Listen by script line**, **Retake** regenerates just that line with the same wording.
   Later captions and line-based cuts follow the new timing. Save again to keep the new take with your draft.
 - Generating storyboard images saves the draft and starts a background job. You can close the browser tab and
-  reopen the draft from **Projects → Continue working**. Each scene shows its status, and **Retry failed scenes**
+  reopen the draft from **Home → Continue working**. Each scene shows its status, and **Retry failed scenes**
   keeps completed images. ClipForge must stay running for the job to finish. On a GPU-memory error it also tries a
   lower-memory mode. The current workspace is recovered when reopening Content Creation Studio in the same browser,
   including your script, selected voice, storyboard images and narration preview. Use **Save draft** to keep a
@@ -436,7 +447,7 @@ Script → short with your voice and local footage or generated images.
   do not credit the video as someone else's clip. Pick, edit and publish the shorts as for any video.
 
 ## 4. Make an animated story
-Needs the Images and animation install. Also under **Stories** in the rail.
+Needs the Images and animation install. Also under **Create → Stories**.
 
 - **How it works:** give a brief and
   pick up to 4 cast members (each format sets its own range). The story model (`qwen3:8b`, Gemma if it isn't installed) writes one-sentence dialogue
@@ -513,9 +524,9 @@ Needs the Images and animation install. Also under **Stories** in the rail.
   spelling (phone, app, startup). **Hindi captions → Show in Devanagari** switches; it only re-cuts the short.
 
 ## 5. Create a character
-Needs the Images and animation install. Also under **Characters** in the rail.
+Needs the Images and animation install. Also under **Create → Characters**.
 
-- **🧑‍🎨 Character Studio** (**Characters** in the rail):
+- **🧑‍🎨 Character Studio** (**Create → Characters**):
   - **From a description:** a new design character in about 1–2 minutes.
   - **From photos:** 1–5 photos of a real person who agreed (a consent tick is required). The photos are
     checked, a vision model writes an editable description, and you pick one of three takes, from more
@@ -537,7 +548,7 @@ Needs the Images and animation install. Also under **Characters** in the rail.
 ## 6. Make a whiteboard explainer
 Works with the basic install (Kokoro, Chatterbox or a saved voice for narration).
 
-- **✏️ Whiteboard explainers** (**Make a whiteboard explainer** on the Projects home): give a topic, get a
+- **✏️ Whiteboard explainers** (**Create → Explainers**): give a topic, get a
   drafted script to edit, or use your own. Pick a voice and choose 16:9 or 9:16. A hand holding a marker draws
   every section stroke by stroke:
   - handwritten headings in Patrick Hand;
@@ -557,7 +568,7 @@ Works with the basic install (Kokoro, Chatterbox or a saved voice for narration)
     or back to its own.
 
 ## Learn from a video
-- **📚 Learn from a video:** choose **Learn from a video** on the Projects home (or **Make study notes** on any job) for a
+- **📚 Learn from a video:** choose **Clips → Learn from a video** (or **Make study notes** on any job) for a
   summary, chapters (ready to paste into a YouTube description), key concepts, timestamped notes, a quiz,
   hands-on exercises and what to learn next — every point jumps to where it's said; download it all as Markdown
 
@@ -580,7 +591,7 @@ Setup and recording tips: [setup.md](setup.md#voice-cloning-voice-library).
 
 ## Daily tool post
 
-Projects → **Daily tool post**: a design character (Series settings → Host; Zara by default) introduces one ClipForge
+**Social → Daily tool post**: a design character (Series settings → Host; Zara by default) introduces one ClipForge
 tool a day in six Instagram slides (1080x1350) plus a caption to paste.
 
 - **Make today's post** picks the next tool: app features first, then the models ClipForge runs. Each day it picks a
@@ -598,7 +609,7 @@ tool a day in six Instagram slides (1080x1350) plus a caption to paste.
 
 ## Release Watch
 
-Projects → **Release Watch**: GPU Uncle (a design character; Series settings → Host) reacts to one AI release a day.
+**Social → Release Watch**: GPU Uncle (a design character; Series settings → Host) reacts to one AI release a day.
 You get a one-pager (1080x1350) in a retro comic style plus up to three detail pages and a caption. The one-pager
 reads top to bottom:
 - a headline written for that release, with the model name under it

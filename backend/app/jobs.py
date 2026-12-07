@@ -139,6 +139,18 @@ class JobStore:
             self._save(job)
             return job
 
+    def annotate(self, job_id: str, **fields) -> Job:
+        """Add bookkeeping (timings) to the job IN PLACE: the same object stays current, so a request that read the
+        job just before (Retry / Produce right as a task finishes: queue_job(expected=...)) is not refused as a
+        conflict by a save that changed no status. Saved and announced like update()."""
+        with self._lock:
+            job = self._jobs[job_id]
+            for key, value in fields.items():
+                setattr(job, key, value)
+            self._write(job)
+            self._bump(job.id)
+            return job
+
     def queue_job(self, job_id: str, allowed: tuple[JobStatus, ...], *, expected: Job | None = None,
                   **fields) -> tuple[Job, JobStatus]:
         with self._lock:
@@ -361,7 +373,7 @@ class Worker:
         """timings.json + Job.timings (where the task's time went). Never fails the task."""
         try:
             if self.store.get(job_id) is not None:
-                self.store.update(job_id, timings=timing.save(d, kind, clock, ok))
+                self.store.annotate(job_id, timings=timing.save(d, kind, clock, ok))
         except Exception:
             log.exception("could not save timings for job %s", job_id)
 

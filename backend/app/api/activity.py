@@ -5,6 +5,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Body, HTTPException, Query
 
+from .. import parts
 from ..activity import activity, attention
 from ..config import settings
 from ..create import recommend as recommend_format
@@ -71,9 +72,11 @@ def router(s: Services) -> APIRouter:
         """Everything queued or running: video jobs (Worker) and the shared background queue, with positions;
         plus `attention` = finished work that needs you (failed, waiting for review, checks still failing)."""
         jobs = store.list()
+        needs = attention(jobs, story_jobs.list(), explainer_jobs.list(), set(dismissed()))
+        # running / queued work stays listed even for a part that is off: it still holds the GPU and can be stopped
         return {**activity(background, jobs, details), "gpu_busy": GPU_LOCK.locked(),
-                "scheduled": story_jobs.scheduled(),
-                "attention": attention(jobs, story_jobs.list(), explainer_jobs.list(), set(dismissed()))}
+                "scheduled": story_jobs.scheduled() if parts.is_on("create") else [],
+                "attention": [item for item in needs if parts.kind_on(item["kind"])]}
 
     @router.post("/api/activity/stop")
     def stop_work(body: dict = Body(...)) -> dict:

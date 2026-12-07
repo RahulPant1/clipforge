@@ -937,3 +937,20 @@ main.rail-collapsed > aside { display: none; }
 .rw-problems { margin: 0.3rem 0 0; padding-left: 1.1rem; }
 .rw-problems li.error { color: var(--danger, #c0392b); }
 .rw-problems li.warning { color: var(--muted, #888); }
+
+/* Parts: Home tiles, the rail of the part you are in, Settings → Parts */
+.part-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.part-tile { display: grid; gap: 6px; text-align: left; color: var(--text); font: inherit; cursor: pointer; padding: 18px; }
+.part-tile:hover, .part-tile:focus-visible { border-color: var(--accent); }
+.part-tile strong { font-size: 18px; }
+.part-tile span { color: var(--muted); font-size: 13px; }
+.part-tile .part-icon { font-size: 28px; color: inherit; }
+.part-tile .part-status { color: var(--text); font-weight: 600; }
+.part-tile .badge, .rail-part .badge { display: inline-block; min-width: 1.4em; margin-left: 0.5em; padding: 0 0.4em;
+  border-radius: 1em; background: var(--warn); color: #111; font-size: 12px; text-align: center; }
+.rail-part { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 14px; }
+.rail-part .rail-part-home { font-weight: 700; }
+.rail-part .rail-sub { padding: 7px 9px 7px 16px; text-align: left; font-size: 14px; }
+.rail-shared { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--line); }
+.part-switch { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; }
+@media (max-width: 760px) { .part-tiles { grid-template-columns: 1fr; } }

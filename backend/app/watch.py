@@ -60,8 +60,11 @@ class Watcher:
             self._stop.wait(self.interval)
 
     def scan(self) -> list[str]:
-        """One pass: queue every settled, not yet taken video. Returns the new job ids."""
-        if not self.folder or not self.folder.is_dir():
+        """One pass: queue every settled, not yet taken video. Returns the new job ids. Clips switched off
+        (Settings → Parts) = nothing is taken until it is on again."""
+        from . import parts
+
+        if not self.folder or not self.folder.is_dir() or not parts.is_on("clips"):
             return []
         now: dict[str, tuple[int, float]] = {}
         for f in sorted(self.folder.iterdir()):

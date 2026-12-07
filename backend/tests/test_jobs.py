@@ -154,3 +154,20 @@ def test_produce_original_audio_only_changes_approved_dubs(tmp_path):
     assert queued.clips[0].options.dub is False and queued.clips[0].stale
     assert queued.clips[1] == clips[1]
     assert job.clips[0].options.dub is True
+
+
+def test_timings_saved_after_a_task_do_not_make_a_retry_conflict(tmp_path):
+    """The worker saves the final status, then the task's timings. A Retry / Produce that read the job in between
+    (CI: test_retry_upload_uses_saved_file_or_refuses got 409) must still queue it."""
+    from app.models import JobStatus
+
+    store = JobStore(tmp_path)
+    job = store.create("talk.mp4", 1)
+    failed = store.update(job.id, status=JobStatus.failed, error="boom")
+    store.annotate(job.id, timings={"run": {"total_s": 1.0}})
+    assert store.get(job.id) is failed and store.get(job.id).timings == {"run": {"total_s": 1.0}}
+    assert JobStore(tmp_path).get(job.id).timings == {"run": {"total_s": 1.0}}  # written to job.json too
+    queued, before = store.queue_job(job.id, (JobStatus.failed,), expected=failed)
+    assert queued.status == JobStatus.queued and before == JobStatus.failed
+    with pytest.raises(QueueConflict):  # a real change in between is still a conflict
+        store.queue_job(job.id, (JobStatus.failed,), expected=failed)

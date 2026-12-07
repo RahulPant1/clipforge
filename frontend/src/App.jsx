@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from './api.js'
-import History from './components/History.jsx'
 import BrandKit from './components/BrandKit.jsx'
 import BrandVoice from './components/BrandVoice.jsx'
 import Audiences from './components/Audiences.jsx'
@@ -19,129 +18,12 @@ import HealthBadge from './components/HealthBadge.jsx'
 import JobList from './components/JobList.jsx'
 import NewJob from './components/NewJob.jsx'
 import Workspace from './components/Workspace.jsx'
+import { Home, PartHome, PartsSettings } from './components/Home.jsx'
+import {
+  ACTIVITY, AUDIENCE, CHARACTERS, EXPLAINER, IDEA, KIT, LEARN_VIDEO, PART_INFO, PART_SCREENS, READY, RELEASE_WATCH,
+  REVOICE, SCRIPT_SHORT, SETTINGS, SHOWCASE, SPEECH, STORY, VIDEO_SHORTS, VOICE, enabledParts, partFor,
+} from './parts.js'
 import { isBusy } from './util.js'
-
-const VOICE = 'brand-voice'
-const KIT = 'brand-kit'
-const AUDIENCE = 'audiences'
-const SPEECH = 'your-voice'
-const SCRIPT_SHORT = 'script-short'
-
-const VIDEO_SHORTS = 'video-shorts'
-const REVOICE = 'revoice'
-const STORY = 'story'
-const CHARACTERS = 'characters'
-const EXPLAINER = 'explainer'
-const SHOWCASE = 'showcase'
-const RELEASE_WATCH = 'release-watch'
-const ACTIVITY = 'activity'
-const READY = 'ready'
-const IDEA = 'idea'
-const LEARN_VIDEO = 'learn-video'
-const creationPages = [null, VIDEO_SHORTS, REVOICE, SCRIPT_SHORT, LEARN_VIDEO, EXPLAINER, IDEA, SHOWCASE, RELEASE_WATCH]
-
-const STORY_BUSY = ['queued', 'running', 'editing']
-
-function CreateHome({ onChoose, jobs, onDelete, onDraft, onStory, showCreate }) {
-  const [drafts, setDrafts] = useState([])
-  const [stories, setStories] = useState([])
-  useEffect(() => { api.scriptDrafts().then(({ items }) => setDrafts(items)).catch(() => {}) }, [])
-  useEffect(() => { api.stories().then(({ items }) => setStories(items)).catch(() => {}) }, [])
-  const active = jobs.filter((job) => isBusy(job) || ['review', 'failed'].includes(job.status))
-  const makingStories = stories.filter((story) => STORY_BUSY.includes(story.status))
-  const storyName = (story) => story.result?.title || story.brief.slice(0, 50)
-  return <div className="projects-home form">
-    <div className="row-btns"><h2>Projects</h2>
-      <details className="project-tools"><summary>Project tools</summary>
-        <History revision={jobs.filter((job) => !isBusy(job)).map((job) => job.id).join(',')} />
-      </details>
-    </div>
-    {showCreate && <>
-    <h3 className="create-group">Start from a video</h3>
-    <div className="create-paths">
-      <button className="card create-path" onClick={() => onChoose(VIDEO_SHORTS)}>
-        <strong>Make shorts from a video</strong>
-        <span>Paste a YouTube link, upload a video, or record your screen or webcam.</span>
-      </button>
-      <button className="card create-path" onClick={() => onChoose(LEARN_VIDEO)}>
-        <strong>Learn from a video</strong>
-        <span>Study notes, chapters and a quiz from a long video.</span>
-      </button>
-      <button className="card create-path" onClick={() => onChoose(REVOICE)}>
-        <strong>Re-voice a recording</strong>
-        <span>Replace one sentence or narrate the entire recording in a saved voice.</span>
-      </button>
-    </div>
-    <h3 className="create-group">Start from an idea</h3>
-    <div className="create-paths">
-      <button className="card create-path create-idea" onClick={() => onChoose(IDEA)}>
-        <strong>Make a video from an idea</strong>
-        <span>Describe it in a sentence: ClipForge suggests an animated story, a whiteboard explainer or a narrated
-          short, and fills in the brief.</span>
-      </button>
-      <button className="card create-path" onClick={() => onChoose(SHOWCASE)}>
-        <strong>Daily tool post</strong>
-        <span>A character introduces one ClipForge tool a day: six Instagram slides and a caption.</span>
-      </button>
-      <button className="card create-path" onClick={() => onChoose(RELEASE_WATCH)}>
-        <strong>Release Watch</strong>
-        <span>GPU Uncle reacts to one AI release a day: a one-pager from official sources, researched by Claude Code
-          or Codex.</span>
-      </button>
-    </div>
-    <p className="small muted">Or open one directly:{' '}
-      <button className="link-btn" onClick={() => onChoose(STORY)}>Animated story</button> ·{' '}
-      <button className="link-btn" onClick={() => onChoose(EXPLAINER)}>Whiteboard explainer</button> ·{' '}
-      <button className="link-btn" onClick={() => onChoose(SCRIPT_SHORT)}>Content Creation Studio</button></p>
-    <h3 className="create-group">Your assets</h3>
-    <div className="create-paths">
-      <button className="card create-path" onClick={() => onChoose(CHARACTERS)}>
-        <strong>Characters</strong>
-        <span>Design an animated character from a description, or from photos of someone who agreed.</span>
-      </button>
-      <button className="card create-path" onClick={() => onChoose(SPEECH)}>
-        <strong>Voices</strong>
-        <span>Clone your voice from a few recordings, or pick a preset voice.</span>
-      </button>
-      <button className="card create-path" onClick={() => onChoose(KIT)}>
-        <strong>Brand</strong>
-        <span>Logo, colours, end card and the writing style of your posts.</span>
-      </button>
-    </div>
-    </>}
-    {(drafts.length > 0 || active.length > 0 || makingStories.length > 0) && <section className="card">
-      <h3>Continue working</h3>
-      <div className="row-btns">
-        {drafts[0] && <button className="btn ghost" onClick={() => onDraft(drafts[0].id)}>
-          Resume {drafts[0].title || 'latest draft'}
-        </button>}
-        {active.slice(0, 5).map((job) => <button key={job.id} className="btn ghost" onClick={() => onChoose(job.id)}>
-          {job.title || job.source} · {job.status === 'review' ? 'Needs review' : job.status}
-        </button>)}
-        {makingStories.map((story) => <button key={story.id} className="btn ghost" onClick={() => onStory(story.id)}>
-          Story: {storyName(story)} · {story.status === 'editing' ? 'editing' : `${Math.round((story.progress || 0) * 100)}%`}
-        </button>)}
-      </div>
-    </section>}
-    <details className="card project-list"><summary>Video projects · {jobs.length}</summary>
-      {jobs.length ? <JobList jobs={jobs} selectedId={null} onSelect={onChoose} onDelete={onDelete} showHeading={false} />
-        : <p className="muted">Your video projects appear here.</p>}
-    </details>
-    <details className="card project-list"><summary>Stories · {stories.length}</summary>
-      <div className="form">{stories.map((story) => <button key={story.id} className="btn ghost"
-        onClick={() => onStory(story.id)}>
-        {storyName(story)} · {story.status}{story.result ? ` · ${story.result.seconds} s` : ''}
-      </button>)}</div>
-      {!stories.length && <p className="muted">Animated stories appear here.</p>}
-    </details>
-    <details className="card project-list"><summary>Script drafts · {drafts.length}</summary>
-      <div className="form">{drafts.map((draft) => <button key={draft.id} className="btn ghost" onClick={() => onDraft(draft.id)}>
-        {draft.title || draft.text.slice(0, 60) || 'Untitled draft'}
-      </button>)}</div>
-      {!drafts.length && <p className="muted">Saved script drafts appear here.</p>}
-    </details>
-  </div>
-}
 
 export default function App() {
   const [activity, reloadActivity] = useActivity()
@@ -150,7 +32,9 @@ export default function App() {
   const [jobs, setJobs] = useState([])
   const [menuOpen, setMenuOpen] = useState(false)
   const [railCollapsed, setRailCollapsed] = useState(false)
-  const [showCreate, setShowCreate] = useState(true)
+  const [part, setPart] = useState(null)  // null = Home (the four tiles); else the part whose rail is shown
+  const [partList, setPartList] = useState(null)  // GET /api/parts: which parts are on
+  const enabled = enabledParts(partList)
   const [openDraftId, setOpenDraftId] = useState(null)
   const [openStoryId, setOpenStoryId] = useState(null)
   const [seed, setSeed] = useState(null)  // "Start from an idea" → the brief handed to the chosen screen
@@ -205,9 +89,19 @@ export default function App() {
   // After an action: the stream already delivers the change (in order) — a fetch could only race it
   const changed = useCallback(() => (live ? Promise.resolve() : refresh()), [live, refresh])
 
+  useEffect(() => { api.parts().then(({ parts }) => setPartList(parts)).catch(() => {}) }, [])
+  const enabledKey = enabled.join(',')
+  useEffect(() => {  // the part you are in was switched off → Home
+    if (part && !enabledKey.split(',').includes(part)) { setPart(null); setSelectedId(null) }
+  }, [enabledKey, part])
+
   const selected = jobs.find((j) => j.id === selectedId) || null
 
   const navigate = (id) => {
+    const owner = partFor(id, part, jobs)
+    // shared screens (Activity, Brand, Ready, Settings) keep the part; a switched-off part's screen (an Activity
+    // item still running there) opens without entering that part
+    if (owner !== undefined && enabled.includes(owner)) setPart(owner)
     setSelectedId(id)
     setOpenDraftId(null)
     setOpenStoryId(null)
@@ -224,6 +118,10 @@ export default function App() {
   }
 
   useFinishNotifications(activity, openActivity)
+
+  const goHome = () => { navigate(null); setPart(null) }
+  const partHome = (next) => { navigate(null); setPart(next) }
+  const inPartScreen = part && PART_SCREENS[part].some((screen) => screen.id === selectedId)
 
   const onDelete = async (id) => {
     try {
@@ -242,7 +140,7 @@ export default function App() {
           <span className="logo">✂</span>
           <div>
             <h1>ClipForge</h1>
-            <p>Long video → Shorts + posts. 100% local.</p>
+            <p>Clips, stories, voices and posts. 100% local.</p>
           </div>
         </div>
         <div className="header-actions">
@@ -258,18 +156,24 @@ export default function App() {
         <aside id="workspace-navigation" className={menuOpen ? 'menu-open' : ''}
           onKeyDown={(event) => { if (event.key === 'Escape') setMenuOpen(false) }}>
           <button className="btn ghost rail-toggle" onClick={() => setRailCollapsed(true)}>Hide project rail</button>
-          <button className={`voicebtn ${creationPages.includes(selectedId) || selected ? 'on' : ''}`}
-            onClick={() => { navigate(null); setShowCreate(false) }}>Projects</button>
+          <button className={`voicebtn ${part === null && selectedId === null ? 'on' : ''}`} onClick={goHome}>Home</button>
           <button className={`voicebtn ${selectedId === ACTIVITY ? 'on' : ''}`} onClick={() => navigate(ACTIVITY)}>
             Activity{busyCount ? <span className="badge">{busyCount}</span> : ''}
             {needCount ? <span className="badge attention" title="Needs you">{needCount}</span> : ''}</button>
-          <button className={`voicebtn ${selectedId === STORY ? 'on' : ''}`} onClick={() => navigate(STORY)}>Stories</button>
-          <button className={`voicebtn ${selectedId === CHARACTERS ? 'on' : ''}`} onClick={() => navigate(CHARACTERS)}>Characters</button>
-          <button className={`voicebtn ${selectedId === SPEECH ? 'on' : ''}`} onClick={() => navigate(SPEECH)}>Voice Library</button>
-          <button className={`voicebtn ${[VOICE, KIT, AUDIENCE].includes(selectedId) ? 'on' : ''}`} onClick={() => navigate(KIT)}>Brand</button>
-          <button className={`voicebtn ${selectedId === READY ? 'on' : ''}`} onClick={() => navigate(READY)}>Ready to run?</button>
-          {selectedId !== null && <JobList jobs={jobs} selectedId={selectedId} onSelect={navigate} onDelete={onDelete} />}
-          <button className="newjob" onClick={() => { navigate(null); setShowCreate(true) }}>+ New project</button>
+          {part ? <nav className="rail-part" aria-label={PART_INFO[part].label}>
+            <button className={`voicebtn rail-part-home ${selectedId === null ? 'on' : ''}`} onClick={() => partHome(part)}>
+              {PART_INFO[part].icon} {PART_INFO[part].label}</button>
+            {PART_SCREENS[part].map((screen) => <button key={screen.id}
+              className={`voicebtn rail-sub ${selectedId === screen.id ? 'on' : ''}`} onClick={() => navigate(screen.id)}>
+              {screen.label}</button>)}
+            {part === 'clips' && <JobList jobs={jobs} selectedId={selectedId} onSelect={navigate} onDelete={onDelete} />}
+          </nav> : enabled.map((p) => <button key={p} className="voicebtn" onClick={() => partHome(p)}>
+            {PART_INFO[p].icon} {PART_INFO[p].label}</button>)}
+          <div className="rail-shared">
+            <button className={`voicebtn ${[VOICE, KIT, AUDIENCE].includes(selectedId) ? 'on' : ''}`} onClick={() => navigate(KIT)}>Brand</button>
+            <button className={`voicebtn ${selectedId === READY ? 'on' : ''}`} onClick={() => navigate(READY)}>Ready to run?</button>
+            <button className={`voicebtn ${selectedId === SETTINGS ? 'on' : ''}`} onClick={() => navigate(SETTINGS)}>Settings</button>
+          </div>
         </aside>
         <section className="detail">
           {railCollapsed && <button className="btn ghost rail-toggle" onClick={() => setRailCollapsed(false)}>Show project rail</button>}
@@ -278,8 +182,8 @@ export default function App() {
             <button className="btn ghost" aria-pressed={selectedId === VOICE} onClick={() => navigate(VOICE)}>Writing style</button>
             <button className="btn ghost" aria-pressed={selectedId === AUDIENCE} onClick={() => navigate(AUDIENCE)}>Audiences</button>
           </nav>}
-          {selectedId !== null && creationPages.includes(selectedId) &&
-            <button className="btn sm ghost create-back" onClick={() => navigate(null)}>← Back to Projects</button>}
+          {inPartScreen && <button className="btn sm ghost create-back" onClick={() => partHome(part)}>
+            ← {PART_INFO[part].label}</button>}
           {selectedId === IDEA ? (
             <IdeaStart onStart={(start) => {
               navigate({ story: STORY, explainer: EXPLAINER, studio: SCRIPT_SHORT }[start.format])
@@ -289,6 +193,8 @@ export default function App() {
             <Activity data={activity} onOpen={openActivity} onDismissed={reloadActivity} onChanged={reloadActivity} />
           ) : selectedId === READY ? (
             <Ready />
+          ) : selectedId === SETTINGS ? (
+            <PartsSettings parts={partList} onChanged={setPartList} />
           ) : selectedId === STORY ? (
             <StoryStudio openId={openStoryId} seed={seed?.format === 'story' ? seed : null} />
           ) : selectedId === CHARACTERS ? (
@@ -321,9 +227,12 @@ export default function App() {
               }}
               onOpen={navigate}
             />
-          ) : <CreateHome onChoose={navigate} jobs={jobs} onDelete={onDelete} showCreate={showCreate}
+          ) : part ? <PartHome part={part} jobs={jobs} onChoose={navigate} onDelete={onDelete}
             onDraft={(id) => { navigate(SCRIPT_SHORT); setOpenDraftId(id) }}
-            onStory={(id) => { navigate(STORY); setOpenStoryId(id) }} />}
+            onStory={(id) => { navigate(STORY); setOpenStoryId(id) }} />
+            : <Home enabled={enabled} jobs={jobs} activity={activity} onPart={partHome} onChoose={navigate}
+              onDraft={(id) => { navigate(SCRIPT_SHORT); setOpenDraftId(id) }}
+              onStory={(id) => { navigate(STORY); setOpenStoryId(id) }} />}
         </section>
       </main>
     </div>

@@ -1409,7 +1409,12 @@ class StoryJobs:
         return sorted(items, key=lambda item: item["at"])
 
     def due(self, now: float | None = None) -> list[str]:
-        """Queue every planned edit whose time has come (the story must be finished, not mid-edit)."""
+        """Queue every planned edit whose time has come (the story must be finished, not mid-edit). Create switched
+        off (Settings → Parts) = planned edits wait until it is on again."""
+        from .. import parts
+
+        if not parts.is_on("create"):
+            return []
         now = time.time() if now is None else now
         started = []
         for record in self.list():

@@ -1,6 +1,6 @@
 # Release Watch research procedure
 
-The daily **Release Watch** post (GPU Uncle, Projects → Release Watch) is researched online by an agent: Claude Code
+The daily **Release Watch** post (GPU Uncle, Social → Release Watch) is researched online by an agent: Claude Code
 (`/release-watch`) or Codex ("do the Release Watch research"). ClipForge itself never goes online for it. The
 agent writes ONE JSON file. ClipForge checks it against the rules below and draws the pages.
 
@@ -23,7 +23,7 @@ python -m app.pipeline.release_watch --sources   # the approved official sources
 `next:` is one of:
 - `research`: go on.
 - `post_waiting`: an item is in the inbox and not posted or skipped. Stop. Tell the user to post or skip it in
-  Projects → Release Watch first. Go on only if they say so.
+  Social → Release Watch first. Go on only if they say so.
 - `done_today`: they posted today. Stop and say so. Go on only if they say so (it then becomes tomorrow's post).
 
 The history (`data/release_watch/history.json`) keeps every post the user marked posted, even after its inbox file is
@@ -267,7 +267,7 @@ the page link, then the lines in GPU Uncle's voice (headline, his line, why, hyp
 - Codex: ask and wait.
 
 Apply each change in the item, run `--check` and `--review` again and show what changed. Repeat until they approve.
-Then tell them it is ready to draw in Projects → Release Watch. They draw it, look at it once more and post it
+Then tell them it is ready to draw in Social → Release Watch. They draw it, look at it once more and post it
 themselves; **Mark posted** adds it to the history.
 
 Never post anywhere and never edit other files. The inbox item and `data/release_watch/shortlist.json` are the only

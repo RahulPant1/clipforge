@@ -11,6 +11,8 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
   app/jobs.py           File-backed JobStore (data/jobs/<id>/job.json, update_clip for atomic edits;
                         every save/delete bumps `version` → changes(since, timeout) feeds SSE)
                         + single Worker thread with task kinds: run | produce | render
+                        annotate(id, **fields) = bookkeeping IN PLACE (timings): a Retry/Produce that read the job
+                        just before keeps its queue_job(expected=) identity (a CI race: retry 409 after timings saved)
   app/ui.py             the built UI (frontend/dist, settings.ui_dir) served on / (index.html no-cache, 503 page with
                         the build command when missing) + /assets — after the areas, never an /api path. scripts/
                         start.sh = the app way to run (no reload/Vite): builds dist when frontend sources are newer,
@@ -37,9 +39,17 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
   app/create.py         "Start from an idea": recommend(brief, members) = rules, no model → story (names a cast member
                         or STORY words) | explainer (EXPLAIN words) | studio, + why + named cast. GET /api/create/
                         recommend → IdeaStart.jsx → the screen opens with seed {brief, cast} (App clears it on navigate).
-                        Projects home = three groups: from a video / from an idea / your assets (direct links kept).
                         Story Quality = story_job.PRESETS fast|balanced|best (StoryJobRequest.quality overrides motion/
                         talking/draft; Custom in the form shows them). docs/configuration.md: 17 common + Advanced
+  app/parts.py          the four PARTS clips | create | voice | social (+ shared core). data/parts.json {"off": [...]}, no
+                        file = all on, ≥ 1 stays on. Off = hidden in the UI; GET /api/activity drops its attention items
+                        (KIND_PART) and scheduled edits, GET /api/system/check its readiness checks (AREA_PART; "machine"
+                        always); Watcher.scan (clips) and StoryJobs.due (create) skip while off. Running/queued work stays
+                        in Activity (it holds the GPU, can be stopped). GET/PUT /api/parts (api/system.py).
+                        UI: frontend/src/parts.js (screen ids, PART_SCREENS = each part's rail, partFor(): a screen's part,
+                        shared screens keep the current one; Characters is in Create AND Social), components/Home.jsx
+                        (Home tiles with status lines + "Needs you" badges, PartHome per part, PartsSettings), App.jsx
+                        `part` state (null = Home). A new screen = an entry in PART_SCREENS + a route in App.jsx
   app/activity.py       ONE background Queue (single thread, FIFO across kinds) shared by StoryJobs, ExplainerJobs,
                         StudioDraftJobs, StoryboardJobs, character_studio.Tasks (create_app passes it; each class
                         still owns its records/endpoints; default = a private Queue, so tests construct them alone).

@@ -110,7 +110,7 @@ def test_caption_has_five_tags_at_most_and_a_link_only_when_set():
     entry = showcase.get("whiteboard")
     text = showcase.write(entry, Writer(), "Zara")
     words = showcase.caption(entry, text)
-    assert "More:" not in words and "Projects → Whiteboard explainer" in words
+    assert "More:" not in words and "Create → Explainers" in words
     assert words.split(".\n.\n.\n")[1].count("#") <= 5
     model = showcase.get("liveportrait")
     assert "More: https://github.com/KwaiVGI/LivePortrait" in showcase.caption(model, text)

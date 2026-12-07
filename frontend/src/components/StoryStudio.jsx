@@ -75,7 +75,7 @@ export default function StoryStudio({ openId = null, seed = null }) {
   const [newShow, setNewShow] = useState(null)
   const [stories, setStories] = useState([])
   const [open, setOpen] = useState(openId)
-  useEffect(() => { if (openId) setOpen(openId) }, [openId])  // opened from the Projects home
+  useEffect(() => { if (openId) setOpen(openId) }, [openId])  // opened from Home / Create
   const [error, setError] = useState('')
 
   const [sounds, setSounds] = useState([])

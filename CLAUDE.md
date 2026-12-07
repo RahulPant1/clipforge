@@ -14,7 +14,7 @@ backend/app/pipeline/ for all parts (moving it into per-part folders is planned:
 
 | Part | Notes | Modules (backend/app/pipeline unless noted) |
 |---|---|---|
-| Core | docs/claude/core.md | app/config, models, jobs (JobStore, Worker, GPU_LOCK), main (create_app, AREAS), api/*, ui, activity (the one background Queue), cancel, readiness, events (SSE), files, diagnostics, create; llm, comfy, fonts, brand, model_registry, timing |
+| Core | docs/claude/core.md | app/config, models, jobs (JobStore, Worker, GPU_LOCK), main (create_app, AREAS), parts (on/off + UI parts), api/*, ui, activity (the one background Queue), cancel, readiness, events (SSE), files, diagnostics, create; llm, comfy, fonts, brand, model_registry, timing |
 | Clips | docs/claude/clips.md | job lifecycle; discover, batch, download, transcribe, ingest_cache, transcript_edit, hinglish, vocabulary, highlights, nospeech, scenes, judge, learn, jumpcut, captions, presets, reframe, render, levels, autopilot, orchestrator, content, fit, audience, post_language, content_plan, voice (brand voice), history, carousel, hooks, cover, cutout, quote, emoji, numbers, inserts, insert_render, sfx, waveform, export, source_archive, capture (browser recordings), downloader_runtime (yt-dlp updates); app/library, watch, cli, eval |
 | Create | docs/claude/create.md | story, story_job, story_fix, coverage, shots, cast, composite, looks, characters, character_studio, expressions, lips, mouth, talking, animate, parallax, identity, face_id, textcheck, series, foley, ambient_bed, shot_qa, caption_layout, explainer, explainer_jobs, whiteboard, diagrams; script_short, studio, studio_jobs, storyboard, storyboard_jobs, visuals, broll, broll_plan, themes, music, script_graphics, narration_review |
 | Voice | docs/claude/voice.md | tts (Voice Library, own env), kokoro, chatterbox, dub, revoice, convert, speakers, ambience (Demucs stem) |
@@ -24,7 +24,8 @@ History of what was built (with the measurements behind each choice) and every o
 docs/claude/roadmap.md. Open items there are `[ ]` lines; the most important open one: the S2V memory / talking-shot
 speed work in "Animated story quality roadmap".
 
-Other layout: frontend/ (React 18 + Vite, JSX; App.jsx rail, components/ per screen, api.js, util.js), backend/tests/
+Other layout: frontend/ (React 18 + Vite, JSX; App.jsx + parts.js = Home tiles and a rail per part, components/ per
+screen, api.js, util.js), backend/tests/
 (pytest, FakeLLM in conftest), backend/workers/ + backend/tts/ (model workers run in their OWN envs: ComfyUI venv,
 Chatterbox, clipforge-tts), scripts/ (setup_*.sh per optional part, dev.sh, start.sh, env.sh, install_desktop.sh),
 backend/benchmarks/ (story_e2e, regression, briefs.json), docs/ (guide.md = user guide: new user-facing features go

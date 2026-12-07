@@ -85,7 +85,7 @@ The adapter connects to the running API on `127.0.0.1:8000`. Set `CLIPFORGE_MCP_
   The job continues in ClipForge if the MCP client disconnects.
 - `list_studio_outputs` returns the saved draft path and any subsequent exports linked to it.
 
-Open the draft under **Projects → Script drafts** to choose a voice, generate assets, review, and export.
+Open the draft under **Create → Script drafts** to choose a voice, generate assets, review, and export.
 The adapter returns local paths and status metadata to the connected client.
 
 ## Retired experiments

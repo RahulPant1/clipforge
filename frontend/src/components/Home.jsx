@@ -1,0 +1,187 @@
+import { useEffect, useState } from 'react'
+import { api } from '../api.js'
+import History from './History.jsx'
+import JobList from './JobList.jsx'
+import { isBusy } from '../util.js'
+import {
+  CHARACTERS, EXPLAINER, IDEA, KIND_PART, LEARN_VIDEO, PART_INFO, RELEASE_WATCH, REVOICE, SCRIPT_SHORT, SHOWCASE,
+  SPEECH, STORY, VIDEO_SHORTS,
+} from '../parts.js'
+
+const STORY_BUSY = ['queued', 'running', 'editing']
+const storyName = (story) => story.result?.title || story.brief.slice(0, 50)
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+/** What each part has (fetched only for parts that are on). */
+function useOverview(enabled) {
+  const [data, setData] = useState({ stories: [], drafts: [], voices: [], cadence: null })
+  const on = enabled.join(',')
+  useEffect(() => {
+    const parts = on.split(',')
+    if (parts.includes('create')) {
+      api.stories().then(({ items }) => setData((d) => ({ ...d, stories: items }))).catch(() => {})
+      api.scriptDrafts().then(({ items }) => setData((d) => ({ ...d, drafts: items }))).catch(() => {})
+    }
+    if (parts.includes('voice')) api.voices().then(({ voices }) => setData((d) => ({ ...d, voices }))).catch(() => {})
+    if (parts.includes('social')) {
+      api.releaseWatch().then(({ cadence }) => setData((d) => ({ ...d, cadence }))).catch(() => {})
+    }
+  }, [on])
+  return data
+}
+
+function status(part, jobs, data) {
+  if (part === 'clips') {
+    const bits = []
+    const busy = jobs.filter(isBusy).length
+    const review = jobs.filter((job) => job.status === 'review').length
+    const failed = jobs.filter((job) => job.status === 'failed').length
+    if (busy) bits.push(`${busy} running`)
+    if (review) bits.push(`${review} to review`)
+    if (failed) bits.push(`${failed} failed`)
+    return bits.join(' · ') || plural(jobs.length, 'video project')
+  }
+  if (part === 'create') {
+    const making = data.stories.filter((story) => STORY_BUSY.includes(story.status)).length
+    return [making ? `${making} story being made` : '', plural(data.stories.length, 'story', 'stories'),
+      plural(data.drafts.length, 'script draft')].filter(Boolean).join(' · ')
+  }
+  if (part === 'voice') return plural(data.voices.length, 'saved voice')
+  const next = data.cadence?.next
+  return next === 'post_waiting' ? 'Release Watch: a post is waiting'
+    : next === 'done_today' ? 'Release Watch: posted today'
+      : next ? 'Release Watch: ready for the next one' : 'Release Watch and the daily tool post'
+}
+
+/** The first screen: one tile per part that is on, then what you were working on. */
+export function Home({ enabled, jobs, activity, onPart, onChoose, onDraft, onStory }) {
+  const data = useOverview(enabled)
+  const needs = {}
+  for (const item of activity?.attention || []) {
+    const part = KIND_PART[item.kind]
+    if (part) needs[part] = (needs[part] || 0) + 1
+  }
+  const active = enabled.includes('clips') ? jobs.filter((job) => isBusy(job) || ['review', 'failed'].includes(job.status)) : []
+  const making = data.stories.filter((story) => STORY_BUSY.includes(story.status))
+  const latestDraft = enabled.includes('create') ? data.drafts[0] : null
+  return <div className="projects-home form">
+    <h2>Home</h2>
+    <div className="part-tiles">
+      {enabled.map((part) => <button key={part} className="card part-tile" onClick={() => onPart(part)}>
+        <span className="part-icon" aria-hidden="true">{PART_INFO[part].icon}</span>
+        <strong>{PART_INFO[part].label}{needs[part] ? <span className="badge attention" title="Needs you">{needs[part]}</span> : ''}</strong>
+        <span>{PART_INFO[part].blurb}</span>
+        <span className="part-status">{status(part, jobs, data)}</span>
+      </button>)}
+    </div>
+    {(latestDraft || active.length > 0 || making.length > 0) && <section className="card">
+      <h3>Continue working</h3>
+      <div className="row-btns">
+        {latestDraft && <button className="btn ghost" onClick={() => onDraft(latestDraft.id)}>
+          Resume {latestDraft.title || 'latest draft'}</button>}
+        {active.slice(0, 5).map((job) => <button key={job.id} className="btn ghost" onClick={() => onChoose(job.id)}>
+          {job.title || job.source} · {job.status === 'review' ? 'Needs review' : job.status}
+        </button>)}
+        {making.map((story) => <button key={story.id} className="btn ghost" onClick={() => onStory(story.id)}>
+          Story: {storyName(story)} · {story.status === 'editing' ? 'editing' : `${Math.round((story.progress || 0) * 100)}%`}
+        </button>)}
+      </div>
+    </section>}
+    <p className="small muted">Switch parts you don't use off in Settings: they are hidden, nothing is deleted.</p>
+  </div>
+}
+
+function Card({ title, text, onClick, className = '' }) {
+  return <button className={`card create-path ${className}`} onClick={onClick}><strong>{title}</strong><span>{text}</span></button>
+}
+
+/** A part's own start page: what you can start there and its saved projects. */
+export function PartHome({ part, jobs, onChoose, onDelete, onDraft, onStory }) {
+  const data = useOverview([part])
+  const info = PART_INFO[part]
+  return <div className="projects-home form">
+    <div className="row-btns"><h2>{info.icon} {info.label}</h2>
+      {part === 'clips' && <details className="project-tools"><summary>Project tools</summary>
+        <History revision={jobs.filter((job) => !isBusy(job)).map((job) => job.id).join(',')} />
+      </details>}
+    </div>
+    <p className="muted">{info.blurb}</p>
+    {part === 'clips' && <>
+      <div className="create-paths">
+        <Card title="Make shorts from a video" onClick={() => onChoose(VIDEO_SHORTS)}
+          text="Paste a YouTube link, upload a video, or record your screen or webcam. Find videos and Batch are there too." />
+        <Card title="Learn from a video" onClick={() => onChoose(LEARN_VIDEO)}
+          text="Study notes, chapters and a quiz from a long video." />
+      </div>
+      <details className="card project-list" open><summary>Video projects · {jobs.length}</summary>
+        {jobs.length ? <JobList jobs={jobs} selectedId={null} onSelect={onChoose} onDelete={onDelete} showHeading={false} />
+          : <p className="muted">Your video projects appear here.</p>}
+      </details>
+    </>}
+    {part === 'create' && <>
+      <div className="create-paths">
+        <Card className="create-idea" title="Make a video from an idea" onClick={() => onChoose(IDEA)}
+          text="Describe it in a sentence: ClipForge suggests an animated story, a whiteboard explainer or a narrated short, and fills in the brief." />
+        <Card title="Animated story" onClick={() => onChoose(STORY)} text="A brief and a cast in, a checked vertical short out." />
+        <Card title="Whiteboard explainer" onClick={() => onChoose(EXPLAINER)} text="A hand draws each idea while the narration plays." />
+        <Card title="Script → Short" onClick={() => onChoose(SCRIPT_SHORT)} text="Your script, a voice and B-roll or generated images." />
+        <Card title="Characters" onClick={() => onChoose(CHARACTERS)}
+          text="Design an animated character from a description, or from photos of someone who agreed." />
+      </div>
+      <details className="card project-list" open={data.stories.length > 0}><summary>Stories · {data.stories.length}</summary>
+        <div className="form">{data.stories.map((story) => <button key={story.id} className="btn ghost" onClick={() => onStory(story.id)}>
+          {storyName(story)} · {story.status}{story.result ? ` · ${story.result.seconds} s` : ''}
+        </button>)}</div>
+        {!data.stories.length && <p className="muted">Animated stories appear here.</p>}
+      </details>
+      <details className="card project-list"><summary>Script drafts · {data.drafts.length}</summary>
+        <div className="form">{data.drafts.map((draft) => <button key={draft.id} className="btn ghost" onClick={() => onDraft(draft.id)}>
+          {draft.title || draft.text.slice(0, 60) || 'Untitled draft'}
+        </button>)}</div>
+        {!data.drafts.length && <p className="muted">Saved script drafts appear here.</p>}
+      </details>
+    </>}
+    {part === 'voice' && <div className="create-paths">
+      <Card title="Voice Library" onClick={() => onChoose(SPEECH)}
+        text={`Clone your voice from a few recordings, or pick a preset voice. ${plural(data.voices.length, 'saved voice')}.`} />
+      <Card title="Re-voice a recording" onClick={() => onChoose(REVOICE)}
+        text="Replace one sentence or narrate the entire recording in a saved voice." />
+    </div>}
+    {part === 'social' && <>
+      {data.cadence && <div className={`rw-cadence ${data.cadence.next === 'research' ? '' : 'wait'}`}>{data.cadence.message}</div>}
+      <div className="create-paths">
+        <Card title="Release Watch" onClick={() => onChoose(RELEASE_WATCH)}
+          text="GPU Uncle reacts to one AI release a day: a one-pager from official sources, plus a Medium article you write." />
+        <Card title="Daily tool post" onClick={() => onChoose(SHOWCASE)}
+          text="A character introduces one ClipForge tool a day: six Instagram slides and a caption." />
+        <Card title="Characters" onClick={() => onChoose(CHARACTERS)} text="The hosts of your series." />
+      </div>
+    </>}
+  </div>
+}
+
+/** Settings → Parts: switch parts on or off (nothing is deleted). */
+export function PartsSettings({ parts, onChanged }) {
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState('')
+  const toggle = (part, on) => {
+    setBusy(part); setError('')
+    api.saveParts({ [part]: on }).then(({ parts: list }) => onChanged(list)).catch((e) => setError(e.message))
+      .finally(() => setBusy(''))
+  }
+  return <div className="form">
+    <h2>Settings</h2>
+    <section className="card form">
+      <h3>Parts</h3>
+      <p className="small muted">A part you switch off disappears from Home and the rail, its checks leave Ready to run?
+        and its "Needs you" items leave Activity. Its background clock pauses (the watched folder for Clips, planned
+        story edits for Create). Nothing is deleted: switch it back on and everything is there. Work already running
+        still finishes.</p>
+      {(parts || []).map((part) => <label key={part.id} className="inline part-switch">
+        <input type="checkbox" checked={part.on} disabled={!!busy} onChange={(e) => toggle(part.id, e.target.checked)} />
+        <span><strong>{PART_INFO[part.id]?.icon} {part.label}</strong> <span className="muted">{part.blurb}</span></span>
+      </label>)}
+      {error && <div className="banner error">{error}</div>}
+    </section>
+  </div>
+}

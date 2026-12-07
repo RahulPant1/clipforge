@@ -1,4 +1,4 @@
-"""A Medium article from a Release Watch item, written mostly by YOU (Projects → Release Watch → Medium article).
+"""A Medium article from a Release Watch item, written mostly by YOU (Social → Release Watch → Medium article).
 
 Medium's AI content policy (help.medium.com, "Artificial Intelligence (AI) content policy"): AI-assisted writing must
 be disclosed at the start of the story; mostly-AI writing with little human editing is not distributed; AI-written

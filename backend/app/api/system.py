@@ -1,9 +1,9 @@
 """Health, sound and caption-preset lists, the library (history folders, lookup, spreadsheet)."""
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Body, HTTPException
 from fastapi.responses import FileResponse, Response
 
-from .. import diagnostics
+from .. import diagnostics, parts
 from ..config import settings
 from ..library import XLSX, windows_path
 from ..models import RenderOptions
@@ -35,8 +35,23 @@ def router(s: Services) -> APIRouter:
         from ..jobs import GPU_LOCK
         from ..readiness import checks, summary
 
-        items = checks(busy=GPU_LOCK.locked())
+        items = [item for item in checks(busy=GPU_LOCK.locked()) if parts.area_on(item["area"])]
         return {"checks": items, **summary(items)}
+
+    @router.get("/api/parts")
+    def get_parts() -> dict:
+        """The four parts and which are on (parts.py): the UI shows only those."""
+        return {"parts": parts.listing()}
+
+    @router.put("/api/parts")
+    def put_parts(body: dict = Body(...)) -> dict:
+        """{part: true|false, ...}: switch parts on or off (nothing is deleted)."""
+        if not all(isinstance(v, bool) for v in body.values()):
+            raise HTTPException(400, "Each part takes true or false")
+        try:
+            return {"parts": parts.save(body)}
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
 
     @router.get("/api/diagnostics/{kind}/{ident}")
     def problem_report(kind: str, ident: str) -> Response:

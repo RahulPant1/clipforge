@@ -5,7 +5,7 @@ Recurring posts with a design-character host. Barely touches the GPU (one LivePo
 Module notes (moved from CLAUDE.md on 2026-12-07; keep them current when you change a module):
 
 ```
-    showcase.py         daily tool post (Projects → Daily tool post, Showcase.jsx, api/showcase.py): app/showcase_starter.json
+    showcase.py         daily tool post (Social → Daily tool post, Showcase.jsx, api/showcase.py): app/showcase_starter.json
                         = features (each tied to a docs/guide.md heading → guide_section() = the ONLY facts the model
                         reads), models (model_registry entries; in_app + commercial yes|conditional only: rembg/demucs/
                         retired never featured; facts = role/licence/conditions with code pointers stripped, link = the
@@ -17,7 +17,7 @@ Module notes (moved from CLAUDE.md on 2026-12-07; keep them current when you cha
                         else neutral) cached in data/showcase/hosts. render() = 6 slides on carousel.py helpers; caption
                         = model hook/body + facts lines + link only when set + ≤ 5 tags. State data/showcase/catalog.json,
                         files posts/<id>/. Real run 2026-12-07 (Zara host): first post 77 s (Gemma load), then ~8 s
-    release_watch.py    Release Watch (Projects → Release Watch, ReleaseWatch.jsx, api/release_watch.py): GPU Uncle's
+    release_watch.py    Release Watch (Social → Release Watch, ReleaseWatch.jsx, api/release_watch.py): GPU Uncle's
                         daily AI release one-pager. Research is OUTSIDE the app: Claude Code (.claude/skills/release-
                         watch) or Codex (AGENTS.md) follow docs/release-watch-research.md and write ONE JSON item into
                         data/release_watch/inbox/<id>.json. check(): sources must match app/release_sources.json

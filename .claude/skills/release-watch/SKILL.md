@@ -24,4 +24,4 @@ Follow `docs/release-watch-research.md` exactly. It is the one procedure Codex u
    number. Run `--check <file>` until it prints `ok`.
 6. Run `--review <file>`, show the user its output as it is and ask "Approve" / "Change something". Apply changes,
    check and review again until they approve.
-7. Report that it is ready to draw in Projects → Release Watch. Don't draw it, post it or change any other file.
+7. Report that it is ready to draw in Social → Release Watch. Don't draw it, post it or change any other file.

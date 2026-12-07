@@ -1,6 +1,6 @@
 # Agent notes (Codex)
 
-- Project context and conventions: see `CLAUDE.md`.
+- Project context and conventions: see `CLAUDE.md`, then `docs/claude/<part>.md` for the part you change.
 - **Release Watch research** ("do the Release Watch research", today's AI release post for GPU Uncle): follow
   `docs/release-watch-research.md` exactly:
   - `python -m app.pipeline.release_watch --status` first: stop when something is waiting to be posted or a post

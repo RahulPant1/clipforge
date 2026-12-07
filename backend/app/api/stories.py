@@ -76,7 +76,7 @@ def router(s: Services) -> APIRouter:
             raise HTTPException(400, "An episode needs at least one of the series' characters")
         chosen = story_preset(body.quality) if body.quality else {
             "motion": body.motion, "talking": body.talking, "draft": body.draft}
-        options = StoryOptions(lipsync=body.lipsync, music=body.music, expressive=body.expressive,
+        options = StoryOptions(music=body.music, expressive=body.expressive,
                                template=body.template, series=body.series, seconds=body.seconds, **chosen)
         try:
             return story_jobs.submit(body.brief.strip(), body.cast, options, lambda fn: gpu_work(fn, wait=True))

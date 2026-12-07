@@ -10,7 +10,7 @@ crop; cosine similarity of the image tokens (CLS) is the score.
   similarity(a, b)             → cosine of two images
   drift(video, still, boxes)   → per character: the LOWEST similarity of its box over sampled frames vs the still
                                  (boxes = composite.compose()'s character boxes, fractions of the frame)
-Calibration (see benchmarks/identity_calibrate.py and CLAUDE.md): thresholds come from measured shots, not guesses.
+Calibration (see docs/claude/create.md): thresholds come from measured shots, not guesses.
 """
 import logging
 import threading

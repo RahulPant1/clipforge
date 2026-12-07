@@ -821,7 +821,6 @@ class StoryJobRequest(BaseModel):
     brief: str = Field(min_length=1, max_length=1200)
     cast: list[str] = Field(min_length=1, max_length=4)
     motion: Literal["ltx", "wan", "parallax", "push", "pan-zoom", "auto"] = "ltx"
-    lipsync: bool = False
     music: bool = True
     expressive: bool = False
     template: str = Field("dialogue", pattern=r"^[a-z0-9_-]{1,40}$")

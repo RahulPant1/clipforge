@@ -1,0 +1,65 @@
+# Social series: Release Watch, Daily tool post, Medium article
+
+Recurring posts with a design-character host. Barely touches the GPU (one LivePortrait face per post). Research for Release Watch happens outside the app (docs/release-watch-research.md).
+
+Module notes (moved from CLAUDE.md on 2026-12-07; keep them current when you change a module):
+
+```
+    showcase.py         daily tool post (Projects → Daily tool post, Showcase.jsx, api/showcase.py): app/showcase_starter.json
+                        = features (each tied to a docs/guide.md heading → guide_section() = the ONLY facts the model
+                        reads), models (model_registry entries; in_app + commercial yes|conditional only: rembg/demucs/
+                        retired never featured; facts = role/licence/conditions with code pointers stripped, link = the
+                        registry licence_source page), tiers (install commands, each word for word in docs/setup.md —
+                        test_showcase) and category moods. next_up(): queued, features first, least recently featured
+                        category. write(): one Gemma call (schema, limits cut by _fit, no hype words, voice + audience
+                        blocks, own ContentHistory openers in data/showcase/history.json). host_image(): the design's 2x
+                        sheet matte, upper 55 %, LivePortrait expression (expressions.warp; YuNet must find the face,
+                        else neutral) cached in data/showcase/hosts. render() = 6 slides on carousel.py helpers; caption
+                        = model hook/body + facts lines + link only when set + ≤ 5 tags. State data/showcase/catalog.json,
+                        files posts/<id>/. Real run 2026-12-07 (Zara host): first post 77 s (Gemma load), then ~8 s
+    release_watch.py    Release Watch (Projects → Release Watch, ReleaseWatch.jsx, api/release_watch.py): GPU Uncle's
+                        daily AI release one-pager. Research is OUTSIDE the app: Claude Code (.claude/skills/release-
+                        watch) or Codex (AGENTS.md) follow docs/release-watch-research.md and write ONE JSON item into
+                        data/release_watch/inbox/<id>.json. check(): sources must match app/release_sources.json
+                        prefixes (official maker pages only), every stat / detail point / laptop verdict has source +
+                        VERBATIM evidence and each number it shows is in that quote; numbers in quote/why/hype/asides/
+                        caption must be in some quote; lengths refused, never cut; same title = already covered.
+                        unsupported(): a rounded number with a unit ("1M", "35 billion") counts within ROUNDING 5 % of
+                        a quoted one; "~3B" for "3.8B" does not. `python -m app.pipeline.release_watch --status |
+                        --covered | --backlog | --sources | --shortlist FILE | --check FILE | --review FILE`. Page 1 = the series wireframe (2026-12-07 review): own headline (≤ 48,
+                        never "New model alert") + model pill → host WITHOUT a box (mint burst, waist hidden behind the
+                        3 number cards, PROPS emoji beside him) + bubble → 3 stats → "The clever bit" (DIAGRAMS drawn by
+                        rule, fixed words, "illustration") → Why care? → Hype check (colour = level) | GPU check (navy:
+                        need_gb() big = vram_gb stated by the maker, else ceil(params_b TOTAL × bits/8 × OVERHEAD 1.2),
+                        labelled an estimate; chips for TIERS 8/12/16/24/48 GB filled when it fits; weights "api" = API
+                        ONLY; bits 8/4 need a BITS word (GGUF, FP8…) in some quote; "N GB" card sizes / the computed
+                        need are allowed in his lines with the unit only, _drop_gb) → sources + signature. Comic style: cream/navy/yellow/coral/mint,
+                        outline 3 / shadow 6, halftone, Impact (data/fonts) else Lato Black. Detail pages: numbered
+                        points + source path, host panel + bubble (page aside / signature). Host faces = REACTIONS →
+                        expressions.PRESETS or showcase.HOST_FACES (suspicious, unimpressed, confused, sleepy = the
+                        worker's "eyes" control). caption = hook/body + gpu_summary() line + sources + ≤ 5 tags. State
+                        data/release_watch/state.json, series.json (name, host, tagline, signature, gpu_test)
+                        RUN FLOW (user's rules, 2026-12-07): ≤ 1 post a day, ideally every 1-3 days; the user picks the
+                        story and approves the facts. cadence() / --status → next research | post_waiting (an item
+                        queued/rendered: post or skip it first) | done_today; the agent stops on the last two unless
+                        told otherwise. history.json = every post marked posted (_remember on publish / "not posted
+                        after all", backfilled from state.json), never deleted with the inbox file; check(history=)
+                        refuses the same title (same_title: letters+digits only) or the same main official page
+                        (same_url of sources[0]); same maker posted ≤ SAME_MAKER_DAYS ago = warning. Shortlist: agent
+                        sweeps every LANES entry (llm agents image_video voice_music embedding_vision local_tools
+                        platform), scores by the doc's rubric (0-SCORE_MAX 14), keeps 2-6 → --shortlist FILE
+                        (check_candidate: official url, lane, score, ≤ 14 days old, not posted/inboxed/dropped) →
+                        candidates.json backlog (score order) → AskUserQuestion (Codex: asks and waits); a candidate whose
+                        title reaches the inbox = taken; Drop in the UI. review() / --review FILE = each fact beside
+                        its verbatim quote + link, then the voice lines → shown to the user for approval before the
+                        hand-over; also "Check facts" per inbox item. UI: cadence banner, Backlog, Posted
+    medium_article.py   Release Watch → Medium article (Medium's AI policy: disclose AI help at the start, mostly-AI
+                        writing not distributed / not paywalled, AI images captioned): NO model text. Facts = the item's
+                        verbatim evidence quotes (distinct source+quote, stat value+label as bold leads, linked); research
+                        sentences (points, why, hype, asides, caption) never reused. User writes title + take (≥ MIN_TAKE
+                        150 words) + optional run/doubts/try; app adds DISCLOSURE (first paragraph), gpu_summary(), sources,
+                        IMAGE_CAPTION for page_1 when drawn. share() = your words vs app headings/labels (quotes and notes
+                        apart); copied() = 8-word run from ai_text(); repeats() = take vs earlier takes (3-gram Jaccard >
+                        0.35). posts/<id>/medium.json; GET/PUT /api/release-watch/{id}/medium, medium.md; HTML for the
+                        clipboard (picture added by hand: Medium can't fetch localhost). MediumArticle in ReleaseWatch.jsx
+```

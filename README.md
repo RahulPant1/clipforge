@@ -57,7 +57,8 @@ See [docs/setup.md](docs/setup.md). Each one only adds features; nothing else de
 | [Configuration](docs/configuration.md) | Every `backend/.env` setting |
 | [Troubleshooting](docs/troubleshooting.md) | YouTube download errors, GPU and CUDA problems, fonts, voice engine |
 | [Development](docs/development.md) | Tests, clip-selection evals, CI, Local Studio MCP, standalone trials |
-| [CLAUDE.md](CLAUDE.md) | Architecture, conventions and the roadmap |
+| [CLAUDE.md](CLAUDE.md) | Architecture overview and conventions |
+| [docs/claude/](docs/claude/) | Notes per part (clips, create, voice, social, core) and the roadmap |
 
 ## License
 [Apache License 2.0](LICENSE) for ClipForge's own code (copyright notice in [NOTICE](NOTICE)). Models and tools it

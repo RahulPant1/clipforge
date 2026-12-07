@@ -3,7 +3,7 @@
 # reload). The desktop shortcut (scripts/install_desktop.sh) calls this hidden; it works from a terminal too.
 #
 #   bash scripts/start.sh            build the screens if the sources changed, then run the server (foreground)
-#   bash scripts/start.sh --stop     stop it (anything still running restarts by the usual rules: see CLAUDE.md)
+#   bash scripts/start.sh --stop     stop it (anything still running restarts by the usual rules: see docs/claude/core.md)
 #   bash scripts/start.sh --status   running? + what is still being worked on
 #   bash scripts/start.sh --build    only build the screens
 #

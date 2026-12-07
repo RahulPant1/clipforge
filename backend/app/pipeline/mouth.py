@@ -1,6 +1,6 @@
 """Talking mouths for animated characters, driven by their own lines in the narration (CPU, no model download).
 
-A cartoon that speaks with a closed mouth is the clearest "AI video" giveaway. MuseTalk (lipsync.py) is trained
+A cartoon that speaks with a closed mouth is the clearest "AI video" giveaway. MuseTalk (removed 2026-12-07) is trained
 on real faces; for the stylised cast a puppet-style jaw is both closer to how animation reads and cheap:
   track()      YuNet mouth corners in every frame of the shot's clip (works on the 3D cast: Zara in every
                close-up, Tiko in most), gaps filled by interpolation; under TRACK_MIN of frames found → leave

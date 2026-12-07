@@ -3,7 +3,7 @@
 make() is the whole chain the story benchmarks proved, in one place for the app and the regression suite:
   write (story.py, STORY_MODEL) → cast stills with best-of-N (shots.best_of: face, outfit, eyeline, two-shot face
   pass) → narration (Kokoro / Chatterbox / saved voices per character) → motion (animate.py: LTX default, Wan, or
-  a still move) → optional lip-sync on speaking singles (lipsync.py) → optional score (ACE-Step) → the Script → Short
+  a still move) → talking mouths / S2V speaking shots → optional score (ACE-Step) → the Script → Short
   cut (room tone, captions off faces, levelled audio) → Check shots → contact sheet.
 Everything lands in data/stories/<id>/: short.mp4, story.json, check.json, timings.json, contact.jpg.
 StoryJobs runs one at a time in a background thread (the caller passes `run`, which holds the GPU lock) and keeps
@@ -19,7 +19,7 @@ import re
 import subprocess
 import time
 from contextvars import ContextVar
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 from threading import Lock, Thread
 from uuid import uuid4
@@ -36,7 +36,6 @@ STAGES = ("writing", "images", "narration", "motion", "music", "cut", "check")
 @dataclass
 class StoryOptions:
     motion: str = "ltx"  # ltx | wan | parallax | push | pan-zoom | auto
-    lipsync: bool = False
     music: bool = True
     expressive: bool = False  # Chatterbox clones of the cast's Kokoro voices
     attempts: int = 3
@@ -52,6 +51,13 @@ class StoryOptions:
     seconds: int | None = None  # target length (story.target_seconds: else the brief's "about N seconds", else 20)
     draft: bool = False  # quick draft: camera moves + painted mouths (CPU, minutes); "final" edit renders the motion
 
+
+
+def saved_options(saved: dict) -> StoryOptions:
+    """StoryOptions from a story.json / job.json record, ignoring options that no longer exist (older stories
+    saved "lipsync" before MuseTalk was removed)."""
+    known = {f.name for f in fields(StoryOptions)}
+    return StoryOptions(**{k: v for k, v in (saved or {}).items() if k in known})
 
 # Quality presets (the story form's one choice; Advanced shows the options themselves). "best" asks for S2V talking
 # shots; talking_mode() falls back to the painted mouth when this machine cannot run S2V (files, WSL RAM).
@@ -706,7 +712,7 @@ def _check_identity(planned: dict, plan, indices: list[int], meta: dict, options
     """Design characters only: each shot's clip vs its still (identity.drift). A shot under IDENTITY_MIN is rendered
     once more with a new seed and the better take kept; IDENTITY_CHECK flags the rest for a look. DINOv2's global
     score punishes pose (head turns) and misses fine style drift (freckles), so it is a guard against a changed
-    character, not a judge of small drift (calibration in CLAUDE.md)."""
+    character, not a judge of small drift (calibration in docs/claude/create.md)."""
     scores = planned.setdefault("identity", [None] * len(plan))
     for i in indices:
         scores[i] = _identity_scores(planned, i) or None
@@ -790,13 +796,6 @@ def _talk(planned: dict, plan, indices: list[int], meta: dict, options: StoryOpt
             pending.append((i, job))
         elif talker.kind == "animated" and options.mouths:
             _paint(planned, plan, i, meta, edges, narration, tag, report)
-        elif options.lipsync and len(shot.cast) == 1 and shot.kind in ("close_up", "over_shoulder"):
-            from . import lipsync
-
-            report("motion", 0.76, f"Lip-sync on shot {i + 1}")
-            synced = lipsync.sync_scene(broll.library_root() / clip["name"], narration, edges[i], edges[i + 1], tag)
-            planned["assets"][i] = synced["asset"]
-            talk[i] = {"kind": "lipsync", "applied": True}
     if not pending:
         return
     count = len(pending)
@@ -973,7 +972,7 @@ def _edit(out: Path, change: dict, progress=None) -> dict:
     planned = _read(out / "story.json", None)
     if not planned or not planned.get("preview_id") or "assets" not in planned:
         raise ValueError("This story was made before editing existed; make it again to edit it.")
-    options = StoryOptions(**planned["options"])
+    options = saved_options(planned["options"])
     plan = [Shot.model_validate(shot) for shot in planned["shots"]]
     op = change.get("op")
     if op not in EDITS:
@@ -1499,7 +1498,7 @@ class StoryJobs:
 
     def _process(self, ident: str, run) -> None:
         record = self.get(ident)
-        options = StoryOptions(**record["options"])
+        options = saved_options(record["options"])
 
         def progress(stage, fraction, message):
             cancel.checkpoint()

@@ -6,3 +6,6 @@ human rating. Keep `briefs.json` unchanged so results stay comparable across cha
 editing one.
 
 Record results as one row per brief and change: date, change, brief id, failed checks, rating, notes.
+
+One-off comparison scripts (IP-Adapter, S2V, wide motion, image models, voice delivery, story writer
+models) were removed on 2026-12-07; their results are in docs/claude/roadmap.md and the scripts in git history (16f891e).

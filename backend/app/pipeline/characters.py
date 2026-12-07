@@ -459,7 +459,7 @@ def _face_square(picture: Image.Image, face: tuple[int, int, int, int], pad: flo
 def likeness(photo: Image.Image, photo_face: tuple[int, int, int, int], take: Image.Image) -> dict:
     """How much of the person a take keeps: "look" (DINOv2 similarity of the two face crops), "face" (SFace, None
     when a face is not found in both — cartoon faces often are not), and colour distances (ΔE, Lab) of skin, hair and
-    top. Measures, not a verdict: see LIKENESS in CLAUDE.md for what the stand-in trial showed."""
+    top. Measures, not a verdict: see characters.py in docs/claude/create.md for what the stand-in trial showed."""
     from . import face_id, identity
 
     found = take_face(take)

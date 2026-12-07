@@ -660,3 +660,10 @@ def test_a_planned_final_version_starts_when_its_time_comes(monkeypatch, tmp_pat
     assert restarted.scheduled() == []
     with pytest.raises(RuntimeError):
         restarted.unschedule(ident)
+
+
+def test_saved_options_ignore_options_that_no_longer_exist():
+    """Older stories saved "lipsync" (MuseTalk, removed): they must still load for edits and recovery."""
+    options = story_job.saved_options({"lipsync": False, "motion": "parallax", "talking": "mouth"})
+    assert options.motion == "parallax" and options.talking == "mouth" and not hasattr(options, "lipsync")
+    assert story_job.saved_options({}) == story_job.StoryOptions()

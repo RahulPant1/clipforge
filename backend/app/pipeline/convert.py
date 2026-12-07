@@ -3,7 +3,7 @@ Chatterbox env — workers/convert_worker.py; the weights are the ones Chatterbo
 
 The text-based re-voice (revoice.generate) re-speaks each sentence: it keeps WHERE you said things, not HOW. This
 converts the audio itself. Trial (2026-12-05, synthetic voices only: an expressive Chatterbox line as the recording,
-two Kokoro voices as targets; data in CLAUDE.md): Whisper read every converted line back word for word, lengths
+two Kokoro voices as targets; docs/claude/voice.md): Whisper read every converted line back word for word, lengths
 identical, the pitch contour followed the recording (r 0.93-0.96 on 5 of 6 lines) but its range narrowed (~4.7 → 2-3.7
 semitones: part of the target's own flatness comes along), speaker similarity to the target 0.83-0.92 vs the
 recording's own 0.57-0.77; ~0.9 s per 3-4 s line, 3.2 GB VRAM, 3 s load. Output carries Chatterbox's PerTh watermark.

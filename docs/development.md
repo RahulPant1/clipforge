@@ -6,7 +6,7 @@ cd frontend && npm run build
 ```
 VS Code: open the folder via **Remote - WSL**; launch configs for API and CLI debugging are included (GPU Whisper
 works there too — the app loads cuBLAS from the pip wheel itself).
-See `CLAUDE.md` for architecture, conventions and the roadmap.
+See `CLAUDE.md` for architecture and conventions, `docs/claude/` for per-part notes and the roadmap.
 
 ## API layout
 `backend/app/main.py` is the composition root: `create_app()` builds the long-lived objects (job store, worker,
@@ -88,59 +88,18 @@ The adapter connects to the running API on `127.0.0.1:8000`. Set `CLIPFORGE_MCP_
 Open the draft under **Projects → Script drafts** to choose a voice, generate assets, review, and export.
 The adapter returns local paths and status metadata to the connected client.
 
-## Experiments and trials
+## Retired experiments
 
-These are standalone research workflows, not part of the app.
-
-### Optional LTX image-to-video trial
-
-The standalone trial targets [LTX-Video 0.9.8 2B distilled FP8](https://github.com/Lightricks/LTX-Video#models)
-using the upstream Python runner in an isolated environment. It uses local copies of the FP8 checkpoint,
-spatial upscaler, and the PixArt T5 encoder and tokenizer. Install the upstream Q8 kernels in that environment
-before running inference. The SDXL image workflow in ClipForge continues to use ComfyUI.
-
-Run the file preflight first. It does not import Torch, launch a model, or download weights.
-
-```bash
-bash scripts/ltx_trial.sh --check /path/to/LTX-Video /path/to/ltx-venv/bin/python \
-  /path/to/weights /path/to/pixart-snapshot /path/to/scene.png /path/to/trials \
-  "Water pours into the pot from the right. Keep the camera and pot still."
-```
-
-After the continuity comparison and when the GPU is idle, change `--check` to `--run`. The runner
-generates one 384×640, 57-frame shot with a fixed seed. It records elapsed time and peak process RSS
-in `time.txt` and samples GPU-wide memory in `gpu.csv` if NVIDIA tooling is available.
-Compare motion and subject stability against the same still with pan and zoom and against a suitable
-B-roll shot. Import a usable MP4 into ClipForge's local B-roll folder. RTX 4060 compatibility and
-visual quality require that trial.
-
-### Reopen the local video-quality pilot (pilot workstation only)
-
-On the existing workstation, run `bash scripts/dev.sh` from the repository root. `scripts/start.sh` is the
-no-reload way the desktop shortcut runs it: the API serves `frontend/dist` itself (`app/ui.py`: only `/` and
-`/assets`). Both source `scripts/env.sh` (conda env, nvm, Deno, CUDA wheel libraries).
-Open **Projects → Script drafts → The Spare Key · Quality pilot**, then select **Finish**.
-Select a scene and open **Compare footage takes** to audition its alternative footage.
-Choose **Use this take** to save that replacement in the draft while keeping its narration and timing.
-
-The pilot includes a kitchen wide shot, a speaking close-up and a silent reaction. It was built before
-per-line voices and pauses existed, so it runs 4.1 seconds with one voice (`af_bella`) for both siblings
-and no pauses between lines. Its speaking close-ups were lip-synced to a different, 2.8-second take of the
-sister's line, so mouth movement and words do not line up in the pilot.
-Watch the [pilot first cut](../backend/data/animation/the-spare-key/quality/pilot-first-cut.mp4)
-or the [cut with the enhanced wide shot](../backend/data/animation/the-spare-key/quality/pilot-enhanced-wide.mp4).
-These videos and the saved draft are local data on the pilot workstation (the videos were no longer on disk
-when this page was written, 2026-12-04).
-
-The [standalone local shot workflow](../scripts/spare_key/README.md#local-shot-direction)
-generates and compares two LTX 2B takes, optionally enhances the reviewed take, and exports a
-frame-accurate trim. The [wider reaction comparison](../backend/data/animation/the-spare-key/quality/wider-kitchen/compare-takes.mp4)
-and [selected insert](../backend/data/animation/the-spare-key/quality/wider-kitchen/take-B-frames-8-35.mp4)
-are available for review. [The timed full-cut test](../scripts/spare_key/README.md#full-cut-test) places
-that insert in a copy of the 13-second two-voice scene. The timing and the held last frame pass, but the
-insert's face does not match the adjacent close-ups. In-app trimming and enhancement are follow-ups.
-Local lip-sync trials remain experimental, and LTX image-to-video runs only in these standalone scripts.
-This local workflow requires no hosted API key.
+Finished trials and pilots were removed on 2026-12-07 to keep the repository small. Their results are recorded in
+docs/claude/roadmap.md, and the code is in git history (restore any of it with `git checkout 16f891e -- <path>`):
+- `scripts/ltx_trial.sh`: the standalone LTX trial (LTX now runs in the app through ComfyUI, `animate.py`)
+- `scripts/spare_key/`: The Spare Key pilot (shot direction, Wav2Lip / MuseTalk proofs, full-cut test)
+- `scripts/walkies/`: the canvas-drawn Walkies scene
+- `scripts/cast/`: the 3D Blender cast renderer (superseded by the design characters)
+- `backend/app/pipeline/lipsync.py` + `backend/workers/lipsync_worker.py`: MuseTalk lip-sync (superseded by
+  `talking.py` S2V and `lips.py`)
+- `backend/benchmarks/`: `ipadapter_trial`, `s2v_trial`, `wide_motion_trial`, `image_model_compare`,
+  `voice_delivery_compare`, `story_llm_compare` (one-off comparisons; `story_e2e.py` and `regression.py` stay)
 
 ## Sharing a test build
 

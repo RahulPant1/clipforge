@@ -104,7 +104,7 @@ def face_share(video: Path, duration: float, n: int = FACE_SAMPLES) -> float:
 
 
 def worth_describing(cuts_per_min: float, faces: float) -> tuple[bool, str]:
-    """auto mode: is this video more than a talking head? (calibrated on real jobs, see CLAUDE.md)"""
+    """auto mode: is this video more than a talking head? (calibrated on real jobs, see docs/claude/clips.md)"""
     if cuts_per_min >= settings.scene_skip_cuts_per_min:
         return True, f"{cuts_per_min:.1f} scene cuts a minute"
     if faces < settings.scene_skip_face_share:

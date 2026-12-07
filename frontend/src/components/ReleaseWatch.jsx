@@ -103,7 +103,7 @@ function SeriesSettings({ series, hosts, onSaved }) {
       <label>Host <select value={draft.host || ''} onChange={(e) => setDraft({ ...draft, host: e.target.value })}>
         {hosts.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</select></label>
       {field('signature', 'Signature line (footer, right)')}
-      {field('gpu_test', 'Name of the laptop test box')}
+      {field('gpu_test', 'Name of the GPU box')}
       {field('tagline', 'Footer line')}
       <div className="row-btns"><button className="btn" onClick={save}>Save</button></div>
       {error && <div className="banner error">{error}</div>}

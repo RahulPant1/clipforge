@@ -36,7 +36,10 @@ W, H, M = 1080, 1350, 40
 SOURCES = Path(__file__).resolve().parents[1] / "release_sources.json"
 SAFE_ID = re.compile(r"^[a-z0-9][a-z0-9.\-]{2,80}$")
 KINDS = {"model": "MODEL ALERT", "agents": "AGENT NEWS", "tool": "NEW TOOL", "update": "BIG UPDATE"}  # header tag
-VERDICTS = {"yes": "RUNS!", "maybe": "WITH TRICKS", "no": "TOO BIG!"}  # default label; local.label overrides
+TIERS = (8, 12, 16, 24, 48)  # GPU memory (GB) of common local setups: the GPU check shows which ones fit
+BITS = {16: (), 8: ("fp8", "int8", "8-bit", "8bit", "q8"),  # lowest official precision → words an evidence quote
+        4: ("4-bit", "4bit", "int4", "nf4", "fp4", "gguf", "awq", "gptq", "q4", "mlx")}  # must use to back it
+OVERHEAD = 1.2  # weights × 1.2 ≈ GPU memory to run (cache, activations): an estimate, labelled as one
 HYPE = ("solid", "mixed", "unproven")
 ICONS = {"speed": "⚡", "image": "🖼", "video": "🎬", "audio": "🎧", "voice": "🗣", "cost": "💰", "context": "📚",
          "memory": "💾", "size": "🧠", "open": "🔓", "licence": "📜", "benchmark": "📊", "agent": "🤖", "tool": "🛠",
@@ -49,7 +52,7 @@ PROPS = {"magnifier": ("🔍", "hand"), "calculator": ("🧮", "hand"), "money":
          "sleep": ("💤", "head"), "remote": ("🕹", "hand"), "shrink": ("🤏", "hand"), "fire": ("🔥", "hand"),
          "idea": ("💡", "head"), "warning": ("⚠", "hand"), "trophy": ("🏆", "hand"), "rocket": ("🚀", "hand")}
 LIMITS = {"title": 40, "maker": 40, "headline": 48, "quote": 90, "stat_value": 8, "stat_label": 16, "why": 90,
-          "hype": 90, "local_text": 45, "local_label": 12, "clever": 90, "page_title": 40, "point": 140, "aside": 90,
+          "hype": 90, "local_text": 45, "clever": 90, "page_title": 40, "point": 140, "aside": 90,
           "evidence": 400, "hook": 125, "body": 600}
 MAX_AGE_DAYS = 14  # an item / a backlog candidate older than this is no longer news
 SAME_MAKER_DAYS = 2  # a warning: the same maker posted this recently
@@ -62,7 +65,7 @@ LANES = {"llm": "LLMs", "agents": "Agents & coding agents", "image_video": "Imag
 SCORE_MAX = 14  # the priority rubric's total (step 2)
 STATUSES = ("queued", "rendered", "published", "skipped")
 DEFAULT_SERIES = {"name": "GPU Uncle", "host": "gpu-uncle", "tagline": "Follow for daily AI bytes",
-                  "signature": "Less hype. More bytes.", "gpu_test": "8GB GPU test"}
+                  "signature": "Less hype. More bytes.", "gpu_test": "GPU check"}
 # the host's face per release (item "reaction"): expressions.PRESETS / showcase.HOST_FACES names
 REACTIONS = {"excited": "laugh", "happy": "happy", "shocked": "surprised", "sly": "wink", "suspicious": "suspicious",
              "unimpressed": "unimpressed", "confused": "confused", "sleepy": "sleepy"}
@@ -186,6 +189,52 @@ def _date(value) -> date | None:
         return None
 
 
+def _positive(value, most: float) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 < value <= most
+
+
+def _num(value) -> str:
+    return f"{value:g}"
+
+
+def _drop_gb(text: str, allowed: set) -> str:
+    """text without the "N GB" GPU sizes the GPU check itself supplies (card sizes, the computed need): only with
+    the unit, so "12 experts" is still checked against the quotes."""
+    return re.sub(r"(\d+)\s*GB\b", lambda m: "" if int(m.group(1)) in allowed else m.group(0), text, flags=re.I)
+
+
+def need_gb(local: dict) -> int | None:
+    """Minimum GPU memory in GB: the maker's own figure, else total parameters × bits / 8 × OVERHEAD, rounded up.
+    None = API only (or not enough to say)."""
+    if not isinstance(local, dict) or local.get("weights") != "open":
+        return None
+    if _positive(local.get("vram_gb"), 1000):
+        return math.ceil(local["vram_gb"])
+    if _positive(local.get("params_b"), 5000) and local.get("bits") in BITS:
+        return max(1, math.ceil(local["params_b"] * local["bits"] / 8 * OVERHEAD))
+    return None
+
+
+def fits(local: dict) -> list[int]:
+    """The common card sizes (TIERS) the item fits on."""
+    need = need_gb(local)
+    return [tier for tier in TIERS if need is not None and need <= tier]
+
+
+def gpu_summary(local: dict) -> str:
+    """One line: "Needs about 21 GB of GPU memory at 4-bit (estimate). Fits 24 GB and 48 GB cards." """
+    need = need_gb(local)
+    if local.get("weights") == "api":
+        return "API only: nothing to download."
+    if need is None:
+        return ""
+    how = "(the maker's figure)" if _positive(local.get("vram_gb"), 1000) else f"at {local['bits']}-bit (estimate)"
+    cards = fits(local)
+    where = (f"Fits {' and '.join(f'{t} GB' for t in cards)} cards." if len(cards) <= 2 else
+             f"Fits {cards[0]} GB cards and up.") if cards else f"More than {TIERS[-1]} GB: a server job."
+    return f"Needs about {need} GB of GPU memory {how}. {where}"
+
+
 def same_title(title) -> str:
     """"Qwen4-35B-A3B" and "Qwen 4 35B A3B" are the same release."""
     return re.sub(r"[^a-z0-9]", "", str(title or "").lower())
@@ -285,11 +334,27 @@ def check(item: dict, covered: dict[str, str] | None = None, history: list[dict]
         label = text(f"stats[{k}].label", stat.get("label"), LIMITS["stat_label"])
         grounded(f"stats[{k}]", stat, f"{value} {label}")
     local = item.get("local") if isinstance(item.get("local"), dict) else {}
-    if local.get("verdict") not in VERDICTS:
-        error("local.verdict", "yes, maybe or no")
     shown = text("local.text", local.get("text"), LIMITS["local_text"])
-    shown += " " + text("local.label", local.get("label"), LIMITS["local_label"], required=False)
-    grounded("local", local, shown)
+    gpu_ok = set(TIERS)  # "N GB" his lines, the GPU text and the caption may say: card sizes + the computed need
+    if local.get("weights") not in ("open", "api"):
+        error("local.weights", "open (downloadable weights) or api (API / app only)")
+    elif local["weights"] == "open":
+        vram, params, bits = local.get("vram_gb"), local.get("params_b"), local.get("bits")
+        if vram is not None:
+            if not _positive(vram, 1000):
+                error("local.vram_gb", "the maker's stated GPU memory in GB, a number")
+            else:
+                shown += f" {_num(vram)} GB"  # stated by the maker: must be in the quote
+        else:
+            if not _positive(params, 5000):
+                error("local.params_b", "TOTAL parameters in billions (every expert of a MoE), a number")
+            else:
+                shown += f" {_num(params)}B"  # the quote must give the parameter count
+            if bits not in BITS:
+                error("local.bits", "16, 8 or 4: the lowest precision the maker ships officially")
+        if need_gb(local) and local.get("vram_gb") is None:
+            gpu_ok.add(need_gb(local))
+    grounded("local", local, _drop_gb(shown, gpu_ok - {local.get("vram_gb")}))
     clever = item.get("clever")
     if clever is not None:
         if not isinstance(clever, dict):
@@ -320,13 +385,17 @@ def check(item: dict, covered: dict[str, str] | None = None, history: list[dict]
         error("hype_check.level", f"one of {', '.join(HYPE)}")
     caption = item.get("caption") if isinstance(item.get("caption"), dict) else {}
     every = " ".join(evidence_all)
+    bits = local.get("bits") if local.get("weights") == "open" and local.get("vram_gb") is None else None
+    if BITS.get(bits) and not any(word in every.lower() for word in BITS[bits]):
+        error("local.bits", f"no evidence quote shows an official {bits}-bit version ({', '.join(BITS[bits][:5])}…): "
+                            "quote it, or use the precision the maker ships")
     for field, value, limit, required in (
             ("headline", item.get("headline"), LIMITS["headline"], True),
             ("quote", item.get("quote"), LIMITS["quote"], True), ("why", item.get("why"), LIMITS["why"], True),
             ("hype_check.text", hype.get("text"), LIMITS["hype"], True), *asides,
             ("caption.hook", caption.get("hook"), LIMITS["hook"], True),
             ("caption.body", caption.get("body"), LIMITS["body"], True)):
-        invented = unsupported(text(field, value, limit, required), every)
+        invented = unsupported(_drop_gb(text(field, value, limit, required), gpu_ok), every)
         if invented:
             error(field, f"number(s) {', '.join(sorted(invented))} appear in no evidence quote")
     released, researched = _date(item.get("released")), _date(item.get("researched_at"))
@@ -600,8 +669,7 @@ def review(item: dict) -> list[dict]:
     if isinstance(clever, dict):
         rows.append(row("The clever bit", str(clever.get("text", "")), clever))
     local = item.get("local") if isinstance(item.get("local"), dict) else {}
-    rows.append(row("GPU test", f"{local.get('label') or VERDICTS.get(local.get('verdict'), '')}: "
-                                f"{local.get('text', '')}", local))
+    rows.append(row("GPU check", f"{gpu_summary(local)} {local.get('text', '')}", local))
     for p, page in enumerate(item.get("pages") or []):
         if isinstance(page, dict):
             for k, point in enumerate(page.get("points") or []):
@@ -642,7 +710,11 @@ CREAM, NAVY, YELLOW, CORAL, MINT = (248, 239, 226), (27, 42, 74), (255, 212, 71)
 WHITE, SOFT, GREY = (255, 255, 255), (86, 98, 124), (214, 218, 226)
 OUT, SHADOW = 3, 6  # outline width, shadow offset (the review: lighter than the first draft's 5 / 9)
 TILE_COLOURS = (YELLOW, CORAL, MINT)
-VERDICT_COLOURS = {"yes": MINT, "maybe": YELLOW, "no": CORAL}
+
+def need_colour(local: dict):
+    """Mint = fits an 8 GB card, yellow = a 12-24 GB card, coral = bigger / API only."""
+    cards = fits(local)
+    return MINT if cards and cards[0] <= 8 else YELLOW if cards and cards[0] <= 24 else CORAL
 HYPE_COLOURS = {"solid": MINT, "mixed": YELLOW, "unproven": CORAL}
 FONTS = {  # first file found wins; tests / CI fall back to showcase's DejaVu
     "head": (settings.data_dir / "fonts" / "impact.ttf", "/usr/share/fonts/truetype/lato/Lato-Black.ttf"),
@@ -996,31 +1068,51 @@ def _section(img, draw, box, title: str, chip, body: str, size: int = 26, lines:
         draw.text((box[0] + 26, box[1] + 72 + k * (font.size + 8)), line, font=font, fill=ink)
 
 
+def _gpu_box(img, draw, local: dict, box, info: dict) -> None:
+    """The GPU check: the minimum GPU memory (coloured by the smallest card that fits), how it was worked out, the
+    researcher's one-line why, and the common card sizes as chips (filled = fits)."""
+    _panel(draw, box, NAVY)
+    x0, y0, x1, y1 = box
+    draw.text((x0 + 24, y0 + 16), carousel.clean(info.get("gpu_test", "")).upper(), font=_font(26, "head"),
+              fill=YELLOW)
+    need = need_gb(local)
+    big = f"{need} GB" if need is not None else "API ONLY"
+    font = _font(50 if need is not None else 44, "head")
+    draw.text((x0 + 24, y0 + 48), big, font=font, fill=need_colour(local))
+    if need is not None:
+        how = "maker's figure" if _positive(local.get("vram_gb"), 1000) else f"at {local['bits']}-bit · estimate"
+        left = x0 + 24 + draw.textlength(big, font=font) + 14
+        draw.text((left, y0 + 58), "minimum", font=_font(20, "bold"), fill=CREAM)
+        draw.text((left, y0 + 80), how, font=_font(18, "medium"), fill=GREY)
+    small, fit = _fitted(draw, local["text"], x1 - x0 - 48, (21, 19, 18), 1, "bold")
+    draw.text((x0 + 24, y0 + 112), fit[0] if fit else "", font=small, fill=CREAM)
+    if need is None:
+        return
+    cards, gap = fits(local), 8
+    chip_w = (x1 - x0 - 48 - gap * (len(TIERS) - 1)) // len(TIERS)
+    for k, tier in enumerate(TIERS):
+        cx = x0 + 24 + k * (chip_w + gap)
+        chip = (cx, y1 - 52, cx + chip_w, y1 - 18)
+        ok = tier in cards
+        draw.rounded_rectangle(chip, 10, fill=MINT if ok else NAVY, outline=MINT if ok else SOFT, width=2)
+        draw.text(((chip[0] + chip[2]) // 2, (chip[1] + chip[3]) // 2), f"{tier}GB", font=_font(19, "head"),
+                  fill=NAVY if ok else GREY, anchor="mm")
+
+
 def _one_pager(item: dict, host: Image.Image, episode: int, day: date, info: dict) -> Image.Image:
     img = Image.new("RGB", (W, H), CREAM)
     draw = ImageDraw.Draw(img)
     top = _header(img, draw, info, episode, day, KINDS[item["kind"]], item["headline"], item["title"])
     right = W - M - SHADOW
     floor = H - 66  # above the footer
-    # bottom row: hype check | GPU test
-    row_h = 168
+    # bottom row: hype check | GPU check
+    row_h = 196
     row_top = floor - row_h
     half = (right - M - 20) // 2
     hype = item["hype_check"]
-    _section(img, draw, (M, row_top, M + half, floor), "HYPE CHECK", WHITE, hype["text"], 24, 3,
+    _section(img, draw, (M, row_top, M + half, floor), "HYPE CHECK", WHITE, hype["text"], 24, 4,
              fill=HYPE_COLOURS[hype["level"]])
-    local = item["local"]
-    gpu = (M + half + 20, row_top, right, floor)
-    _panel(draw, gpu, NAVY)
-    draw.text((gpu[0] + 24, gpu[1] + 18), carousel.clean(info.get("gpu_test", "")).upper(), font=_font(28, "head"),
-              fill=YELLOW)
-    label = local.get("label") or VERDICTS[local["verdict"]]
-    font, fit = _fitted(draw, label.upper(), gpu[2] - gpu[0] - 50, (56, 48, 40), 1, "head")
-    draw.text((gpu[0] + 24, gpu[1] + 58), fit[0] if fit else "", font=font, fill=VERDICT_COLOURS[local["verdict"]])
-    font, fit = _fitted(draw, local["text"], gpu[2] - gpu[0] - 50, (23, 21, 19), 2, "bold")
-    for k, line in enumerate(fit):
-        draw.text((gpu[0] + 24, gpu[1] + 122 + k * (font.size + 4) - (font.size + 4) * (len(fit) - 1)), line,
-                  font=font, fill=CREAM)
+    _gpu_box(img, draw, item["local"], (M + half + 20, row_top, right, floor), info)
     # why care
     why_h = 120
     why_top = row_top - 22 - why_h
@@ -1122,9 +1214,8 @@ def render_pages(item: dict, host: Image.Image, episode: int, day: date, out_dir
 def caption(item: dict, info: dict | None = None) -> str:
     info = info or series()
     local = item["local"]
-    label = carousel.clean(local.get("label") or VERDICTS[local["verdict"]]).capitalize()
-    test = carousel.clean(info.get("gpu_test") or "Will it run on my laptop?")
-    lines = [item["caption"]["hook"], item["caption"]["body"], f"{test}: {label} {local['text']}",
+    test = carousel.clean(info.get("gpu_test") or "GPU check")
+    lines = [item["caption"]["hook"], item["caption"]["body"], f"{test}: {gpu_summary(local)} {local['text']}",
              "Sources:\n" + "\n".join(f"{publisher_of(s['url'])}: {s['url']}" for s in item["sources"]),
              carousel.clean(info.get("tagline", ""))]
     body = "\n\n".join(line for line in lines if line)

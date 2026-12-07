@@ -335,12 +335,15 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         --covered | --backlog | --sources | --shortlist FILE | --check FILE | --review FILE`. Page 1 = the series wireframe (2026-12-07 review): own headline (≤ 48,
                         never "New model alert") + model pill → host WITHOUT a box (mint burst, waist hidden behind the
                         3 number cards, PROPS emoji beside him) + bubble → 3 stats → "The clever bit" (DIAGRAMS drawn by
-                        rule, fixed words, "illustration") → Why care? → Hype check (colour = level) | GPU test (navy,
-                        local.label or VERDICTS) → sources + signature. Comic style: cream/navy/yellow/coral/mint,
+                        rule, fixed words, "illustration") → Why care? → Hype check (colour = level) | GPU check (navy:
+                        need_gb() big = vram_gb stated by the maker, else ceil(params_b TOTAL × bits/8 × OVERHEAD 1.2),
+                        labelled an estimate; chips for TIERS 8/12/16/24/48 GB filled when it fits; weights "api" = API
+                        ONLY; bits 8/4 need a BITS word (GGUF, FP8…) in some quote; "N GB" card sizes / the computed
+                        need are allowed in his lines with the unit only, _drop_gb) → sources + signature. Comic style: cream/navy/yellow/coral/mint,
                         outline 3 / shadow 6, halftone, Impact (data/fonts) else Lato Black. Detail pages: numbered
                         points + source path, host panel + bubble (page aside / signature). Host faces = REACTIONS →
                         expressions.PRESETS or showcase.HOST_FACES (suspicious, unimpressed, confused, sleepy = the
-                        worker's "eyes" control). caption = hook/body + GPU test line + sources + ≤ 5 tags. State
+                        worker's "eyes" control). caption = hook/body + gpu_summary() line + sources + ≤ 5 tags. State
                         data/release_watch/state.json, series.json (name, host, tagline, signature, gpu_test)
                         RUN FLOW (user's rules, 2026-12-07): ≤ 1 post a day, ideally every 1-3 days; the user picks the
                         story and approves the facts. cadence() / --status → next research | post_waiting (an item

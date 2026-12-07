@@ -63,7 +63,7 @@ Related news counts when it changes what a creator or developer can do or use no
 |---|---|
 | +3 | usable now: download, API or app (0 for a waitlist or "coming soon") |
 | +2 | open weights |
-| +2 | runs on the machine below (8 GB VRAM), as is or in an official quantised version |
+| +2 | fits a common local GPU (24 GB or less), as is or in an official quantised version (step 4's GPU check) |
 | +2 | a major lab, or a big change to a widely used product |
 | +1 | agents or coding capability (the audience cares most about these) |
 | +1 | the maker publishes numbers (benchmarks, speed, price) the post can show |
@@ -73,8 +73,8 @@ Related news counts when it changes what a creator or developer can do or use no
 
 On a tie, prefer the one a creator can try today.
 
-The machine (for the 8GB GPU test) is an RTX 4060 Laptop GPU with 8 GB VRAM and 16 GB RAM (about 12-14 GB
-visible to WSL).
+Local setups people run at home are 8, 12, 16, 24 and sometimes 48 GB of GPU memory. GPU Uncle's own laptop has
+8 GB (his running joke), but the GPU check on the page is for everyone.
 
 **Shortlist.** Write the best 2-6 by score (new finds plus still-good `--backlog` entries, re-scored) as a JSON
 list. Use the official
@@ -140,7 +140,7 @@ Save the item as `backend/data/release_watch/inbox/<id>.json`. The `id` is `<res
              "evidence": "exact sentence"},
   "why": "What it lets a creator or developer do, in one short line",
   "hype_check": {"level": "mixed", "text": "Exactly what is still unproven"},
-  "local": {"verdict": "no", "label": "API only", "text": "No weights released", "source": 0,
+  "local": {"weights": "open", "params_b": 8, "bits": 4, "text": "Small enough for a gaming laptop", "source": 0,
             "evidence": "exact sentence"},
   "pages": [
     {"title": "What changed", "aside": "GPU Uncle's short line on this page (optional)", "points": [
@@ -173,15 +173,26 @@ do rather than listing specs. The page is a comic: GPU Uncle tells the story, th
 | `clever` | **The clever bit**: how it works, one sentence ≤ 90 characters, with a small diagram: `experts` (mixture of experts), `quantize`, `reasoning`, `context` (long context), `agent` (plan → act → check), `embedding`, `decision` (scores options), `robotics`, `diffusion` (image/video generation), `distill` (a big model teaches a small one), `multimodal`. Grounded like a stat. Leave it out only when no official page explains the mechanism (a warning). |
 | `why`, `hype_check.text` | ≤ 90 characters each. The hype check says exactly what is unproven ("Strong on its own charts. Independent tests pending."). |
 | `hype_check.level` | `solid` (shown and measured), `mixed` (some claims only the maker's), `unproven` (claims, little shown): the box colour |
-| `local` | The **8GB GPU test**. `verdict` see below; `label` (optional, ≤ 12: "Too big!", "API only", "Runs!") replaces the default word; `text` ≤ 45 says why. |
+| `local` | The **GPU check**: the minimum GPU memory and the common cards it fits. See below. `text` ≤ 45 says why in plain words ("All 35B must fit, not just the 3B working"). |
 | `pages` | 0-3 detail pages, each with 2-4 points of ≤ 140 characters. Add them only when the sources have that much. `aside` (optional, ≤ 90) = his speech bubble on that page; without it he says the series signature. |
 | `sources` | 1-6. Each `source` field is an index into this list. |
-| `caption` | `hook` ≤ 125 characters, `body` ≤ 600, at most 5 hashtags. Sources and the GPU test line are added by ClipForge. |
+| `caption` | `hook` ≤ 125 characters, `body` ≤ 600, at most 5 hashtags. Sources and the GPU check line are added by ClipForge. |
 
-**`local.verdict`** (the machine: 8 GB of VRAM on a laptop GPU):
-- `yes`: open weights that the maker says fit, or plainly fit, 8 GB of VRAM.
-- `maybe`: open weights that need quantisation or offloading.
-- `no`: an API or app only, or weights far too big.
+**The GPU check (`local`).** ClipForge works out the minimum GPU memory and shows it big, with chips for the
+common cards (8, 12, 16, 24, 48 GB) it fits:
+- `"weights": "api"`: an API or app only, nothing to download. The page says API ONLY. Quote the page that says how
+  to use it.
+- `"weights": "open"` with the maker's own figure: `"vram_gb": 16` when an official page states the GPU memory
+  needed. The quote must contain that number.
+- `"weights": "open"` otherwise (most releases): `"params_b"` = the **total** parameters in billions (a mixture of
+  experts needs ALL its experts in memory: 35 for a 35B-A3B model, not 3) and `"bits"` = the lowest precision the
+  maker ships officially: `16` (BF16 / FP16 only), `8` (FP8 / INT8) or `4` (GGUF, AWQ, GPTQ, MLX 4-bit, NF4). The
+  quote must give the parameter count, and for 8 or 4 some evidence quote must name that version (e.g. "GGUF
+  quantized versions"). ClipForge estimates params × bits ÷ 8 × 1.2 (weights + working memory), rounded up, and
+  labels it an estimate: 35B at 4-bit → 21 GB → fits 24 and 48 GB cards.
+- Community quantisations don't count: only versions the maker publishes.
+- His lines and the caption may say the computed figure and the card sizes with their unit ("a 24 GB card job",
+  "my 8 GB laptop"); other numbers still need a quote.
 
 **Evidence rules.** These are what make the post trustworthy:
 - `evidence` is a **verbatim** sentence copied from the cited page (≤ 400 characters). Don't paraphrase it.

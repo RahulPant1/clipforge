@@ -36,12 +36,14 @@ def make_item(**changes) -> dict:
                    "evidence": "Number of Parameters: 35B with 3B activated"},
         "why": "An open model for agents and coding that you can download.",
         "hype_check": {"level": "mixed", "text": "The comparison is the maker's own chart."},
-        "local": {"verdict": "no", "label": "Too big!", "text": "Few active params, lots of memory", "source": 1,
-                  "evidence": "Checkpoints: BF16, FP8, GGUF quantized versions"},
+        "local": {"weights": "open", "params_b": 35, "bits": 4, "text": "All 35B must fit, not just 3B", "source": 0,
+                  "evidence": "Number of Parameters: 35B with 3B activated"},
         "pages": [{"title": "What's new", "aside": "It naps more than me.", "points": [
             {"text": "35B parameters, 3B active per token.", "source": 0,
              "evidence": "Number of Parameters: 35B with 3B activated"},
             {"text": "Text, images and video in.", "source": 1, "evidence": "native text, image, and video inputs"},
+            {"text": "Checkpoints in BF16, FP8 and GGUF.", "source": 1,
+             "evidence": "Checkpoints: BF16, FP8, GGUF quantized versions"},
         ]}],
         "sources": [{"url": "https://huggingface.co/Qwen/Example-Model-2", "title": "Model card"},
                     {"url": "https://www.qwen.ai/blog/example-2", "title": "Blog"}],
@@ -154,7 +156,8 @@ def test_render_draws_the_one_pager_and_detail_pages_with_the_reaction_face(host
     for name in entry["files"]:
         assert Image.open(folder / name).size == (1080, 1350)
     assert host == [("suspicious", True)]  # the item's reaction → the host-only face
-    save(make_item(id="2026-12-08-second", title="Second", reaction=None, kind="agents", pages=[]))
+    save(make_item(id="2026-12-08-second", title="Second", reaction=None, kind="agents", pages=[],
+                   local={"weights": "api", "text": "Only in their app", "source": 1, "evidence": "In the app today"}))
     second = release_watch.render("2026-12-08-second")
     assert second["episode"] == 2 and second["files"] == ["page_1.png"]
     assert host[-1] == ("laugh", True)  # agents news defaults to "excited"
@@ -175,9 +178,9 @@ def test_every_clever_bit_diagram_draws(tmp_path, diagram):
 
 
 def test_caption_adds_verdict_and_sources_and_keeps_five_tags():
-    words = release_watch.caption(make_item(), {"tagline": "Follow for daily AI bytes", "gpu_test": "8GB GPU test"})
+    words = release_watch.caption(make_item(), {"tagline": "Follow for daily AI bytes", "gpu_test": "GPU check"})
     assert words.startswith("A 35B model")
-    assert "8GB GPU test: Too big! Few active params, lots of memory" in words
+    assert "GPU check: Needs about 21 GB of GPU memory at 4-bit (estimate). Fits 24 GB and 48 GB cards." in words
     assert "Qwen (Alibaba): https://huggingface.co/Qwen/Example-Model-2" in words
     assert words.split(".\n.\n.\n")[1].count("#") == 5
 
@@ -381,3 +384,39 @@ def test_api_backlog_history_and_cadence(host):
         assert c.patch("/api/release-watch/candidates/tiny-voice-1", json={"status": "gone"}).status_code == 400
         assert c.patch("/api/release-watch/candidates/nope", json={"status": "open"}).status_code == 404
         assert c.get("/api/release-watch").json()["candidates"] == []
+
+
+def test_gpu_check_gives_the_minimum_memory_and_the_cards_it_fits():
+    local = make_item()["local"]
+    assert release_watch.need_gb(local) == 21 and release_watch.fits(local) == [24, 48]  # 35B × 4/8 × 1.2
+    small = {"weights": "open", "params_b": 3, "bits": 4}
+    assert release_watch.need_gb(small) == 2 and release_watch.fits(small) == [8, 12, 16, 24, 48]
+    assert "Fits 8 GB cards and up" in release_watch.gpu_summary(small)
+    huge = {"weights": "open", "params_b": 400, "bits": 8}
+    assert release_watch.fits(huge) == [] and "server job" in release_watch.gpu_summary(huge)
+    stated = {"weights": "open", "vram_gb": 16, "params_b": 99, "bits": 16}
+    assert release_watch.need_gb(stated) == 16 and "maker's figure" in release_watch.gpu_summary(stated)
+    assert release_watch.need_gb({"weights": "api"}) is None
+    assert release_watch.gpu_summary({"weights": "api"}).startswith("API only")
+
+
+def test_gpu_check_numbers_are_grounded():
+    assert not errors(make_item())
+    wrong = make_item()
+    wrong["local"]["params_b"] = 30  # the quote says 35B
+    assert "30" in errors(wrong)["local"]
+    no_quant = make_item()
+    no_quant["pages"][0]["points"].pop()  # nothing quotes a GGUF / 4-bit version any more
+    assert "4-bit" in errors(no_quant)["local.bits"]
+    stated = make_item()
+    stated["local"] = {"weights": "open", "vram_gb": 24, "text": "Needs a 24 GB card", "source": 0,
+                       "evidence": "Number of Parameters: 35B with 3B activated"}
+    assert "24" in errors(stated)["local"]  # a stated figure must be in the quote
+    api = make_item()
+    api["local"] = {"weights": "api", "text": "Only in their app", "source": 1, "evidence": "In the app today"}
+    assert not errors(api)
+    old = make_item()
+    old["local"] = {"verdict": "no", "label": "Too big!", "text": "x", "source": 0, "evidence": "Number of Parameters"}
+    assert "local.weights" in errors(old)
+    # his lines may name the computed need and card sizes
+    assert not errors(make_item(quote="Needs 21 GB. My 8 GB laptop cries."))

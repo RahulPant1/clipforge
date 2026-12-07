@@ -607,7 +607,8 @@ reads top to bottom:
 - **The clever bit**: how it works in one sentence, with a small illustration
 - **Why care?**
 - **Hype check**: exactly what is still unproven. The colour shows solid, mixed or unproven.
-- the **8GB GPU test**: runs, with tricks, or too big
+- the **GPU check**: the minimum GPU memory it needs (the maker's figure, or an estimate from its size and the
+  smallest official version) and which common cards it fits: 8, 12, 16, 24 or 48 GB. API-only releases say so
 - the sources, with "Less hype. More bytes." in the footer
 
 - **The research happens outside ClipForge.** In Claude Code, type `/release-watch` in this project. In Codex, ask
@@ -628,7 +629,7 @@ reads top to bottom:
 - **Never repeated.** **Posted** lists everything you marked posted (date, episode, link to the post). The agent
   reads it before searching, and the checker refuses an item with the same name (any spelling) or the same main
   official page, even after the inbox file was deleted. **Not posted after all** takes it off the list.
-- **Checked before drawing.** Each highlight, detail point and laptop verdict quotes its official page word for
+- **Checked before drawing.** Each highlight, detail point and GPU figure quotes its official page word for
   word, and every number shown must be in that quote. Numbers in his line, the why, the hype check and the caption
   must be in some quote. A non-official link, a number nobody published, a text too long or a release already
   covered shows under the item as **Needs fixing**, and it can't be drawn until the agent fixes it.

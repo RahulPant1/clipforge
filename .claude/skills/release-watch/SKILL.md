@@ -11,7 +11,9 @@ Follow `docs/release-watch-research.md` exactly. It is the one procedure Codex u
    AI tools, prices & platform updates) for the last 7 days with WebSearch, plus the big makers' news pages. Read
    each official page you will cite. Use the
    web-fetch agent or WebFetch. Approved prefixes are in `backend/app/release_sources.json`. A search snippet is
-   never a source.
+   never a source. Search by what is new ("new AI video model launch"), not only by known makers. A release from a
+   maker NOT on the list is shown, never dropped: follow the doc's "A maker not on the approved list" (the user
+   approves adding the maker's own domain first).
 3. Score each candidate with the doc's priority rubric (0-14), keep the best 2-6 (new finds + still-good backlog
    entries, re-scored), write them to
    `backend/data/release_watch/shortlist.json` and run `--shortlist data/release_watch/shortlist.json --by claude-code`.

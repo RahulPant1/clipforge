@@ -50,6 +50,20 @@ user wants to see the whole week before choosing.
 Also open the news / blog pages of the biggest makers on the approved list (OpenAI, Anthropic, Google, Meta,
 Mistral, Qwen, DeepSeek) directly. Search engines can lag a day behind them.
 
+Search each lane by WHAT is new, not only by maker name ("new open-weight LLM released this week", "new AI video
+model launch", "new text-to-speech model"), so a brand-new maker or product shows up too, not only the names you
+already know.
+
+**A maker not on the approved list** (a new startup, a lab you never saw): don't drop it silently.
+- Find its own official page (its domain's blog or docs, its GitHub or Hugging Face org) and check that it is the
+  maker's own site, not a news story, reseller or fan page about it.
+- Score it like any other candidate. In the per-lane line write `new maker: <name> (<domain>)`.
+- If it makes the top 4, offer it in the question with "(maker not approved yet)" in its option.
+- If the user picks it, ask them in a second question to approve adding the maker, with the exact prefixes you
+  would add (its own domain, plus its GitHub / Hugging Face org if it has one). Never social media, news sites or
+  app stores. Only after a yes, add ONE line to `backend/app/release_sources.json` in the same one-line format as
+  the others, run `--sources` to see it, then go on with `--shortlist` and step 4.
+
 Related news counts when it changes what a creator or developer can do or use now. Skip:
 - rumours, leaks and waitlists with nothing to try
 - papers without released weights, code or product
@@ -110,7 +124,7 @@ Entries it refuses are printed with the reason (not official, older than 14 days
   the maker's own blog, docs, model card, GitHub org or Hugging Face org.
 - News sites, aggregators, social media posts, forums and other people's benchmarks are **not** sources. Use them
   only to find the official page, then read the official page itself.
-- If a maker you need is missing from the list, stop and ask the user to add it.
+- If a maker you need is missing from the list, follow "A maker not on the approved list" in step 2.
 - Open and read each page you cite. Never cite a page from a search snippet alone.
 
 ## 4. Write the item

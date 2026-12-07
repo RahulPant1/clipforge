@@ -7,8 +7,10 @@
     went out today, unless the user says otherwise.
   - Sweep every lane (LLMs, agents, image & video, voice & music, embeddings & vision, local AI tools, prices &
     platform updates), score candidates with the doc's priority rubric, shortlist the best 2-6 with `--shortlist`.
-    Official sources only (`backend/app/release_sources.json`). Show one line per lane, list the shortlist numbered
-    by score with your recommendation and **wait for the user to pick one**.
+    Official sources only (`backend/app/release_sources.json`). Search by what is new, not only known makers; a
+    release from a maker not on the list is shown as "maker not approved yet" and its domain is added only after
+    the user says yes. Show one line per lane, list the shortlist numbered by score with your recommendation and
+    **wait for the user to pick one**.
   - Write one JSON file in `backend/data/release_watch/inbox/` with verbatim evidence for every fact, check it with
     `--check <file>`, then show the user the `--review <file>` output and **wait for their approval** or changes.
   - Never post anywhere.

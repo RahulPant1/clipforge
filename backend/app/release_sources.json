@@ -39,6 +39,11 @@
     {"name": "Model Context Protocol", "prefixes": ["modelcontextprotocol.io/", "blog.modelcontextprotocol.io/", "github.com/modelcontextprotocol/"]},
     {"name": "llama.cpp (ggml)", "prefixes": ["github.com/ggml-org/"]},
     {"name": "vLLM", "prefixes": ["blog.vllm.ai/", "docs.vllm.ai/", "github.com/vllm-project/"]},
-    {"name": "LM Studio", "prefixes": ["lmstudio.ai/blog/", "lmstudio.ai/docs/"]}
+    {"name": "LM Studio", "prefixes": ["lmstudio.ai/blog/", "lmstudio.ai/docs/"]},
+    {"name": "Midjourney", "prefixes": ["midjourney.com/", "updates.midjourney.com/", "docs.midjourney.com/"]},
+    {"name": "Suno", "prefixes": ["suno.com/", "help.suno.com/"]},
+    {"name": "Kling (Kuaishou)", "prefixes": ["klingai.com/", "app.klingai.com/", "kling.kuaishou.com/", "ir.kuaishou.com/"]},
+    {"name": "Luma AI", "prefixes": ["lumalabs.ai/", "docs.lumalabs.ai/"]},
+    {"name": "Pika", "prefixes": ["pika.art/"]}
   ]
 }

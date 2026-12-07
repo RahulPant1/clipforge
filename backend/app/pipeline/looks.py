@@ -76,8 +76,10 @@ def state_in(text: str) -> tuple[str, str] | None:
             face = any(re.search(rf"\b{word}\b", text) for word in FACE_WORDS)
             body = any(word in text for word in BODY_WORDS)
             # "face covered in flour" = the face; "covered in flour" / "flour all over" = everywhere
-            everywhere = "all over" in text or "head to toe" in text or ("covered" in text and not face)
-            region = "face" if face and not everywhere else "body" if body else "face"
+            # "all over his face" = the face; "flour all over his face and fur" = everywhere
+            everywhere = "head to toe" in text or (("all over" in text or "covered" in text) and not face)
+            specific = any(word in text for word in BODY_WORDS if word not in ("covered", "all over"))
+            region = "face" if face and not everywhere and not specific else "body" if body else "face"
             if name == "paint":
                 colour = next((c for c in PAINT_COLOURS if re.search(rf"\b{c}\b", text)), "")
                 return (f"paint_{colour}" if colour else "paint"), region
@@ -106,6 +108,16 @@ def _who(clause: str, cast: list[str], names: dict[str, str], before: int | None
     return cast[0] if len(cast) == 1 else None
 
 
+def _owner(clause: str, names: dict[str, str]) -> str | None:
+    """The character whose face/body a clause is about by possessive ("Zara laughs at Tiko's face, flour-covered" =
+    Tiko), any character of the story, in the shot or not."""
+    for ident, name in names.items():
+        first = re.escape(name.split()[0].lower())
+        if re.search(rf"\b{first}['’]s\b", clause.lower()):
+            return ident
+    return None
+
+
 def _object_words(prop: str) -> list[str]:
     from .story import _nouns
 
@@ -126,16 +138,39 @@ def held(shot, names: dict[str, str]) -> dict[str, str]:
             if prop is None:
                 continue
             verb_at = clause.find(word)
+            named = _names_in(clause[:verb_at], names)
+            if named and named[-1] not in shot.cast:  # "Tiko holds the cake" in a shot of Zara alone
+                continue
             ident = _who(clause, list(shot.cast), names, before=verb_at)
             if ident and ident not in out:
                 out[ident] = prop
     return out
 
 
-def assign(plan: list, starts: list[int], lines: list[str], speakers: list[str], names: dict[str, str]) -> list:
+def brief_states(brief: str, names: dict[str, str]) -> dict[str, str]:
+    """ident → "state:region" the brief puts on a character ("Tiko bakes…; flour gets everywhere, including all over
+    his face"): the owner is the character named in the clause, else the first one named in that sentence."""
+    out: dict[str, str] = {}
+    for sentence in re.split(r"(?<=[.!?])\s+", brief):
+        in_sentence = _names_in(sentence, names)
+        for clause in _clauses(sentence):
+            found = state_in(clause)
+            if not found:
+                continue
+            # "his face" in a clause naming no one: the sentence's subject (its first name)
+            ident = _owner(clause, names) or next(iter(_names_in(clause, names)), None) or next(iter(in_sentence),
+                                                                                                None)
+            if ident:
+                out.setdefault(ident, ":".join(found))
+    return out
+
+
+def assign(plan: list, starts: list[int], lines: list[str], speakers: list[str], names: dict[str, str],
+           brief: str = "") -> list:
     """Shot.held from each shot's action, and Shot.states carried forward from where the story first puts a state on
     a character (an action, or a line: "your nose" = the other character of a two-hander, "my"/"I'm" = the speaker)
-    until an action cleans it. Pure: tested without a model. Shots with states/held chosen by hand are kept."""
+    until an action cleans it; a state first named where it is wiped off was there from earlier. Pure: tested
+    without a model. Shots with states/held chosen by hand are kept."""
     everyone = list(dict.fromkeys(ident for shot in plan for ident in shot.cast))
     begins: dict[int, dict[str, str]] = {}  # shot index → {ident: "state:region"} starting there
     cleaned: dict[int, set[str]] = {}
@@ -143,15 +178,20 @@ def assign(plan: list, starts: list[int], lines: list[str], speakers: list[str],
     def shot_of(line: int) -> int:
         return max((k for k, start in enumerate(starts) if start <= line), default=0)
 
+    was_on: list[tuple[int, str, str]] = []  # (shot, ident, state) wiped off in a shot that never put it on
+
     for k, shot in enumerate(plan):
         for clause in _clauses(shot.action):
             found = state_in(clause)
+            cleaning = any(word in clause for word in CLEAN_WORDS)
             if found:
-                ident = _who(clause, list(shot.cast), names)
+                ident = _owner(clause, names) or _who(clause, list(shot.cast), names)
                 if ident:
                     begins.setdefault(k, {}).setdefault(ident, ":".join(found))
-            if any(word in clause for word in CLEAN_WORDS):
-                ident = _who(clause, list(shot.cast), names)
+                    if cleaning:
+                        was_on.append((k, ident, ":".join(found)))
+            if cleaning:
+                ident = _owner(clause, names) or _who(clause, list(shot.cast), names)
                 if ident:
                     cleaned.setdefault(k, set()).add(ident)
     for index, (line, speaker) in enumerate(zip(lines, speakers, strict=False)):
@@ -171,6 +211,17 @@ def assign(plan: list, starts: list[int], lines: list[str], speakers: list[str],
                 ident = None
             if ident:
                 begins.setdefault(shot_of(index), {}).setdefault(ident, ":".join(found))
+    # "Tiko wipes flour from his face" with no earlier word of flour: it was on him before this shot ("Cake
+    # Surprise" showed it only in the shot that wipes it off) → from his first shot since he was last cleaned
+    for k, ident, state in was_on:
+        since = max((j + 1 for j in range(k) if ident in cleaned.get(j, ())), default=0)
+        if not any(ident in begins.get(j, {}) for j in range(since, k)):  # nothing on them since the last clean
+            begins.setdefault(since, {}).setdefault(ident, state)
+    # the brief puts flour on Tiko but no line or action of the story says it ("Cake Surprise", 2026-12-07): it is
+    # on him from the start — only when the story shows no state on him at all
+    for ident, state in brief_states(brief, names).items():
+        if not any(ident in found for found in begins.values()):
+            begins.setdefault(0, {}).setdefault(ident, state)
     current: dict[str, str] = {}
     out = []
     for k, shot in enumerate(plan):

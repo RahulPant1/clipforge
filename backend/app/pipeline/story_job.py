@@ -154,13 +154,16 @@ def make(brief: str, cast_ids: list[str], out: Path, options: StoryOptions | Non
     if len(planned["speakers"]) == len(spans):
         plan, planned["scene_starts"] = coverage.sync_speakers(plan, planned["scene_starts"], planned["speakers"],
                                                                {ident: cast.get(ident).name for ident in cast_ids})
+    # coverage rebuilt the last shots: the brief's ending (held cake) goes back in
+    plan = story.show_ending(plan, planned.get("ending"), brief, {ident: cast.get(ident).name for ident in cast_ids})
+    plan = story.fill_props(plan)  # a prop first named by the ending: earlier shots whose action holds it get it too
     if settings.story_expressions and planned.get("moods"):  # after coverage: it re-plans the shots
         plan = story.assign_expressions(plan, planned["scene_starts"], planned["speakers"], planned["moods"])
     if settings.story_looks:  # who holds what, flour on a face: from the story's own words (looks.py)
         from . import looks
 
         plan = looks.assign(plan, planned["scene_starts"], planned["text"].split("\n"), planned["speakers"],
-                            {ident: cast.get(ident).name for ident in cast_ids})
+                            {ident: cast.get(ident).name for ident in cast_ids}, brief=brief)
     if options.motion in ("ltx", "wan"):  # the cut is checked as AI motion (shots.qa_kind)
         plan = [shot.model_copy(update={"render": "ltx"}) for shot in plan]
     elif options.draft:  # camera moves on every shot: Check shots judges them as such

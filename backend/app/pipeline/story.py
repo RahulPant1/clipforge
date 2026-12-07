@@ -193,6 +193,24 @@ def fill_props(plan: list[Shot]) -> list[Shot]:
     return filled
 
 
+def same_props(plan: list[Shot]) -> list[Shot]:
+    """One object = one phrase for the whole story: props with the same object words are the same prop, named the way
+    it was first named. "Cake Surprise" (2026-12-06) listed "a lopsided birthday cake with pink frosting" and, two
+    shots later, "a lopsided birthday and cake with pink frosting": two cakes were drawn and both stood in one shot.
+    A changed state stays its own prop ("the cake under a blanket" adds "blanket")."""
+    first: dict[frozenset, str] = {}
+    out = []
+    for shot in plan:
+        props = []
+        for prop in shot.props:
+            key = frozenset(noun[:5] for noun in _nouns(prop)) or frozenset([prop.lower()])
+            name = first.setdefault(key, prop)
+            if name not in props:
+                props.append(name)
+        out.append(shot if props == shot.props else shot.model_copy(update={"props": props}))
+    return out
+
+
 def grounded(props: list[str], text: str, people: tuple[str, ...] = ()) -> list[str]:
     """The writer's props that the story is really about: an object word of the prop (the last content word of each
     part split at "with/of/on…": "bowl" and "eggs" in "a bowl of eggs") must be said in the brief, a line or the
@@ -298,7 +316,7 @@ def build(raw: dict, ids: list[str], *, two_shots: bool | None = None, look: str
                           render="pan_zoom",
                           location=next((s.location for s in planned.values() if s.location), ""))
     starts = sorted(planned)[:6]
-    plan = fill_props(same_place([planned[start] for start in starts]))
+    plan = fill_props(same_props(same_place([planned[start] for start in starts])))
     voices = {index: cast.get(ident).voice for index, ident in enumerate(speakers) if cast.get(ident).voice}
     pauses = {index: pause for index in range(1, len(lines)) if speakers[index] != speakers[index - 1]}
     opens_wide = plan[0].kind in ("two_shot", "wide", "establishing") and plan[0].speaker is None
@@ -392,30 +410,72 @@ def ensure_ending(result: dict, ending: dict, brief: str, ids: list[str]) -> dic
     """The brief's last image on screen: the object its ending is about (ending_object, said in the brief) is shown
     in the story's last shot — the story's own phrase for it when it already has one, else the brief's — and when
     the ending event has a character holding it ("Tiko holds the cake"), the last shot's action says so (looks.held
-    puts it in their hands). "Cake Chaos" ended without the cake on screen. Pure; changes `result` in place."""
-    thing = re.sub(r"\s+", " ", re.sub(r"[*_`#\"]+", "", str(ending.get("object") or ""))).strip(" .,")[:60]
+    puts it in their hands). "Cake Chaos" ended without the cake on screen. Changes `result` in place; the ending is
+    kept in result["ending"] so story_job can show it again after coverage re-plans the last shots (show_ending)."""
+    if isinstance(ending, dict) and (ending.get("object") or ending.get("event")):
+        result["ending"] = {"object": str(ending.get("object") or ""), "event": str(ending.get("event") or "")}
     shots_ = result.get("shots") or []
-    if not thing or not shots_ or not grounded([thing], brief):
+    if not shots_:
         return result
+    names = {ident: cast.get(ident).name for ident in ids}
+    plan = [Shot.model_validate(shot) for shot in shots_]
+    shown = show_ending(plan, ending, brief, names, tail=1)
+    if shown[-1] is not plan[-1]:
+        shots_[-1].update(props=shown[-1].props, action=shown[-1].action)
+    return result
+
+
+def show_ending(plan: list[Shot], ending: dict | None, brief: str, names: dict[str, str], tail: int = 2
+                ) -> list[Shot]:
+    """The ending's object in the last shot, and in the hands of the character the ending names in each of the last
+    `tail` shots they are in. After coverage (story_job) the writer's last shot is often split or rebuilt as
+    "talking to …" close-ups — "Cake Surprise" lost Tiko holding up the cake that way — so this runs again on the
+    final plan. Pure: returns new Shots for the ones it changes."""
+    ending = ending or {}
+    thing = re.sub(r"\s+", " ", re.sub(r"[*_`#\"]+", "", str(ending.get("object") or ""))).strip(" .,")[:60]
+    event = str(ending.get("event") or "")
+    known = [prop for shot in plan for prop in shot.props]
+    if not thing or not grounded([thing], brief):  # the checker gave no object ("Cake Trap": "ending_object")
+        thing, event = _brief_ending(brief, known)
+    if not thing or not plan:
+        return plan
     wanted = {noun[:5] for noun in _nouns(thing)}
-    last = shots_[-1]
-    props = list(last.get("props") or [])
-    known = [prop for shot in shots_ for prop in shot.get("props") or []]
     same = next((prop for prop in known if {noun[:5] for noun in _nouns(prop)} & wanted), thing)
-    if same not in props and len(props) < 2:
-        props.append(same)
-    last["props"] = props
-    event = str(ending.get("event") or "").lower()
     from . import looks
 
-    if same in props and any(re.search(rf"\b{re.escape(word)}\b", event) for word in looks.HOLD_WORDS):
-        names = {ident: cast.get(ident).name for ident in last.get("cast") or [] if ident in ids}
-        holder = next((ident for ident, name in names.items()
-                       if re.search(rf"\b{re.escape(name.split()[0].lower())}\b", event)), None)
-        action = str(last.get("action") or "")
-        if holder and not looks.held(Shot.model_validate({**last, "props": props}), names):
-            last["action"] = f"{action.rstrip(' .;')}; {names[holder].split()[0]} holds {same}".strip("; ")[:300]
-    return result
+    # who holds it: the character named before the hold verb ("Zara walks in, laughs, and Tiko holds up the cake")
+    holding = looks.held(Shot(kind="wide", cast=list(names), action=event, props=[same]), names)
+    holder = next(iter(holding), None)
+    last_k = range(max(0, len(plan) - tail), len(plan))
+    targets = [k for k in last_k if holder and holder in plan[k].cast] or [len(plan) - 1]
+    out = list(plan)
+    for k in targets:
+        shot = out[k]
+        props = list(shot.props)
+        if same not in props:
+            if len(props) < 2:
+                props.append(same)
+            elif k == len(plan) - 1:  # the ending's object matters more than a second prop
+                props[-1] = same
+        action = shot.action
+        if same in props and holder in shot.cast:
+            holding = looks.held(shot.model_copy(update={"props": props}), names)
+            if holding.get(holder) != same and holder not in holding:
+                action = f"{action.rstrip(' .;')}; {names[holder].split()[0]} holds {same}".strip("; ")[:300]
+        if props != shot.props or action != shot.action:
+            out[k] = shot.model_copy(update={"props": props, "action": action})
+    return out
+
+
+def _brief_ending(brief: str, props: list[str]) -> tuple[str, str]:
+    """(object, event) from the brief's own last sentence: the story's first prop whose object word it says. The
+    fallback when check_brief's model leaves ending_object empty."""
+    sentences = [part.strip() for part in re.split(r"[.!?]+", brief) if part.strip()]
+    if not sentences:
+        return "", ""
+    said = {word[:5] for word in re.findall(r"[a-z]{3,}", sentences[-1].lower())}
+    thing = next((prop for prop in dict.fromkeys(props) if any(noun[:5] in said for noun in _nouns(prop))), "")
+    return thing, sentences[-1] if thing else ""
 
 
 def write(brief: str, ids: list[str], llm: LLM, *, template: dict | None = None, previously: str = "",

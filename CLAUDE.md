@@ -650,7 +650,11 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         HOLD_REACH → its holder (named before the verb, else the only one). assign() (story_job after
                         expressions, STORY_LOOKS): a state starts at the first shot whose action or LINE puts it on
                         someone ("your nose" in a two-hander = the other one, "my/I'm" = the speaker) and carries
-                        forward until an action cleans it (CLEAN_WORDS, clean from the next shot); hand-set looks kept.
+                        forward until an action cleans it (CLEAN_WORDS, clean from the next shot); hand-set looks kept. A state first named where it
+                        is wiped off was on them since their first shot / last clean; "Tiko's face" = Tiko; brief_states()
+                        when no line/action says one. story.same_props: one phrase per object (same object words);
+                        show_ending() re-applies the brief's ending after coverage (holder in the last 2 shots; brief's
+                        last sentence when check_brief gives no object), then fill_props again ("Cake Surprise" 2026-12-07)
                         paint(): seeded per character+state (same marks every shot), only inside the alpha, face =
                         face_box() from the mouth mark (the head square took in Tiko's scarf), eyes excluded (YuNet
                         eyes at 0.62× their distance — cartoon eyes are big; else estimated from the mouth mark),

@@ -303,3 +303,53 @@ def test_a_shot_gets_the_story_props_its_action_names():
 def test_a_prop_on_a_character_is_a_state_not_an_object():
     text = "The pancake lands on Tiko's head. The robot arm flips it."
     assert story.grounded(["the robot arm", "a pancake on Tiko's head"], text, ("Tiko", "Zara")) == ["the robot arm"]
+
+
+def test_one_object_is_one_prop_for_the_whole_story():
+    """"Cake Surprise" (2026-12-06) drew two cakes: the writer spelled the same cake two ways."""
+    plan = [Shot(kind="two_shot", cast=["tiko", "zara"], action="Tiko holds a cake",
+                 props=["a lopsided birthday cake with pink frosting",
+                        "a lopsided birthday and cake with pink frosting"]),
+            Shot(kind="close_up", cast=["zara"], action="Zara looks at the cake",
+                 props=["a lopsided birthday and cake with pink frosting"]),
+            Shot(kind="close_up", cast=["zara"], action="Zara points", props=["the cake under a tiny blanket"])]
+    out = story.same_props(plan)
+    assert out[0].props == ["a lopsided birthday cake with pink frosting"]
+    assert out[1].props == ["a lopsided birthday cake with pink frosting"]
+    assert out[2].props == ["the cake under a tiny blanket"]  # a changed state stays its own prop
+
+
+def test_the_ending_survives_coverage():
+    """Coverage rebuilt Cake Surprise's last shots as "talking to / listening to" close-ups: Tiko never held up the
+    cake. show_ending puts it in his hands in the last shots he is in."""
+    cake = "a lopsided birthday cake with pink frosting"
+    plan = [Shot(kind="close_up", cast=["zara"], speaker="zara", action="talking to Tiko", props=[cake]),
+            Shot(kind="reaction", cast=["tiko"], action="listening to Zara, reacting", props=[cake]),
+            Shot(kind="close_up", cast=["tiko"], speaker="tiko", action="listening to Zara, reacting", props=[cake])]
+    brief = "Tiko secretly bakes a birthday cake. Zara laughs, and Tiko proudly holds up the lopsided cake."
+    ending = {"object": "the lopsided cake", "event": "Tiko proudly holds up the lopsided cake"}
+    names = {"zara": "Zara", "tiko": "Tiko"}
+    out = story.show_ending(plan, ending, brief, names)
+    from app.pipeline import looks
+
+    assert out[0] is plan[0]  # outside the last two shots
+    assert [looks.held(shot, names) for shot in out[1:]] == [{"tiko": cake}, {"tiko": cake}]
+    assert story.show_ending(out, ending, brief, names) == out  # already held: unchanged
+    # the holder is not in the last shots: the object is still on screen at the end
+    alone = story.show_ending(plan[:1], ending, brief, names)
+    assert alone[0].props == [cake] and "holds" not in alone[0].action
+    assert story.show_ending(plan, {}, "Zara and Tiko laugh together.", names) is plan  # no object at the end
+
+
+def test_the_ending_comes_from_the_brief_when_the_checker_gives_no_object():
+    """"The Cake Trap": check_brief returned {"object": "", "event": "ending_object"}."""
+    cake = "a lopsided birthday cake with pink frosting"
+    plan = [Shot(kind="close_up", cast=["zara"], speaker="zara", action="talking to Tiko", props=[cake]),
+            Shot(kind="close_up", cast=["tiko"], speaker="tiko", action="talking to Zara", props=[cake])]
+    brief = ("Tiko secretly bakes a birthday cake for Zara in the kitchen; flour gets everywhere. Zara walks in, "
+             "laughs, and Tiko proudly holds up the lopsided cake.")
+    names = {"zara": "Zara", "tiko": "Tiko"}  # Zara is named first: the holder is the one before the verb
+    out = story.show_ending(plan, {"object": "", "event": "ending_object"}, brief, names)
+    from app.pipeline import looks
+
+    assert looks.held(out[1], names) == {"tiko": cake} and out[0] is plan[0]

@@ -96,3 +96,51 @@ def test_face_box_follows_the_mouth_mark():
     x0, y0, x1, y1 = looks.face_box((100.0, 200.0, 400.0), [0.5, 0.7, 0.3])
     assert x0 < 300 < x1 and y0 < 200 + 0.7 * 400 < y1 and y1 <= 600
     assert np.allclose(looks.face_box((0.0, 0.0, 100.0), None), (14, 18, 86, 80))
+
+
+def test_a_state_first_named_where_it_is_wiped_off_was_there_before():
+    """"Cake Surprise" (2026-12-06): flour showed only in the shot where Tiko wipes it from his face."""
+    plan = [Shot(kind="two_shot", cast=["tiko", "zara"], action="Tiko holds a cake; Zara stands near the doorway"),
+            Shot(kind="close_up", cast=["tiko"], action="talking to Zara"),
+            Shot(kind="close_up", cast=["zara"], action="talking to Tiko"),
+            Shot(kind="close_up", cast=["tiko"], action="Tiko wipes flour from his face"),
+            Shot(kind="close_up", cast=["tiko"], action="talking to Zara")]
+    out = looks.assign(plan, [0, 0, 1, 2, 3], ["A.", "B.", "C.", "D."], ["tiko", "zara", "tiko", "tiko"], NAMES)
+    assert [shot.states for shot in out] == [{"tiko": "flour:face"}, {"tiko": "flour:face"}, {},
+                                             {"tiko": "flour:face"}, {}]
+    # cleaned once already: back only to the shot after that clean
+    again = [Shot(kind="close_up", cast=["tiko"], action="Tiko, face covered in flour, sneezes"),
+             Shot(kind="close_up", cast=["tiko"], action="Tiko washes his face"),
+             Shot(kind="close_up", cast=["tiko"], action="Tiko grins"),
+             Shot(kind="close_up", cast=["tiko"], action="Tiko wipes mud off his nose")]
+    states = [shot.states for shot in looks.assign(again, [0, 1, 2, 3], ["A.", "B.", "C.", "D."], ["tiko"] * 4, NAMES)]
+    assert states == [{"tiko": "flour:face"}, {"tiko": "flour:face"}, {"tiko": "mud:face"}, {"tiko": "mud:face"}]
+
+
+def test_possessives_and_absent_holders_point_at_the_right_character():
+    """"The Cake Trap" (2026-12-07): "Zara laughs at Tiko's face, flour-covered" put flour on ZARA, and "Tiko holds
+    the cake" in a shot of Zara alone put the cake in her hands."""
+    plan = [Shot(kind="close_up", cast=["zara"], action="Zara laughs at Tiko’s face, flour-covered"),
+            Shot(kind="over_shoulder", cast=["zara"], action="Zara looks at Tiko’s face; Tiko holds the cake",
+                 props=["the cake"]),
+            Shot(kind="close_up", cast=["tiko"], action="talking to Zara")]
+    out = looks.assign(plan, [0, 1, 2], ["A.", "B.", "C."], ["zara", "zara", "tiko"], NAMES)
+    assert [shot.states for shot in out] == [{}, {}, {"tiko": "flour:face"}]
+    assert out[1].held == {}
+
+
+def test_the_brief_puts_a_state_on_when_the_story_never_says_it():
+    """"Cake Surprise" (2026-12-07): no line or action said flour; the brief did."""
+    brief = ("Tiko secretly bakes a birthday cake for Zara in the kitchen; flour gets everywhere, including all over "
+             "his face. Zara walks in, laughs, and Tiko proudly holds up the lopsided cake.")
+    assert looks.brief_states(brief, NAMES) == {"tiko": "flour:face"}
+    plan = [Shot(kind="two_shot", cast=["tiko", "zara"], action="Tiko holds a cake"),
+            Shot(kind="close_up", cast=["zara"], action="talking to Tiko"),
+            Shot(kind="close_up", cast=["tiko"], action="Tiko wipes his face with a towel"),
+            Shot(kind="close_up", cast=["tiko"], action="talking to Zara")]
+    out = looks.assign(plan, [0, 1, 2, 3], ["A.", "B.", "C.", "D."], ["tiko", "zara", "tiko", "tiko"], NAMES,
+                       brief=brief)
+    assert [shot.states for shot in out] == [{"tiko": "flour:face"}, {}, {"tiko": "flour:face"}, {}]
+    # the story's own state wins over the brief's
+    own = [Shot(kind="close_up", cast=["tiko"], action="Tiko is splattered with blue paint")]
+    assert looks.assign(own, [0], ["A."], ["tiko"], NAMES, brief=brief)[0].states == {"tiko": "paint_blue:face"}

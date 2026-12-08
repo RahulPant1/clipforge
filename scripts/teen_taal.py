@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import subprocess
 from pathlib import Path
@@ -61,6 +62,28 @@ def window(lines: list[tuple[int | None, str]], start: float, end: float) -> lis
 def item_folder(editorial: Path, folders: dict[str, Path], item: dict) -> Path:
     slug = re.sub(r"[^a-z0-9]+", "-", item["title_en"].lower()).strip("-")[:40].rstrip("-")
     return folders.get(item["id"], editorial / "items" / f"{item['id']}-{slug or item['type']}")
+
+
+SHORT_MIN, SHORT_MAX = 30, 180  # seconds: shorter ones may slip, longer ones stand alone
+
+
+def output_short_selection(work: Path) -> Path:
+    """Short anecdotes/stories (30 s-3 min, worth >= 3, not shortlisted) grouped by teller, >= 2 per host ->
+    claude/anecdotes/selection.json for the per-host collection pieces."""
+    editorial = work / "claude"
+    _, items = inventory(editorial / "inventory.final.json")
+    shortlist = editorial / "shortlist.json"
+    selected = set(load_json(shortlist).get("selected", [])) if shortlist.is_file() else set()
+    by_host: dict[str, list[str]] = {}
+    for item in items:
+        length = sum(seconds(b) - seconds(a) for a, b in item["spans"])
+        if (item["type"] in ("anecdote", "story") and SHORT_MIN <= length <= SHORT_MAX and item["worth"] >= 3
+                and item["id"] not in selected):
+            by_host.setdefault(item.get("teller") or "?", []).append(item["id"])
+    chosen = {host: ids for host, ids in by_host.items() if len(ids) >= 2 and host != "?"}
+    path = editorial / "anecdotes" / "selection.json"
+    write_text(path, json.dumps(chosen, ensure_ascii=False, indent=1) + "\n")
+    return path
 
 
 def output_slices(work: Path, only: set[str] | None) -> tuple[int, Path]:
@@ -272,6 +295,14 @@ def output_index(work: Path) -> Path:
         output.extend(("", "## Host collections", ""))
         for host in hosts:
             output.append(f"- {cell(host.name)} · {item_links(editorial, None, host)}")
+    short = [folder for folder in sorted((editorial / "anecdotes").glob("*/")) if (folder / "story.en.md").is_file()]
+    if short:
+        output.extend(("", "## Short-anecdote collections", ""))
+        for host in short:
+            links = item_links(editorial, None, host)
+            if (host / "sources.md").is_file():
+                links += " · " + link("sources", host / "sources.md", editorial)
+            output.append(f"- {cell(host.name)} · {links}")
     for kind, title in HEADINGS.items():
         group = [item for item in items if item["type"] == kind]
         if not group:
@@ -407,7 +438,7 @@ def status(work: Path) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("status", "prepare", "second-pass", "repair", "slices", "clip", "archive", "index", "check"):
+    for name in ("status", "prepare", "second-pass", "repair", "slices", "short", "clip", "archive", "index", "check"):
         command = commands.add_parser(name)
         command.add_argument("episode_dir", help="path, or a directory name under the default data root")
         if name == "prepare":
@@ -446,6 +477,9 @@ def main() -> int:
                 only = (only or set()) | set(load_json(work / "claude" / "shortlist.json")["selected"])
             count, uncovered = output_slices(work, only)
             print(f"{count} raw.txt written · {uncovered}")
+        elif args.command == "short":
+            path = output_short_selection(work)
+            print(path, load_json(path))
         elif args.command == "repair":
             editorial = work / "claude"
             path = editorial / "inventory.final.json"

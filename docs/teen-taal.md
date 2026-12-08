@@ -121,6 +121,13 @@ Give writers disjoint item folders. Every chosen item gets `story.hi.md`, `story
 
 For host thoughts, keep every strong thought in the source library. If a host has a coherent episode theme, make one paired collection in `claude/thoughts/<host>/` with the same draft, additions and review files and the timestamp of each thought. Record why collections were omitted or seeded for a future cross-episode essay in the review summary.
 
+**Short anecdotes (every episode, after the shortlist).** `python scripts/teen_taal.py short "$EPISODE"` selects
+anecdotes and stories of 30 s-3 min with worth ≥ 3 that are not shortlisted, grouped by teller (≥ 2 per host) →
+`claude/anecdotes/selection.json`. Shorter ones may slip (they stay in the inventory and archive). One Opus agent
+writes one collection per host in `claude/anecdotes/<host>/` (source.hi/en for each item, then story.hi/en +
+additions) following `backend/data/experiments/teen-taal/claude/brief/08-anecdotes.md`, reading only those items'
+`raw.txt`. The Sonnet review covers these pieces too. Cost: ~60-100k tokens an episode.
+
 A reviewer independent of the writing pass compares the drafts with the Hindi and English sources. Check the story arc, punchline or emotional turn, every material fact and quote, sensitive gaps, listener privacy, attribution, credit link and bilingual parity. Save the outcome as `review.md` beside each draft and summarize all selected pieces and unresolved audio in `claude/review-summary.md`. A completed editorial bundle is ready for the user's own edit. Leave the editor byline as an explicit placeholder if unspecified. The workflow stays local and performs no publication.
 
 ## 5. Index, validate, and hand off

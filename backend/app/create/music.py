@@ -6,9 +6,9 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from ..clips import sfx
 from ..config import settings
 from ..files import atomic_output
-from ..pipeline import sfx
 from ..pipeline.llm import LLM
 
 MAX_DURATION = 30

@@ -2,9 +2,9 @@
 post and fit prompts, and a platform you don't post on gets no post and is never "best"."""
 from fastapi.testclient import TestClient
 
+from app.clips import audience, content, fit
 from app.config import settings
 from app.models import Audiences, Clip, PlatformAudience
-from app.pipeline import audience, content, fit
 
 from .test_platform_fit import CAREER, FUNNY, FitLLM
 

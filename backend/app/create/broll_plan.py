@@ -4,9 +4,9 @@ import json
 import subprocess
 from pathlib import Path
 
+from ..clips import scenes
 from ..config import settings
 from ..files import atomic_output
-from ..pipeline import scenes
 from ..pipeline.llm import LLM
 from . import broll, script_short
 

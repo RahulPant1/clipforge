@@ -8,8 +8,8 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from app.clips import cover, cutout, quote
 from app.models import Clip, JobStatus, Segment, Word
-from app.pipeline import cover, cutout, quote
 
 needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
 
@@ -144,8 +144,8 @@ def test_no_speech_clip_gets_no_cards(tmp_path):
 
 @needs_ffmpeg
 def test_api_quote_and_cover_style_and_export(tmp_path, monkeypatch, person):
+    from app.clips import reframe
     from app.main import create_app
-    from app.pipeline import reframe
 
     from .test_hooks_follow_cover import Face, _video
 

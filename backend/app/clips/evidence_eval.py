@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .pipeline import nospeech
+from . import nospeech
 
 
 def overlap(left, right):

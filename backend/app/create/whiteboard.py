@@ -27,8 +27,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from ..clips import emoji
 from ..config import settings
-from ..pipeline import emoji
 from . import explainer
 
 log = logging.getLogger(__name__)

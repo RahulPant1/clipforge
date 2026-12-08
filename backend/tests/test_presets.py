@@ -2,10 +2,10 @@ import json
 
 import pytest
 
+from app.clips import presets as pr
+from app.clips.captions import build_ass, build_hook_ass
 from app.config import settings
 from app.models import Word
-from app.pipeline import presets as pr
-from app.pipeline.captions import build_ass, build_hook_ass
 
 WORDS = [Word(start=0.0, end=0.4, word=" Invest"), Word(start=0.4, end=0.8, word=" 500"),
          Word(start=0.8, end=1.2, word=" Rupees."), Word(start=1.5, end=1.9, word=" Today")]

@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 from ..config import settings
 from ..files import atomic_output
-from ..library import video_key
+from .library import video_key
 from .vocabulary import hotwords
 
 

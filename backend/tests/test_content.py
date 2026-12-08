@@ -4,9 +4,7 @@ import zipfile
 
 import pytest
 
-from app.config import settings
-from app.models import Clip, Job, JobStatus
-from app.pipeline.content import (
+from app.clips.content import (
     ANGLES,
     ContentContext,
     assemble_x,
@@ -18,8 +16,10 @@ from app.pipeline.content import (
     split_post,
     write_posts_md,
 )
-from app.pipeline.export import build_pack
-from app.pipeline.history import ContentHistory
+from app.clips.export import build_pack
+from app.clips.history import ContentHistory
+from app.config import settings
+from app.models import Clip, Job, JobStatus
 
 from .conftest import SchemaFakeLLM
 
@@ -160,7 +160,7 @@ def test_every_angle_builds_a_prompt(platform):
 
 
 def test_plain_strips_markdown_and_latex_gemma_wrote_in_real_posts():
-    from app.pipeline.content import plain
+    from app.clips.content import plain
 
     assert plain("It starts with **Preparation**. Prep $\\rightarrow$ Emotion $\\to$ Urgency") == \
         "It starts with Preparation. Prep → Emotion → Urgency"
@@ -170,9 +170,9 @@ def test_plain_strips_markdown_and_latex_gemma_wrote_in_real_posts():
 
 
 def test_generate_post_cleans_every_field_before_assembling(tmp_path):
+    from app.clips import content
+    from app.clips.history import ContentHistory
     from app.models import Clip
-    from app.pipeline import content
-    from app.pipeline.history import ContentHistory
 
     class LLM:
         def chat_json(self, prompt, schema, **kw):

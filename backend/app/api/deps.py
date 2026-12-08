@@ -17,13 +17,13 @@ from typing import Any
 from fastapi import HTTPException
 
 from ..activity import Queue
+from ..clips import inserts, source_archive
+from ..clips.library import Library
+from ..clips.watch import Watcher
 from ..create import narration_review
 from ..jobs import GPU_LOCK, JobStore, Worker
-from ..library import Library
 from ..models import Clip, DubScript, Job, JobStatus, Segment
-from ..pipeline import inserts, source_archive
 from ..voice import dub, tts
-from ..watch import Watcher
 
 SAFE_NAME = re.compile(r"^[\w.\-]+$")  # file names served from job/story folders (path traversal guard)
 

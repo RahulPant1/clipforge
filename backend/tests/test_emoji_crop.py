@@ -6,10 +6,10 @@ import subprocess
 import numpy as np
 import pytest
 
+from app.clips import emoji
+from app.clips.reframe import manual_path, plan_reframe, tracked_path
 from app.config import settings
 from app.models import Clip, CropKey, RenderOptions, Segment, Word
-from app.pipeline import emoji
-from app.pipeline.reframe import manual_path, plan_reframe, tracked_path
 
 needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
 
@@ -95,7 +95,7 @@ def _frame(path, t):
 
 @needs_ffmpeg
 def test_render_puts_the_emoji_above_the_caption_line(tmp_path, fake_font):
-    from app.pipeline.render import render_clip
+    from app.clips.render import render_clip
 
     src = tmp_path / "src.mp4"
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=0x303030:s=1080x1920:r=25:d=3",
@@ -127,7 +127,7 @@ def test_render_puts_the_emoji_above_the_caption_line(tmp_path, fake_font):
 
 @needs_ffmpeg
 def test_emoji_on_without_a_font_renders_as_before(tmp_path, segs):
-    from app.pipeline.render import render_clip
+    from app.clips.render import render_clip
 
     src = _src(tmp_path, 3)
     clip = Clip(index=1, start=0, end=3, title="t", hook="Hi 🔥", score=7, keywords=["money"],
@@ -163,9 +163,9 @@ def test_manual_mode_skips_face_detection_and_follows_the_keys(tmp_path):
 def test_render_follows_hand_set_keys_and_the_editor_reads_them_back(tmp_path):
     from fastapi.testclient import TestClient
 
+    from app.clips.render import render_clip
     from app.main import create_app
     from app.models import JobStatus
-    from app.pipeline.render import render_clip
 
     src = _src(tmp_path)
     clip = Clip(index=1, start=0, end=4, title="t", hook="", score=7,

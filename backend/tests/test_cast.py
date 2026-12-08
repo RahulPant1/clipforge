@@ -68,7 +68,7 @@ def test_your_characters_and_edits_survive(fake_images, tmp_path):
 
 
 def test_outfit_reference_is_a_cached_cutout_on_grey(fake_images, monkeypatch):
-    from app.pipeline import cutout
+    from app.clips import cutout
 
     cast.build(["asha"])
     calls = []

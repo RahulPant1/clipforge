@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 import pytest
 from fastapi.testclient import TestClient
 
-from app import library as lib
+from app.clips import library as lib
 from app.jobs import JobStore
 from app.models import Clip, JobStatus, Post
 
@@ -106,7 +106,7 @@ def test_retitle_renames_and_deleting_the_job_keeps_its_history(tmp_path):
 
 
 def test_old_jobs_get_their_metadata_once_without_downloading(tmp_path, monkeypatch):
-    from app.pipeline import download
+    from app.clips import download
 
     calls = []
 

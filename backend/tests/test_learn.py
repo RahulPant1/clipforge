@@ -4,9 +4,9 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
+from app.clips import learn
 from app.config import settings
 from app.models import Concept, LearnNotes, Segment, StudyNote
-from app.pipeline import learn
 
 
 def segs(n=40, step=15.0) -> list[Segment]:
@@ -102,7 +102,7 @@ def test_markdown_links_youtube_times():
 
 
 def test_learn_pipeline_writes_notes(tmp_path, monkeypatch):
-    from app.pipeline import orchestrator
+    from app.clips import orchestrator
 
     monkeypatch.setattr(orchestrator, "ingest", lambda src, d, rep, llm, romanize=False: (d / "v.mp4", segs(), 600.0))
     (tmp_path / "meta.json").write_text(json.dumps({"title": "Drone basics", "url": "https://youtu.be/abcdefghijk"}))

@@ -144,7 +144,7 @@ def end_card_png(kit: BrandKit, out: Path, height: int = H) -> Path:
     height = canvas height (1920 for 9:16; 1350 / 1080 for the 4:5 / 1:1 feed versions)."""
     from PIL import Image, ImageDraw
 
-    from .carousel import _font, _hex, wrap
+    from ..clips.carousel import _font, _hex, wrap
     from .fonts import font_for, strip_emoji
 
     img = Image.new("RGBA", (W, height), (0, 0, 0, 0))

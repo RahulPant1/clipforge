@@ -541,7 +541,7 @@ def _fit_head(piece: Image.Image, anchor: tuple, square: tuple | None, visible: 
 
 def people_share(picture: Image.Image) -> float:
     """Share of the picture rembg's human model calls a person (stylised characters count too)."""
-    from ..pipeline import cutout
+    from ..clips import cutout
 
     small = picture.convert("RGB")
     small.thumbnail((512, 512))

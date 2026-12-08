@@ -12,8 +12,8 @@ from pathlib import Path
 
 import numpy as np
 
+from ..clips.reframe import YUNET_URL
 from ..config import settings
-from ..pipeline.reframe import YUNET_URL
 
 log = logging.getLogger(__name__)
 

@@ -9,11 +9,12 @@ from ..config import settings
 from ..create import broll
 from ..files import atomic_output
 from ..models import BrandKit, Clip, RenderOptions, Segment
+from ..pipeline import brand
+from ..pipeline.fonts import font_for, fontsdir_option
 from ..voice import ambience, dub
-from . import brand, emoji, insert_render, inserts, levels, sfx
+from . import emoji, insert_render, inserts, levels, sfx
 from .captions import _text as caption_text
 from .captions import build_ass, build_hook_ass, build_srt, chunk_words, text_scale
-from .fonts import font_for, fontsdir_option
 from .jumpcut import CutPlan, audio_cut_graph, audio_silences, plan_cuts, video_select_expr, zoom_graph
 from .presets import get_preset, placement
 from .reframe import ReframePlan, plan_reframe

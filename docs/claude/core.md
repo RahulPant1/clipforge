@@ -82,7 +82,7 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         transcript/waveform/signals, no media or photos), log lines naming it + tracebacks, the latest
                         log, machine.json (commit, GPU, RAM/swap, disk, ffmpeg, features, settings with secrets
                         blanked). create_app → install_log(): data/logs/clipforge.log (rotating 2 MB × 3)
-  app/pipeline/
+  app/pipeline/         only the shared helpers below (2026-12-08); each part's code is in app/<part>/
     llm.py              OllamaClient (chat_json with schema, unload, health) + LLM Protocol
     comfy.py            the ONLY ComfyUI code: Graph (g.add(type, **inputs) → Node, node[i] = output i, g.save() marks
                         the returned file; numbered for you — tests read graph.of(type) / graph.feeds(node, input),

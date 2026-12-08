@@ -107,7 +107,7 @@ def test_close_up_cuts_the_portrait_out_with_the_sheet_matte(monkeypatch, tmp_pa
 
 
 def test_backgrounds_with_people_are_rejected(monkeypatch, tmp_path):
-    from app.pipeline import cutout
+    from app.clips import cutout
 
     monkeypatch.setattr(settings, "data_dir", tmp_path)
     empty = save(Image.new("RGB", (768, 1024), (90, 120, 160)))

@@ -5,12 +5,12 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from app import eval as ev
+from app.clips import eval as ev
+from app.clips import highlights as hl
+from app.clips import nospeech as ns
+from app.clips import orchestrator
 from app.config import settings
 from app.models import Clip, JobStatus, Stage
-from app.pipeline import highlights as hl
-from app.pipeline import nospeech as ns
-from app.pipeline import orchestrator
 
 from .conftest import FakeLLM
 from .test_nospeech import VisionLLM, _fake_analysis, _sig
@@ -147,8 +147,8 @@ def _wait(c, jid, status, timeout=5):
 
 def test_api_passes_the_topic_to_selection_only_when_set(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "data_dir", tmp_path)
+    from app.clips.orchestrator import Steps
     from app.main import create_app
-    from app.pipeline.orchestrator import Steps
 
     seen = []
 
@@ -182,8 +182,8 @@ def test_api_passes_the_topic_to_selection_only_when_set(monkeypatch, tmp_path):
 
 def test_retry_can_change_or_clear_the_topic(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "data_dir", tmp_path)
+    from app.clips.orchestrator import Steps
     from app.main import create_app
-    from app.pipeline.orchestrator import Steps
 
     seen = []
 

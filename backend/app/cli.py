@@ -8,9 +8,9 @@ import argparse
 import json
 from pathlib import Path
 
+from .clips.autopilot import NeedsReview
+from .clips.orchestrator import run_pipeline
 from .models import Stage
-from .pipeline.autopilot import NeedsReview
-from .pipeline.orchestrator import run_pipeline
 
 
 def main() -> None:

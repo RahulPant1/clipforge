@@ -17,7 +17,7 @@
   start via `scripts/start.sh` / `scripts/dev.sh`, or use `WHISPER_DEVICE=cpu`.
 - **Transcribing fails with `401 … Repository Not Found` for `Systran/faster-whisper-*`** → your saved Hugging Face
   token is expired: `hf auth logout` (or log in again). Only happens when a Whisper model is downloaded for the first time.
-- **Gemma returns no clips** → try a bigger model (`gemma3:12b`), or tune the prompt in `backend/app/pipeline/highlights.py`.
+- **Gemma returns no clips** → try a bigger model (`gemma3:12b`), or tune the prompt in `backend/app/clips/highlights.py`.
   With a thinking model, keep `SELECT_THINK` unset — without reasoning it picks clips that are too short.
 - **"Gemma ran out of context"** → raise `OLLAMA_NUM_CTX` (needs more VRAM) or lower `WINDOW_SECONDS`.
 - **Log says "caption font … is not installed"** → install the font, drop its `.ttf` into `backend/data/fonts/`,

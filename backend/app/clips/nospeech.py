@@ -20,8 +20,8 @@ import numpy as np
 
 from ..config import settings
 from ..models import Clip, RenderOptions
+from ..pipeline.llm import LLM
 from .highlights import clean_topic, rank
-from .llm import LLM
 
 log = logging.getLogger(__name__)
 ProgressFn = Callable[[float, str], None]

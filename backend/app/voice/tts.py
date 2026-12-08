@@ -273,7 +273,7 @@ def transcribe_many(paths: list[Path], *, continue_on_error: bool = False) -> li
     if not paths:
         return []
     if settings.whisper_device == "cuda":
-        from ..pipeline.transcribe import preload_cuda_wheels
+        from ..clips.transcribe import preload_cuda_wheels
 
         preload_cuda_wheels()
     import gc

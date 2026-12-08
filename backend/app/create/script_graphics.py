@@ -1,10 +1,11 @@
 """Render narration-timed explainer graphics with the same libass pipeline as captions."""
 from dataclasses import replace
 
+from ..clips import captions
+from ..clips.presets import get_preset
 from ..models import ScriptGraphic
-from ..pipeline import brand, captions
+from ..pipeline import brand
 from ..pipeline.fonts import font_for, strip_emoji
-from ..pipeline.presets import get_preset
 
 _X = {"left": 230, "center": 540, "right": 850}
 _Y = {"top": 380, "middle": 890, "bottom": 1320}

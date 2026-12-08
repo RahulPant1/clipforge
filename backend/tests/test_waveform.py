@@ -3,8 +3,8 @@ import subprocess
 
 import pytest
 
+from app.clips import waveform
 from app.config import settings
-from app.pipeline import waveform
 
 needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
 

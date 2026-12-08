@@ -4,14 +4,14 @@ from fastapi import APIRouter, Body, HTTPException
 from fastapi.responses import FileResponse, Response
 
 from .. import diagnostics, parts
+from ..clips import emoji, sfx
+from ..clips.ingest_cache import source_cache_usage
+from ..clips.library import XLSX, windows_path
+from ..clips.presets import POSITIONS, all_presets
+from ..clips.render import FEED, extra_aspects
 from ..config import settings
-from ..library import XLSX, windows_path
 from ..models import RenderOptions
-from ..pipeline import emoji, sfx
-from ..pipeline.ingest_cache import source_cache_usage
 from ..pipeline.llm import OllamaClient
-from ..pipeline.presets import POSITIONS, all_presets
-from ..pipeline.render import FEED, extra_aspects
 from .deps import SAFE_NAME, Services
 
 

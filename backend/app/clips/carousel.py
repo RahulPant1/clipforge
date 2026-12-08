@@ -3,8 +3,8 @@ import re
 from pathlib import Path
 
 from ..config import settings
-from . import brand
-from .fonts import font_for, pil_font, strip_emoji
+from ..pipeline import brand
+from ..pipeline.fonts import font_for, pil_font, strip_emoji
 
 W, H = 1080, 1350
 PAD = 96

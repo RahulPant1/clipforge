@@ -1,6 +1,6 @@
-"""Measure the clip judge (pipeline/judge.py) on real jobs.
+"""Measure the clip judge (app/clips/judge.py) on real jobs.
 
-    python -m app.judge_eval <job> [<job> ...] [--max-clips 6] [--out folder]
+    python -m app.clips.judge_eval <job> [<job> ...] [--max-clips 6] [--out folder]
 
 For every candidate clip of each job:
   clean      — the clip as Gemma picked it: how often the judge flags its opening / ending (on real picks some of
@@ -18,11 +18,11 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from .config import settings
-from .models import Clip, Segment
-from .pipeline import judge
-from .pipeline.highlights import sentence_bounds
-from .pipeline.llm import OllamaClient
+from ..config import settings
+from ..models import Clip, Segment
+from ..pipeline.llm import OllamaClient
+from . import judge
+from .highlights import sentence_bounds
 
 FIX_TOL = 3.0
 

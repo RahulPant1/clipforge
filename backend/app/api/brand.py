@@ -3,10 +3,11 @@
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
+from ..clips import audience, voice
+from ..clips.content import ANGLES, NAMES
 from ..config import settings
 from ..models import Audiences, BrandKit, BrandVoice
-from ..pipeline import audience, brand, voice
-from ..pipeline.content import ANGLES, NAMES
+from ..pipeline import brand
 from .deps import Services
 
 

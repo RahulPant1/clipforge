@@ -1,9 +1,9 @@
 """Prompt / model eval for clip selection — same transcript, several variants, one comparison report.
 
-  python -m app.eval <job_id>                                   # current model + prompt (baseline)
-  python -m app.eval <job_id> --model gemma4:e4b-it-q4_K_M --model gemma3:4b
-  python -m app.eval <job_id> --prompt default --prompt my_prompt.txt --think on --think off
-  python -m app.eval --print-prompt > my_prompt.txt             # start a variant from the built-in prompt
+  python -m app.clips.eval <job_id>                                   # current model + prompt (baseline)
+  python -m app.clips.eval <job_id> --model gemma4:e4b-it-q4_K_M --model gemma3:4b
+  python -m app.clips.eval <job_id> --prompt default --prompt my_prompt.txt --think on --think off
+  python -m app.clips.eval --print-prompt > my_prompt.txt             # start a variant from the built-in prompt
 
 Every combination of --model × --prompt × --think runs (×--repeat). The first one is the baseline the
 others are compared against. The job's approved/custom clips are "your picks": a variant scores
@@ -23,11 +23,11 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from .config import settings
-from .models import Segment
-from .pipeline import scenes
-from .pipeline.highlights import PROMPT, check_prompt, prompt_id, select_highlights
-from .pipeline.llm import OllamaClient
+from ..config import settings
+from ..models import Segment
+from ..pipeline.llm import OllamaClient
+from . import scenes
+from .highlights import PROMPT, check_prompt, prompt_id, select_highlights
 
 THINK = {"default": None, "on": True, "off": False}  # "default" = don't send think (model decides)
 MATCH_IOU = 0.5

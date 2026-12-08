@@ -80,8 +80,8 @@ def test_fontsdir_option_escapes_filter_syntax(monkeypatch, tmp_path):
 @pytest.mark.parametrize("style", ["karaoke", "simple"])
 def test_render_with_local_fonts_dir(tmp_path, segs, monkeypatch, style):
     """Real ffmpeg: the fontsdir= option must be valid filter syntax for both caption styles."""
+    from app.clips.render import render_clip
     from app.models import Clip
-    from app.pipeline.render import render_clip
 
     from .test_render import _probe, _video
 

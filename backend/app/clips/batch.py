@@ -52,7 +52,7 @@ def playlist(url: str, limit: int = MAX_VIDEOS) -> tuple[str, list[dict]]:
 
 def expand(text: str, limit: int = MAX_VIDEOS) -> dict:
     """{"videos": [...], "errors": [{"url", "error"}], "more": bool}; each video says which link it came from."""
-    from ..library import video_key
+    from .library import video_key
 
     videos, errors, seen, more = [], [], set(), False
     for url in links(text):

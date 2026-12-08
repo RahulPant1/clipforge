@@ -4,9 +4,9 @@ import subprocess
 
 import pytest
 
+from app.clips.reframe import ReframePlan, Sample, no_face_spans, plan_reframe
 from app.config import settings
 from app.models import Clip
-from app.pipeline.reframe import ReframePlan, Sample, no_face_spans, plan_reframe
 
 needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
 FACE = (0.5, 0.03, 0.9)
@@ -74,8 +74,8 @@ def test_plan_reframe_fits_only_the_shot_without_a_face(tmp_path):
 def test_render_shows_the_slide_whole_over_a_blur(tmp_path, segs, monkeypatch):
     import numpy as np
 
-    from app.pipeline import reframe
-    from app.pipeline.render import render_clip
+    from app.clips import reframe
+    from app.clips.render import render_clip
 
     monkeypatch.setattr(settings, "reframe_mode", "face")
     monkeypatch.setattr(reframe, "_detector", FaceUnlessRed())

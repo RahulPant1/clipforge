@@ -116,7 +116,7 @@ What was built, with the measurements behind each decision, and what is still op
 6b.[x] Pick step timeline: waveform (`waveform.py`, cached waveform.json) with drag handles (snap to sentence edges +
        playhead, Alt = free), drag the clip to move it, click to seek; keys A / [ ] / J K (⇧ 1 s) / I O / Space.
 7. [x] **Prompt eval** — every job saves `candidates.json` (each pick + outcome: kept/overlap/too_short/invalid);
-       `python -m app.eval` compares models × prompts × think on one transcript → report.md + results.json.
+       `python -m app.clips.eval` compares models × prompts × think on one transcript → report.md + results.json.
 8. [x] Content: brand-voice profile (🎙 Brand voice screen: paste up to 5 posts per platform, or take your hand-edited /
        posted ones → few-shot examples in PROMPT; voice notes replace CONTENT_VOICE).
 8b.[x] Where this fits (fit.py, 2026-12-05). Next, in order: [x] audience profiles per platform (audience.py,
@@ -177,7 +177,7 @@ For a later discussion (not planned yet):
     - [x] Repeated the 448×256 shared-model test with an overlay-free DroneAI frame and a pan/zoom comparison.
       The 2.375 s result took 26 s including startup and peaked at 7,395 MiB of GPU-wide memory.
     - [ ] Higher resolution, the standalone runner, cover backgrounds and upscaling remain follow-ups.
-30. [x] Clip judge + gap detector (judge.py, app.judge_eval), learning mode v1 (learn.py), scene thumbnails
+30. [x] Clip judge + gap detector (judge.py, app.clips.judge_eval), learning mode v1 (learn.py), scene thumbnails
         (scenes/scene_K.jpg, made on request for older indexes). [ ] later: Q&A over a video (BM25 over transcript
         chunks first), search by meaning only if word search falls short (small CPU embedding model).
 28. [x] Scene index (from the "Video Intelligence v1" review, Nov 2026) — built, see scenes.py. Slim scope only: scene cuts for every video
@@ -186,7 +186,7 @@ For a later discussion (not planned yet):
         so visual payoffs (demos, screens, before/after) get picked; then descriptions in transcript search, B-roll
         matching (G), cover / shown-whole hints. Auto-skip vision for single-camera talking heads (few cuts/min, face
         in most samples) so it costs nothing there. ~5 s per frame on gemma4 → ~10-20 min per hour of video
-        (estimate). Prove with app.eval on a tutorial-style video before keeping it. Embedding search and video
+        (estimate). Prove with app.clips.eval on a tutorial-style video before keeping it. Embedding search and video
         Q&A are outside scene index v1 (see item 30). Contact sheet = optional debug view.
 
 ### UI roadmap

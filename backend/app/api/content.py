@@ -5,6 +5,10 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException
 
+from ..clips import content_plan, cover, post_language, quote, scenes, transcript_edit
+from ..clips.content import ANGLES, context_for, generate_post, load_meta, write_posts_md
+from ..clips.history import get_history
+from ..clips.presets import get_preset
 from ..jobs import GPU_LOCK
 from ..models import (
     AngleRequest,
@@ -18,10 +22,6 @@ from ..models import (
     QuoteEdit,
     Segment,
 )
-from ..pipeline import content_plan, cover, post_language, quote, scenes, transcript_edit
-from ..pipeline.content import ANGLES, context_for, generate_post, load_meta, write_posts_md
-from ..pipeline.history import get_history
-from ..pipeline.presets import get_preset
 from .deps import Services, data_url
 
 

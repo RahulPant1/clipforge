@@ -1,9 +1,10 @@
 """Part boundaries (CLAUDE.md "The parts"): each part lives in its own folder under app/ and may use the core and the
 modules it lists here ("uses"). Outside the part, its own API areas ("api") and the core's wiring (WIRING: main
-starts its job runners, readiness / diagnostics probe what is installed) may import any of its modules; any other
-code only the ones it lists as "public" (what other parts build on: Voice's speech engines, Create's cast and
-checks). A new dependency fails this test on purpose: add it below only when the part really needs it (or move the
-shared code to the core)."""
+starts the job runners, jobs' Worker runs Clips' tasks, cli runs the Clips pipeline, readiness / diagnostics probe
+what is installed) may import any of its modules; any other code only the ones it lists as "public" (what other
+parts build on: Clips' transcript / caption / post helpers, Create's cast and checks, Voice's speech engines). A new
+dependency fails this test on purpose: add it below only when the part really needs it (or move the shared code to
+the core)."""
 import ast
 from pathlib import Path
 
@@ -11,11 +12,24 @@ APP = Path(__file__).resolve().parents[1] / "app"
 
 # part folder → what it may import besides itself and CORE; its API areas; the modules any other code may import
 PARTS = {
+    "clips": {
+        # render lays in B-roll and the Replace-voice track (+ ambience); Autopilot and levels check shots
+        "uses": {"app.create.broll", "app.create.caption_layout", "app.create.shot_qa", "app.voice.ambience",
+                 "app.voice.dub"},
+        # deps: the areas' shared loaders (job, clip, library); system: Free space, presets, fonts, ingest cache
+        "api": {"app.api.jobs", "app.api.clips", "app.api.content", "app.api.transcript", "app.api.discover",
+                "app.api.brand", "app.api.dub", "app.api.deps", "app.api.system"},
+        # Clips came first: its transcript, caption, picture and post helpers are what the other parts build on
+        "public": {f"app.clips.{m}" for m in (
+            "audience", "captions", "capture", "carousel", "content", "cover", "cutout", "emoji", "hinglish",
+            "history", "judge", "jumpcut", "presets", "reframe", "scenes", "sfx", "transcribe", "transcript_edit",
+            "voice")},
+    },
     "create": {
         # Script → Short and the explainers draw captions, brand and B-roll like clips do; broll_plan cuts on scenes
-        "uses": {"app.pipeline.captions", "app.pipeline.cover", "app.pipeline.cutout", "app.pipeline.emoji",
-                 "app.pipeline.hinglish", "app.pipeline.presets", "app.pipeline.reframe", "app.pipeline.scenes",
-                 "app.pipeline.sfx", "app.voice.chatterbox", "app.voice.dub", "app.voice.kokoro", "app.voice.tts"},
+        "uses": {"app.clips.captions", "app.clips.cover", "app.clips.cutout", "app.clips.emoji",
+                 "app.clips.hinglish", "app.clips.presets", "app.clips.reframe", "app.clips.scenes",
+                 "app.clips.sfx", "app.voice.chatterbox", "app.voice.dub", "app.voice.kokoro", "app.voice.tts"},
         "api": {"app.api.stories", "app.api.studio", "app.api.explainers", "app.api.characters",
                 "app.api.activity"},  # activity: GET /api/create/recommend (idea.py)
         # cast..face_id: Social's hosts; broll, caption_layout, shot_qa: Clips (B-roll, Autopilot, levels) and
@@ -27,23 +41,23 @@ PARTS = {
     "voice": {
         # dub lays the new speech over a clip's words and scenes; revoice reads browser recordings; convert checks
         # takes with shot_qa; tts preloads transcribe's CUDA wheels
-        "uses": {"app.pipeline.capture", "app.pipeline.judge", "app.pipeline.jumpcut", "app.create.narration_review",
-                 "app.pipeline.scenes", "app.create.shot_qa", "app.pipeline.transcribe"},
+        "uses": {"app.clips.capture", "app.clips.judge", "app.clips.jumpcut", "app.clips.scenes",
+                 "app.clips.transcribe", "app.create.narration_review", "app.create.shot_qa"},
         "api": {"app.api.voices", "app.api.dub", "app.api.revoice"},
         "public": {"app.voice.tts", "app.voice.kokoro", "app.voice.chatterbox", "app.voice.dub", "app.voice.ambience"},
     },
     "social": {
-        "uses": {"app.pipeline.audience", "app.pipeline.carousel", "app.create.cast", "app.create.composite",
-                 "app.pipeline.content", "app.pipeline.emoji", "app.create.expressions", "app.create.face_id",
-                 "app.pipeline.history", "app.pipeline.voice"},
+        "uses": {"app.clips.audience", "app.clips.carousel", "app.clips.content", "app.clips.emoji",
+                 "app.clips.history", "app.clips.voice", "app.create.cast", "app.create.composite",
+                 "app.create.expressions", "app.create.face_id"},
         "api": {"app.api.showcase", "app.api.release_watch"},
     },
 }
-# the core (CLAUDE.md table): app-level modules + the shared model/ComfyUI/font/brand helpers still in app/pipeline
-CORE = {"app", "app.config", "app.files", "app.models", "app.jobs", "app.activity", "app.cancel", "app.timing",
+# the core (CLAUDE.md table): app-level modules + the shared model/ComfyUI/font/brand/timing helpers in app/pipeline
+CORE = {"app", "app.config", "app.files", "app.models", "app.jobs", "app.activity", "app.cancel", "app.pipeline.timing",
         "app.diagnostics", "app.parts", "app.model_registry", "app.pipeline.llm", "app.pipeline.comfy",
         "app.pipeline.fonts", "app.pipeline.brand"}
-WIRING = {"app.main", "app.readiness", "app.diagnostics"}
+WIRING = {"app.main", "app.jobs", "app.cli", "app.readiness", "app.diagnostics"}
 
 def module_name(path: Path) -> str:
     rel = path.relative_to(APP.parent).with_suffix("")
@@ -82,7 +96,7 @@ def all_modules() -> dict[str, set[str]]:
 
 def test_the_import_resolver_sees_relative_and_lazy_imports():
     social = all_modules()
-    assert "app.pipeline.carousel" in social["app.social.release_watch"]
+    assert "app.clips.carousel" in social["app.social.release_watch"]
     assert "app.social.showcase" in social["app.social.drawn_faces"]  # a lazy import inside a function
     assert "app.social.showcase" in social["app.api.showcase"]
     assert "app.voice.kokoro" in social["app.create.story_job"]  # lazy, inside a function

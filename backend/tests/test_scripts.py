@@ -3,9 +3,9 @@ import shutil
 
 import pytest
 
+from app.clips.captions import build_ass, build_hook_ass
 from app.models import Word
 from app.pipeline import fonts
-from app.pipeline.captions import build_ass, build_hook_ass
 
 HINDI = "इक दिन जब लेला रूठी, मजनू की किस्मत फूटी"
 
@@ -50,8 +50,8 @@ def test_ass_styles_take_the_script_font():
 
 
 def test_render_uses_the_script_font_for_hindi_captions_and_hook(tmp_path, monkeypatch, installed):
+    from app.clips import render
     from app.models import Clip, RenderOptions, Segment
-    from app.pipeline import render
 
     from .test_render import _video, needs_ffmpeg  # noqa: F401
 
@@ -70,7 +70,7 @@ def test_render_uses_the_script_font_for_hindi_captions_and_hook(tmp_path, monke
 def test_carousel_and_cover_draw_hindi_with_the_script_font(tmp_path, monkeypatch, installed):
     from PIL import ImageFont
 
-    from app.pipeline import carousel, cover
+    from app.clips import carousel, cover
 
     installed.add("Nirmala UI")
     asked = []

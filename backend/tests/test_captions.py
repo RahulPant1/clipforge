@@ -1,7 +1,7 @@
+from app.clips.captions import build_ass, build_hook_ass, build_srt, keyword_set, ts_ass, ts_srt
+from app.clips.highlights import clean_keywords
 from app.config import settings
 from app.models import Word
-from app.pipeline.captions import build_ass, build_hook_ass, build_srt, keyword_set, ts_ass, ts_srt
-from app.pipeline.highlights import clean_keywords
 
 WORDS = [Word(start=i * 0.5, end=i * 0.5 + 0.4, word=f" {w}") for i, w in
          enumerate(["Invest", "500", "rupees", "every", "month", "and", "relax"])]
@@ -40,7 +40,7 @@ def test_keyword_fallback_to_numbers():
 
 
 def test_chunks_break_at_sentence_end():
-    from app.pipeline.captions import chunk_words
+    from app.clips.captions import chunk_words
     text = [" Use", " it.", " If", " you", " invest"]
     ws = [Word(start=i, end=i + 0.5, word=w) for i, w in enumerate(text)]
     got = [[w.word.strip() for w in c] for c in chunk_words(ws, 3)]

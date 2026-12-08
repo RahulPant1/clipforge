@@ -10,6 +10,10 @@ from typing import BinaryIO
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 
+from ..clips import scenes
+from ..clips.content import clip_text
+from ..clips.reframe import visible_speaker_turns
+from ..clips.render import render_clip
 from ..create import broll
 from ..jobs import GPU_LOCK
 from ..models import (
@@ -26,10 +30,6 @@ from ..models import (
     NarrationOptions,
     NarrationQueue,
 )
-from ..pipeline import scenes
-from ..pipeline.content import clip_text
-from ..pipeline.reframe import visible_speaker_turns
-from ..pipeline.render import render_clip
 from ..voice import dub, speakers, tts
 from ..voice.ambience import available as ambience_available
 from .deps import Services, voice_or_404

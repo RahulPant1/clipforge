@@ -144,7 +144,7 @@ def attention(jobs, stories: list[dict], explainers: list[dict], dismissed: set[
             items.append({"kind": "video", "id": job.id, "label": label, "open": target,
                           "text": f"Failed: {job.error or 'unknown error'}", "key": _key("video", job.id, job.error)})
         elif status == "review":
-            from .pipeline import judge
+            from .clips import judge
 
             checked = judge.validate(job.clips, job.num_clips)  # the clip judge's verdicts, no model call
             verdict = (f" The clip judge: {len(checked['ready'])} complete, {len(checked['trim'])} complete after a"

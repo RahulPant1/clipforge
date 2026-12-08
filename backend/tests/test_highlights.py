@@ -1,6 +1,6 @@
+from app.clips.highlights import build_prompt, dedupe, fit_duration, select_highlights, snap, windows
 from app.config import settings
 from app.models import Clip
-from app.pipeline.highlights import build_prompt, dedupe, fit_duration, select_highlights, snap, windows
 
 from .conftest import FakeLLM
 
@@ -65,7 +65,7 @@ def test_all_windows_failing_raises_clear_error(segs):
 # ---------------------------------------------------------------- enough candidates for what you asked
 
 def test_clips_per_window_scales_with_request(monkeypatch):
-    from app.pipeline.highlights import MAX_CLIPS_PER_WINDOW, clips_per_window
+    from app.clips.highlights import MAX_CLIPS_PER_WINDOW, clips_per_window
 
     monkeypatch.setattr(settings, "clips_per_window", 2)
     assert clips_per_window(6, 2) == 4  # 3 each + 1 spare
@@ -113,7 +113,7 @@ def test_review_mode_gets_two_times_the_requested_candidates(monkeypatch):
 
 
 def test_windows_respect_char_budget(segs):
-    from app.pipeline.highlights import _line
+    from app.clips.highlights import _line
 
     wins = list(windows(segs, 10_000, max_chars=200))  # time limit never hits; chars do
     assert len(wins) > 1 and sum(len(w) for w in wins) == len(segs)
@@ -123,8 +123,8 @@ def test_windows_respect_char_budget(segs):
 def test_prompt_leaves_half_the_context_for_thinking(monkeypatch):
     # Real transcript: a 10-min window was 6.6k prompt tokens of an 8k context; asking for 4 clips with thinking on
     # ran out of context. Chunks are now capped so the prompt stays within ~half of num_ctx.
+    from app.clips.highlights import CHARS_PER_TOKEN, transcript_char_budget
     from app.models import Segment
-    from app.pipeline.highlights import CHARS_PER_TOKEN, transcript_char_budget
 
     monkeypatch.setattr(settings, "ollama_num_ctx", 8192)
     dense = [Segment(start=i * 2.4, end=i * 2.4 + 2.3, text="so the hiring manager really wants to see this")

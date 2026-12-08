@@ -98,7 +98,7 @@ def _machine(busy: bool) -> list[dict]:
         state = "fail" if free < DISK_FAIL_GB else "warn" if free < DISK_WARN_GB else "ok"
         out.append(_check("disk", "machine", "Disk space", state, f"{free:.0f} GB free for ClipForge's data",
                           "" if state == "ok" else
-                          "Free space: History → reclaim the source cache, `python -m app.pipeline.source_archive "
+                          "Free space: History → reclaim the source cache, `python -m app.clips.source_archive "
                           "--apply`, or `python benchmarks/prune.py --apply`."))
     except OSError as error:
         out.append(_check("disk", "machine", "Disk space", "warn", f"could not check: {error}"))

@@ -4,9 +4,9 @@ import os
 import pytest
 from fastapi.testclient import TestClient
 
+from app.clips import batch, discover
 from app.config import settings
 from app.models import JobStatus
-from app.pipeline import batch, discover
 
 PL = "https://www.youtube.com/playlist?list=PL123"
 
@@ -108,8 +108,8 @@ def test_waiting_jobs_survive_a_restart_in_order(tmp_path, monkeypatch):
 
 
 def test_watched_folder_takes_settled_videos_once(tmp_path, monkeypatch):
+    from app.clips.watch import Watcher
     from app.jobs import JobStore
-    from app.watch import Watcher
 
     monkeypatch.setattr(settings, "data_dir", tmp_path / "data")
     monkeypatch.setattr(settings, "watch_clips", 3)
@@ -145,10 +145,10 @@ def test_watched_folder_takes_settled_videos_once(tmp_path, monkeypatch):
 def test_job_titles_from_the_list_the_download_or_an_old_meta_json(tmp_path, monkeypatch):
     import json
 
+    from app.clips.orchestrator import Steps
     from app.jobs import JobStore, Worker
     from app.main import create_app
     from app.models import Clip, Stage
-    from app.pipeline.orchestrator import Steps
 
     monkeypatch.setattr(settings, "data_dir", tmp_path / "d")
     app = create_app(pipeline=lambda *a, **k: [], start_worker=False)

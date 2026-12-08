@@ -5,12 +5,12 @@ import subprocess
 import numpy as np
 import pytest
 
+from app.clips import jumpcut as jc
+from app.clips.captions import build_ass, build_hook_ass, hook_text
+from app.clips.content import IG_MAX_HASHTAGS, assemble_instagram
+from app.clips.highlights import select_highlights
 from app.config import settings
 from app.models import Clip, Segment, Word
-from app.pipeline import jumpcut as jc
-from app.pipeline.captions import build_ass, build_hook_ass, hook_text
-from app.pipeline.content import IG_MAX_HASHTAGS, assemble_instagram
-from app.pipeline.highlights import select_highlights
 
 from .conftest import FakeLLM
 from .test_content import _ctx

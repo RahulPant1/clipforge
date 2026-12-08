@@ -1,9 +1,9 @@
 import pytest
 
+from app.clips import orchestrator, transcript_edit
+from app.clips.ingest_cache import source_cache_usage
 from app.config import settings
 from app.models import Segment
-from app.pipeline import orchestrator, transcript_edit
-from app.pipeline.ingest_cache import source_cache_usage
 from tests.conftest import FakeLLM
 
 
@@ -45,7 +45,7 @@ def test_jobs_share_download_and_raw_transcript_but_keep_edits(tmp_path, monkeyp
 
 
 def test_local_source_reuse_keeps_original_independent(tmp_path):
-    from app.pipeline.ingest_cache import source_for
+    from app.clips.ingest_cache import source_for
 
     user_file = tmp_path / "input.mp4"
     user_file.write_bytes(b"original")
@@ -88,7 +88,7 @@ def test_transcript_cache_respects_model_override_without_redownloading(tmp_path
 
 
 def test_turbo_prefers_complete_local_weights():
-    from app.pipeline.transcribe import model_location
+    from app.clips.transcribe import model_location
 
     directory = settings.data_dir / "models" / "whisper" / "large-v3-turbo"
     directory.mkdir(parents=True)
@@ -100,8 +100,8 @@ def test_turbo_prefers_complete_local_weights():
 
 
 def test_youtube_rate_limit_does_not_block_existing_local_source(tmp_path, monkeypatch):
-    from app.pipeline import downloader_runtime
-    from app.pipeline.download import DownloadFailure, _failure, download
+    from app.clips import downloader_runtime
+    from app.clips.download import DownloadFailure, _failure, download
 
     monkeypatch.setattr(settings, "data_dir", tmp_path / "data")
     assert _failure("HTTP Error 429: Too Many Requests").kind == "rate_limit"

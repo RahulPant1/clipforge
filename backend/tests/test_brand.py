@@ -95,7 +95,7 @@ def test_api_brand_kit(tmp_path):
 def test_render_burns_in_the_logo_and_appends_the_end_card(tmp_path, segs):
     import numpy as np
 
-    from app.pipeline.render import render_clip
+    from app.clips.render import render_clip
 
     src = tmp_path / "src.mp4"
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=0x404040:s=1080x1920:r=25:d=4",

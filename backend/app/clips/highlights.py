@@ -8,7 +8,7 @@ from collections.abc import Callable, Iterator
 
 from ..config import settings
 from ..models import Clip, Segment
-from .llm import LLM
+from ..pipeline.llm import LLM
 
 log = logging.getLogger(__name__)
 ProgressFn = Callable[[float, str], None]
@@ -183,7 +183,7 @@ PROMPT_FIELDS = ("{n}", "{min_s", "{max_s", "{transcript}")
 
 
 def check_prompt(template: str) -> None:
-    """A custom selection prompt must use the same placeholders as PROMPT (eval script, see app/eval.py)."""
+    """A custom selection prompt must use the same placeholders as PROMPT (eval script, see app/clips/eval.py)."""
     missing = [f for f in PROMPT_FIELDS if f not in template]
     if missing:
         raise ValueError(f"prompt is missing placeholders: {', '.join(missing)}")
@@ -312,7 +312,7 @@ def select_highlights(segs: list[Segment], n: int, llm: LLM,
     (outcome off_topic) and the rest are ranked by score + relevance.
 
     `trace` (optional dict) is filled with everything the model returned and what happened to each pick —
-    saved as candidates.json per job and compared across models/prompts by `python -m app.eval`.
+    saved as candidates.json per job and compared across models/prompts by `python -m app.clips.eval`.
     """
     think = settings.select_think if think is _SETTING else think
     topic = clean_topic(topic)

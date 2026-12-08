@@ -2,10 +2,10 @@
 import json
 from threading import Lock
 
+from ..clips import sfx
 from ..config import settings
 from ..files import atomic_output
 from ..models import ThemeAsset, ThemeMatchRequest
-from ..pipeline import sfx
 from ..pipeline.llm import LLM
 from . import broll, music, visuals
 

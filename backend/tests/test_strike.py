@@ -3,10 +3,10 @@ import json
 
 import pytest
 
+from app.clips.content import clip_text
+from app.clips.jumpcut import clean_removed, is_struck, plan_cuts
 from app.config import settings
 from app.models import Clip, JobStatus, RenderOptions, Segment, Word
-from app.pipeline.content import clip_text
-from app.pipeline.jumpcut import clean_removed, is_struck, plan_cuts
 
 from .test_render import _probe, _video, needs_ffmpeg
 
@@ -65,7 +65,7 @@ def test_posts_skip_struck_words():
 
 @needs_ffmpeg
 def test_render_cuts_struck_words_even_with_jumpcuts_off(tmp_path, monkeypatch):
-    from app.pipeline.render import render_clip
+    from app.clips.render import render_clip
 
     monkeypatch.setattr(settings, "reframe_mode", "center")
     words = [Word(start=1.0, end=1.5, word=" hello"), Word(start=2.0, end=5.0, word=" looooong"),

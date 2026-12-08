@@ -20,7 +20,7 @@ from typing import Protocol
 
 from ..config import settings
 from ..models import Insert
-from .fonts import font_file, font_for, pil_font, strip_emoji
+from ..pipeline.fonts import font_file, font_for, pil_font, strip_emoji
 from .numbers import Num
 
 log = logging.getLogger(__name__)

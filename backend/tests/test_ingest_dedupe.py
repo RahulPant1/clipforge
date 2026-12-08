@@ -1,6 +1,6 @@
 """dedupe_sources: identical source videos share one inode, different ones are untouched."""
+from app.clips import ingest_cache
 from app.config import settings
-from app.pipeline import ingest_cache
 
 
 def test_dedupe_links_identical_sources_only(tmp_path, monkeypatch):

@@ -11,10 +11,12 @@ from typing import BinaryIO
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 
+from ..clips import batch, capture, downloader_runtime, learn, source_archive
+from ..clips.export import build_pack
+from ..clips.library import video_key
 from ..config import settings
 from ..events import job_events
 from ..files import atomic_output
-from ..library import video_key
 from ..models import (
     BatchCreate,
     BatchLinks,
@@ -28,8 +30,6 @@ from ..models import (
     Stage,
     WhisperChoice,
 )
-from ..pipeline import batch, capture, downloader_runtime, learn, source_archive
-from ..pipeline.export import build_pack
 from .deps import SAFE_NAME, Services
 
 
@@ -193,7 +193,7 @@ def router(s: Services) -> APIRouter:
 
         Optional body {"topic": "..."} changes the topic first ("" = none), e.g. after "No moments about X found".
         """
-        from ..pipeline.highlights import clean_topic
+        from ..clips.highlights import clean_topic
 
         with recovery_lock:
             job = store.get(job_id)

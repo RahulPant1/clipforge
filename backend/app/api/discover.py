@@ -2,8 +2,8 @@
 
 from fastapi import APIRouter, HTTPException, Query
 
+from ..clips import discover
 from ..models import SmartJudge, SmartTopic
-from ..pipeline import discover
 from .deps import Services
 
 

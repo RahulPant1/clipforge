@@ -22,13 +22,14 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+from ..clips import audience, carousel, voice
+from ..clips.carousel import PAD, H, W, clean, wrap
+from ..clips.content import IG_MAX_HASHTAGS, NAMES, norm_tags, plain
+from ..clips.history import ContentHistory
 from ..config import settings
 from ..create import cast, composite, expressions, face_id
 from ..files import atomic_output
-from ..pipeline import audience, brand, carousel, voice
-from ..pipeline.carousel import PAD, H, W, clean, wrap
-from ..pipeline.content import IG_MAX_HASHTAGS, NAMES, norm_tags, plain
-from ..pipeline.history import ContentHistory
+from ..pipeline import brand
 from . import drawn_faces
 
 log = logging.getLogger(__name__)

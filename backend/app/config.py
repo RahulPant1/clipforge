@@ -181,7 +181,7 @@ class Settings(BaseSettings):
     # Captions
     caption_style: str = "karaoke"  # karaoke (word-by-word highlight) | simple (whole line, no animation) | none
     caption_preset: str = "classic"  # look: classic (the CAPTION_* settings below) | punch | clean | boxed | neon
-    #   | your own in data/caption_presets.json (see pipeline/presets.py)
+    #   | your own in data/caption_presets.json (see app/clips/presets.py)
     caption_position: str = "bottom"  # bottom | middle (two-speaker stack always uses the seam)
     caption_words: int = 3
     caption_font: str = "Arial"

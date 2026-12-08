@@ -5,9 +5,9 @@ from zipfile import ZIP_STORED, ZipFile
 
 from pydantic import BaseModel, Field, ValidationError
 
+from ..clips import cover
 from ..config import settings
 from ..models import StudioPublishOptions, StudioPublishRequest
-from ..pipeline import cover
 from ..pipeline.llm import LLM
 
 
@@ -58,7 +58,7 @@ def _frame_at(video_path: Path, seconds: float):
 def _face_x(frame) -> float | None:
     import cv2
 
-    from ..pipeline.reframe import DETECT_WIDTH, get_detector
+    from ..clips.reframe import DETECT_WIDTH, get_detector
 
     h, w = frame.shape[:2]
     try:

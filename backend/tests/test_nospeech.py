@@ -5,11 +5,11 @@ import subprocess
 import numpy as np
 import pytest
 
+from app.clips import nospeech as ns
+from app.clips import orchestrator
+from app.clips.content import clip_text
 from app.config import settings
 from app.models import Clip, RenderOptions, Stage
-from app.pipeline import nospeech as ns
-from app.pipeline import orchestrator
-from app.pipeline.content import clip_text
 
 needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
 
@@ -170,7 +170,7 @@ def test_prepare_switches_to_no_speech_mode(tmp_path, monkeypatch):
 
 @needs_ffmpeg
 def test_render_without_captions(tmp_path):
-    from app.pipeline.render import render_clip
+    from app.clips.render import render_clip
 
     src = _quiet_video(tmp_path)
     clip = Clip(index=1, start=40, end=62, title="t", hook="Wait for it", score=8,
@@ -232,8 +232,8 @@ def test_custom_clip_in_no_speech_job_has_no_captions(tmp_path, monkeypatch):
 def test_one_hallucinated_word_on_a_long_video_is_no_speech():
     """Real parkour/music video: Whisper heard one word ("Invincible.", 1.2 s) in 309 s. Measured over the speech
     span that was 51 wpm and the job went to the speech path (and failed with 0 candidates)."""
+    from app.clips.transcribe import words_per_minute
     from app.models import Segment, Word
-    from app.pipeline.transcribe import words_per_minute
 
     segs = [Segment(start=1.68, end=2.86, text="Invincible.", words=[Word(start=1.68, end=2.86, word=" Invincible.")])]
     assert words_per_minute(segs) > orchestrator.MIN_WPM  # the old measure

@@ -411,7 +411,7 @@ class Job(BaseModel):
     num_clips: int = 5
     mode: JobMode = JobMode.review
     topic: str = ""  # steers clip selection (highlights.FOCUS); "" = best moments on any subject
-    hinglish: bool = False  # Hindi (Devanagari) transcript converted to Latin letters (pipeline/hinglish.py)
+    hinglish: bool = False  # Hindi (Devanagari) transcript converted to Latin letters (app/clips/hinglish.py)
     post_language: PostLanguage = "auto"  # language of the posts (post_language.py)
     whisper_model: WhisperChoice | None = None  # source transcription only; None uses the server default
     purpose: Purpose = "create"

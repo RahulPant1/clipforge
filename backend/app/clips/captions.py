@@ -6,7 +6,7 @@ import re
 
 from ..config import settings
 from ..models import Word
-from .fonts import strip_emoji
+from ..pipeline.fonts import strip_emoji
 from .jumpcut import norm
 from .presets import CaptionPreset, get_preset, placement
 

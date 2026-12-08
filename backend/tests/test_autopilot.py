@@ -5,10 +5,10 @@ import json
 import pytest
 
 from app.activity import attention
+from app.clips import autopilot
 from app.config import settings
 from app.create import caption_layout, shot_qa
 from app.models import Clip, ClipFix, ClipReview, Job, JobMode, JobStatus
-from app.pipeline import autopilot
 
 
 def _clip(index, score, verdict=None, fix=None, approved=False, start=0.0, end=30.0, **fields):
@@ -106,8 +106,8 @@ def test_needs_you_lists_missing_shorts_and_failed_checks():
 
 
 def test_the_worker_parks_a_job_with_nothing_complete_in_review(tmp_path, monkeypatch):
+    from app.clips.orchestrator import Steps
     from app.jobs import JobStore, Worker
-    from app.pipeline.orchestrator import Steps
 
     def run(source, job_dir, n, report, **kwargs):
         autopilot.write(job_dir, {"asked": n, "approved": [], "short_by": n,
@@ -164,7 +164,7 @@ def test_cli_writes_clips_with_dates_and_stops_cleanly_when_nothing_is_complete(
 
 
 def test_judging_stops_once_enough_are_complete_and_choose_picks_the_same(monkeypatch):
-    from app.pipeline import judge
+    from app.clips import judge
 
     verdicts = {1: "needs_context", 2: "ready", 3: "reject", 4: "trim", 5: "ready", 6: "ready"}
     judged = []

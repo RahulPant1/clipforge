@@ -109,7 +109,7 @@ def test_a_stopped_story_is_not_failed_work_and_a_stopped_edit_keeps_the_story(m
 
 
 def test_video_jobs_stop_while_waiting_and_while_running(tmp_path):
-    from app.pipeline.orchestrator import Steps
+    from app.clips.orchestrator import Steps
 
     gate = threading.Event()
 

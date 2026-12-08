@@ -1,7 +1,7 @@
 """Publish: when a post went live and its link, kept on the post and carried into the history."""
 from fastapi.testclient import TestClient
 
-from app import library as lib
+from app.clips import library as lib
 from app.models import Clip, JobStatus, Post
 
 URL = "https://www.youtube.com/shorts/abcdefghijk"

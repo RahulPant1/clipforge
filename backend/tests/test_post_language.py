@@ -4,9 +4,9 @@ import json
 
 from fastapi.testclient import TestClient
 
+from app.clips import content, post_language
 from app.config import settings
 from app.models import Clip, JobStatus, Segment, Word
-from app.pipeline import content, post_language
 
 from .test_platform_fit import CAREER, FitLLM
 

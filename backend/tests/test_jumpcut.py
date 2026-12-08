@@ -4,16 +4,9 @@ import subprocess
 
 import pytest
 
+from app.clips.jumpcut import audio_cut_graph, is_filler, plan_cuts, snap_to_frames, video_select_expr, zoom_graph
 from app.config import settings
 from app.models import Segment, Word
-from app.pipeline.jumpcut import (
-    audio_cut_graph,
-    is_filler,
-    plan_cuts,
-    snap_to_frames,
-    video_select_expr,
-    zoom_graph,
-)
 
 
 def _segs(words):

@@ -90,8 +90,8 @@ def make(brief: str, cast_ids: list[str], out: Path, options: StoryOptions | Non
          llm_factory=None) -> dict:
     """Run the chain; progress(stage, fraction 0..1, message). Raises RuntimeError on a failed stage.
     story.json keeps everything an edit needs (images, motion clips, final assets, narration take, score)."""
+    from ..clips import sfx
     from ..models import Shot
-    from ..pipeline import sfx
     from ..pipeline.llm import OllamaClient
     from ..voice import kokoro
     from . import cast, coverage, music, series, shots, story

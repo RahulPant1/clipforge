@@ -10,8 +10,8 @@ import re
 from pathlib import Path
 
 from ..models import Clip, Segment
-from . import brand
-from .fonts import font_for, pil_font, strip_emoji
+from ..pipeline import brand
+from ..pipeline.fonts import font_for, pil_font, strip_emoji
 from .highlights import _ends_sentence
 from .jumpcut import clean_removed, clip_words, is_struck, norm
 

@@ -39,13 +39,13 @@ lost to an overlapping better pick), plus per-chunk timings. To compare models, 
 **same transcript**:
 ```bash
 cd backend
-python -m app.eval --print-prompt > my_prompt.txt          # edit it; keep {n} {min_s} {max_s} {transcript}
-python -m app.eval <job_id> --prompt default --prompt my_prompt.txt
-python -m app.eval <job_id> --model gemma4:e4b-it-q4_K_M --model qwen3.5:4b --think on --think off --repeat 2
-python -m app.eval <job_id> --topic "salary negotiation"   # default: the job's topic; --topic "" for none
-python -m app.eval <job_id> --scenes off --scenes on --repeat 3  # with/without what's on screen (needs scenes.json)
+python -m app.clips.eval --print-prompt > my_prompt.txt          # edit it; keep {n} {min_s} {max_s} {transcript}
+python -m app.clips.eval <job_id> --prompt default --prompt my_prompt.txt
+python -m app.clips.eval <job_id> --model gemma4:e4b-it-q4_K_M --model qwen3.5:4b --think on --think off --repeat 2
+python -m app.clips.eval <job_id> --topic "salary negotiation"   # default: the job's topic; --topic "" for none
+python -m app.clips.eval <job_id> --scenes off --scenes on --repeat 3  # with/without what's on screen (needs scenes.json)
 ```
-The clip judge has its own: `python -m app.judge_eval <job> [<job> ...]` judges each clip as picked plus damaged
+The clip judge has its own: `python -m app.clips.judge_eval <job> [<job> ...]` judges each clip as picked plus damaged
 copies (opening sentences dropped, ending cut early) and reports how often the damage is caught and how close the
 suggested fix lands to the real boundary.
 
@@ -55,7 +55,7 @@ agreement with the first (baseline) variant — then each variant's clips. Your 
 run's candidates, so they favour that setup; use `--repeat` to see run-to-run noise. Needs Ollama; don't run
 it while a job is selecting clips.
 
-For offline evidence experiments, run `python -m app.evidence_eval manifest.json --jobs data/jobs --cache /tmp/clipforge-signals`
+For offline evidence experiments, run `python -m app.clips.evidence_eval manifest.json --jobs data/jobs --cache /tmp/clipforge-signals`
 from `backend/`. Each manifest entry supplies `job`, `name`, `profile`, `range` and `references` (start/end
 pairs in source seconds). The evaluator compares the same recorded candidate windows before and after an
 audio/visual evidence boost. It reports top-five reference matches, overlap rejections, boundary error and elapsed time.

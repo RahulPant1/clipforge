@@ -97,7 +97,7 @@ def test_choosing_a_take_builds_a_design_character(monkeypatch, tmp_path):
     person.update(description="man, glasses", variants=[{"id": i, "label": "x", "seed": 7 + n} for n, i in
                                                          enumerate(ids)])
     characters._write(person)
-    from app.pipeline import cutout
+    from app.clips import cutout
 
     def blob(rgb):
         mask = np.zeros(rgb.shape[:2], np.uint8)

@@ -2,21 +2,28 @@
 
 New job / Find videos / Batch → download → Whisper → selection + judge → review → render (jump cuts, reframe, captions, inserts, sfx) → posts (Content Studio) → publish. Also learning mode and the history library.
 
+Code: backend/app/clips/ (this folder; moved from app/pipeline/ and app/ on 2026-12-08: library, watch, eval,
+judge_eval, evidence_eval came from app/). app/cli.py stays at the top (`python -m app.cli`), with the core's
+wiring. API areas: app/api/jobs, clips, video, dub (Replace voice), library, discover, learn, … (main.AREAS).
+BOUNDARY (tests/test_boundaries.py, PARTS["clips"]): Clips may import the core plus the Create and Voice modules
+in its "uses"; other parts may import only its "public" modules (the shared transcript, caption, picture and
+post helpers). A new dependency = add it there on purpose.
+
 Module notes (moved from CLAUDE.md on 2026-12-07; keep them current when you change a module):
 
 ```
-  app/library.py        history outside the job folders (LIBRARY_DIR, default data/library): per video a readable
+    library.py          history outside the job folders (LIBRARY_DIR, default data/library): per video a readable
                         "<date> <channel> - <title> [<id>]" folder (shorts/covers/srt/posts as hard links, info.md) +
                         "ClipForge history.xlsx" (Videos + Shorts sheets) from history.json. Debounced thread fed by
                         JobStore.listeners (Library.touch); busy jobs wait; deleted jobs stay (marked); old jobs get
-                        full metadata once via download.fetch_meta (no download). `python -m app.library` rebuilds
+                        full metadata once via download.fetch_meta (no download). `python -m app.clips.library` rebuilds
                         Library.lookup(url) / GET /api/library/lookup: earlier jobs for the same video (video_key = YouTube
                         id, any link form) → "worked on this before" notice on the New job form
-  app/watch.py          WATCH_DIR (off by default): Watcher scans every WATCH_INTERVAL s; a video whose size+mtime held
+    watch.py            WATCH_DIR (off by default): Watcher scans every WATCH_INTERVAL s; a video whose size+mtime held
                         still over two scans is copied into a new job (WATCH_CLIPS/MODE/TOPIC); data/watched.json
                         remembers what was taken (a changed file is taken again). Never moves/deletes your files
   app/cli.py            `python -m app.cli <url|file> --clips N`
-  app/eval.py           `python -m app.eval <job> --model A --model B --prompt f.txt --think on/off` → data/evals/
+    eval.py             `python -m app.clips.eval <job> --model A --model B --prompt f.txt --think on/off` → data/evals/
                         (compares selection variants on one transcript; summarize() is pure + tested)
     discover.py         New job → Find videos: search() = yt-dlp search (no API key, ~2 s), long-form only
                         (min/max minutes, no live), cc=True → YouTube's Creative Commons filter (sp=EgIwAQ==).
@@ -39,7 +46,7 @@ Module notes (moved from CLAUDE.md on 2026-12-07; keep them current when you cha
                         sha256 of a local file) hard-linked into the job as source.mp4; transcripts/<key> (video digest +
                         Whisper settings + hotwords) COPIED in, so caption edits / Hinglish stay per job.
                         source_cache_usage() → History sidebar "reclaimable" (st_nlink == 1). Clear: delete data/cache.
-                        `python -m app.pipeline.ingest_cache --dedupe` hard-links byte-identical source.mp4 (jobs from
+                        `python -m app.clips.ingest_cache --dedupe` hard-links byte-identical source.mp4 (jobs from
                         before the cache, a video fetched twice) to one copy (size groups → sha256, atomic replace)
     transcript_edit.py  caption fixes: set_word(seg, i), replace_all(find, replace) (phrases merge into one word,
                         each occurrence keeps its own trailing punctuation), rebuild seg.text; transcript.json atomic
@@ -82,7 +89,7 @@ Module notes (moved from CLAUDE.md on 2026-12-07; keep them current when you cha
                         verdict() is a rule: not faithful / no hook+value → reject; opening/ending/list issue → trim
                         with a fix, else needs_context; else ready. Rejected pre-approved picks swap with the best
                         spare (rebalance); auto mode applies trims (apply_fixes). clip.review keeps the judged span
-                        (UI: "outdated" after a trim). Measured (app.judge_eval, damaged copies of real clips): free-
+                        (UI: "outdated" after a trim). Measured (app.clips.judge_eval, damaged copies of real clips): free-
                         text quotes/times never worked; numbered picks with reasoning OFF flagged 88 % of clean clips;
                         reasoning ON (JUDGE_THINK unset) catches 100 % of cut openings/endings, ~12 s/clip. Clean picks
                         get flagged ~65 % — on reading them, mostly real mid-sentence cuts by selection.
@@ -221,7 +228,7 @@ Module notes (moved from CLAUDE.md on 2026-12-07; keep them current when you cha
                         while a card shows; pop sfx at its start; a failing card → short without it + render_error.
                         Approved inserts are burned in (edit → stale). Tests fake the renderer (RENDERERS["pillow"])
     waveform.py         loudness 0-100 at 20/s from one chunked ffmpeg PCM pass → waveform.json
-    source_archive.py   finished YouTube jobs can drop source.mp4 (disk): `python -m app.pipeline.source_archive [--apply]`
+    source_archive.py   finished YouTube jobs can drop source.mp4 (disk): `python -m app.clips.source_archive [--apply]`
                         (goes through POST /api/maintenance/archive-sources when the server runs — JobStore keeps jobs
                         in memory). Eligible: done + YouTube link + file not shared with another job (a cache link of
                         its own goes too). Keeps the link, transcript, clips, renders, posts, waveform.json; writes
@@ -319,7 +326,7 @@ publish: PATCH post {status, url}: posted_at set on → posted (cleared when it 
   test_jumpcut_shortens_output_and_keeps_av_in_sync — verified on FFmpeg 4.4, 8.0, 8.0.1, 8.1 and 9.0.
 - Anything burned into the mp4 (timing, options, hook, keywords) marks a rendered clip `stale` when edited
   (`burned_in()` in edit_clip); title doesn't.
-- Selection changes: run `python -m app.eval <job>` before/after and compare (select_highlights takes
+- Selection changes: run `python -m app.clips.eval <job>` before/after and compare (select_highlights takes
   `prompt=`, `think=` and fills `trace=`; prepare() writes the trace to candidates.json).
 - Two-speaker "split": captions (`build_ass(middle=)`, both styles) sit on the seam (y=960) and the
   hook card is bottom-anchored just above it (`build_hook_ass(seam=)`), so neither covers a face.

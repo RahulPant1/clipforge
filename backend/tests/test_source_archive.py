@@ -5,9 +5,9 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
+from app.clips import ingest_cache, source_archive
 from app.config import settings
 from app.models import Job, JobStatus
-from app.pipeline import ingest_cache, source_archive
 
 URL = "https://www.youtube.com/watch?v=OISvlkfbntY"
 
@@ -23,7 +23,7 @@ def fetches(monkeypatch):
 
     monkeypatch.setattr(ingest_cache, "source_for", source_for)
     monkeypatch.setattr(source_archive, "probe_duration", lambda path: 754.2, raising=False)
-    from app.pipeline import nospeech
+    from app.clips import nospeech
 
     monkeypatch.setattr(nospeech, "probe_duration", lambda path: 754.2)
     return calls

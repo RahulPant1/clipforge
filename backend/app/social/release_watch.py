@@ -27,10 +27,10 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+from ..clips import carousel, emoji
+from ..clips.content import IG_MAX_HASHTAGS, norm_tags
 from ..config import settings
 from ..files import atomic_output
-from ..pipeline import carousel, emoji
-from ..pipeline.content import IG_MAX_HASHTAGS, norm_tags
 from . import showcase
 
 W, H, M = 1080, 1350, 40

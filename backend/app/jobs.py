@@ -77,7 +77,7 @@ class JobStore:
                 self._write(job)
             if not job.title:  # jobs from before titles: take it from the download's meta.json (saved on next change)
                 job.title, job.channel = video_title(f.parent)
-            from .pipeline.source_archive import record
+            from .clips.source_archive import record
 
             job.source_archived = record(f.parent) is not None  # the archive record on disk is the truth
             self._jobs[job.id] = job
@@ -124,7 +124,7 @@ class JobStore:
     def create(self, source: str, num_clips: int, mode: JobMode = JobMode.review, topic: str = "",
                hinglish: bool = False, title: str = "", channel: str = "", purpose: str = "create",
                whisper_model: WhisperChoice | None = None, post_language: str = "auto") -> Job:
-        from .pipeline.highlights import clean_topic
+        from .clips.highlights import clean_topic
 
         job = Job(id=uuid.uuid4().hex[:10], source=source, num_clips=num_clips, mode=mode, topic=clean_topic(topic),
                   hinglish=hinglish, title=" ".join(title.split())[:300], channel=" ".join(channel.split())[:200],
@@ -201,8 +201,8 @@ class Worker:
     """
 
     def __init__(self, store: JobStore, pipeline: PipelineFn | None = None, steps=None, llm_factory=None):
+        from .clips.orchestrator import Steps
         from .pipeline.llm import OllamaClient
-        from .pipeline.orchestrator import Steps
 
         self.store = store
         self.llm_factory = llm_factory or OllamaClient
@@ -400,7 +400,7 @@ class Worker:
             self.store.update(job_id, clips=list(clips.values()))
 
         try:
-            from .pipeline.orchestrator import produce, run_pipeline
+            from .clips.orchestrator import produce, run_pipeline
 
             if kind == "produce" and self.steps.produce is produce:
                 with GPU_LOCK:
@@ -408,7 +408,7 @@ class Worker:
                     if job is None:
                         raise KeyError(job_id)
                     clips = [c.model_copy(deep=True) for c in job.clips]
-                from .pipeline import source_archive
+                from .clips import source_archive
 
                 if source_archive.record(d):  # removed to save space: fetch it before rendering
                     source_archive.ensure(d, lambda p, m: report(Stage.downloading, p, m))
@@ -430,7 +430,7 @@ class Worker:
                     ingest_options["whisper_model"] = job.whisper_model
                 steer = {**ingest_options, **({"topic": job.topic} if job.topic else {})}
                 if kind == "restore":
-                    from .pipeline import source_archive
+                    from .clips import source_archive
 
                     source_archive.ensure(d, lambda p, m: report(Stage.downloading, p, m))
                     self.store.update(job_id, status=before or JobStatus.done, stage=Stage.done, progress=1.0,
@@ -443,7 +443,7 @@ class Worker:
                     self.store.update(job_id, status=done, stage=Stage.done, progress=1.0, learn=True,
                                       source_archived=False, message="Study notes ready")
                 elif kind == "run" and job.mode == JobMode.auto:
-                    from .pipeline.autopilot import NeedsReview
+                    from .clips.autopilot import NeedsReview
 
                     if self.steps.run is run_pipeline:
                         steer["on_clip"] = publish
@@ -456,14 +456,14 @@ class Worker:
                         self.store.update(job_id, status=JobStatus.done, stage=Stage.done, progress=1.0,
                                           clips=clips, autopilot=_autopilot(d))
                 elif kind == "run":
-                    from .pipeline.orchestrator import CANDIDATE_FACTOR
+                    from .clips.orchestrator import CANDIDATE_FACTOR
 
                     clips = self.steps.prepare(source, d, job.num_clips, report,
                                                candidates=job.num_clips * CANDIDATE_FACTOR, **steer)
                     self.store.update(job_id, status=JobStatus.review, stage=Stage.selecting, progress=1.0,
                                       clips=clips, message="Review the clips, then create shorts")
                 elif kind == "produce":
-                    from .pipeline import source_archive
+                    from .clips import source_archive
 
                     if source_archive.record(d):
                         source_archive.ensure(d, lambda p, m: report(Stage.downloading, p, m))
@@ -475,7 +475,7 @@ class Worker:
                     clip = next(c for c in job.clips if c.index == index).model_copy(deep=True)
                     message = f"Short {index} re-rendered"
                     try:
-                        from .pipeline import source_archive
+                        from .clips import source_archive
 
                         if source_archive.record(d):
                             source_archive.ensure(d, lambda p, m: report(Stage.downloading, p, m))
@@ -503,7 +503,7 @@ class Worker:
                 self.store.update(job_id, status=batch.restore, narration=batch, error=error, message="",
                                   stopped=stopped)
             elif kind == "run":
-                from .pipeline.download import DownloadFailure
+                from .clips.download import DownloadFailure
 
                 kind = e.kind if isinstance(e, DownloadFailure) else None
                 self.store.update(job_id, status=JobStatus.failed, error=error, download_failure=kind,

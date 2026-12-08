@@ -24,10 +24,10 @@ import uuid
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from ..clips import capture
 from ..config import settings
 from ..files import atomic_output
 from ..models import Clip, DubScript, Word
-from ..pipeline import capture
 from . import dub, tts
 
 MAX_SECONDS = 180.0  # generation runs inside one request (~2 s per second of speech)
@@ -117,8 +117,8 @@ def create(filename: str, data: bytes, name: str = "", *, recorded: bool = False
 
 
 def draft(words: list[Word], duration: float) -> DubScript:
+    from ..clips.judge import _text, sentences
     from ..models import DubLine
-    from ..pipeline.judge import _text, sentences
 
     lines = []
     for k, ws in enumerate(sentences([(0, w) for w in words])):

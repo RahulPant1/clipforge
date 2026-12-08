@@ -8,7 +8,7 @@ import logging
 
 from ..config import settings
 from ..models import Clip, HookVariant
-from .llm import LLM
+from ..pipeline.llm import LLM
 
 log = logging.getLogger(__name__)
 

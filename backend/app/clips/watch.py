@@ -11,8 +11,8 @@ import shutil
 import threading
 from pathlib import Path
 
-from .config import settings
-from .models import JobMode, JobStatus
+from ..config import settings
+from ..models import JobMode, JobStatus
 
 log = logging.getLogger(__name__)
 
@@ -62,7 +62,7 @@ class Watcher:
     def scan(self) -> list[str]:
         """One pass: queue every settled, not yet taken video. Returns the new job ids. Clips switched off
         (Settings → Parts) = nothing is taken until it is on again."""
-        from . import parts
+        from .. import parts
 
         if not self.folder or not self.folder.is_dir() or not parts.is_on("clips"):
             return []

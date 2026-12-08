@@ -5,9 +5,9 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
+from app.clips import content, fit
 from app.config import settings
 from app.models import Clip, ClipReview, RenderOptions, Segment, Word
-from app.pipeline import content, fit
 
 
 def seg(start, end, text):

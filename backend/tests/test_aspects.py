@@ -5,13 +5,13 @@ import subprocess
 
 import pytest
 
+from app.clips.captions import build_ass, build_hook_ass
+from app.clips.presets import placement
+from app.clips.reframe import Speaker, split_panels
+from app.clips.render import aspect_file, extra_aspects
 from app.config import settings
 from app.models import BrandKit, Clip, RenderOptions
 from app.pipeline import brand
-from app.pipeline.captions import build_ass, build_hook_ass
-from app.pipeline.presets import placement
-from app.pipeline.reframe import Speaker, split_panels
-from app.pipeline.render import aspect_file, extra_aspects
 
 needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
 
@@ -53,7 +53,7 @@ def _probe(path):
 
 @needs_ffmpeg
 def test_render_makes_feed_versions_and_removes_them_when_switched_off(tmp_path, segs):
-    from app.pipeline.render import render_clip
+    from app.clips.render import render_clip
 
     src = tmp_path / "src.mp4"
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=25:d=4",
@@ -83,7 +83,7 @@ def test_render_makes_feed_versions_and_removes_them_when_switched_off(tmp_path,
 
 @needs_ffmpeg
 def test_a_failed_feed_version_keeps_the_short(tmp_path, segs, monkeypatch):
-    from app.pipeline import render
+    from app.clips import render
 
     src = tmp_path / "src.mp4"
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=gray:s=640x360:r=25:d=3",
@@ -107,8 +107,8 @@ def test_a_failed_feed_version_keeps_the_short(tmp_path, segs, monkeypatch):
 def test_export_pack_puts_feed_versions_in_their_own_folder(tmp_path):
     import zipfile
 
+    from app.clips.export import build_pack
     from app.models import Job
-    from app.pipeline.export import build_pack
 
     for f in ("short_1.mp4", "short_1.45.mp4", "short_1.11.mp4"):
         (tmp_path / f).write_bytes(b"x")

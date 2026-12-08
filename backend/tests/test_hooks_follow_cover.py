@@ -7,11 +7,11 @@ import zipfile
 import pytest
 from fastapi.testclient import TestClient
 
+from app.clips import cover, hooks
+from app.clips.reframe import people, pick_face, plan_reframe
 from app.config import settings
 from app.jobs import GPU_LOCK
 from app.models import Clip, JobStatus, Post, RenderOptions, Segment, Word
-from app.pipeline import cover, hooks
-from app.pipeline.reframe import people, pick_face, plan_reframe
 
 needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
 
@@ -193,7 +193,7 @@ def test_make_cover_writes_a_vertical_jpeg_with_text_in_the_grid_band(tmp_path):
 
 @needs_ffmpeg
 def test_api_cover_frames_edit_and_export(tmp_path, monkeypatch):
-    from app.pipeline import reframe
+    from app.clips import reframe
 
     monkeypatch.setattr(reframe, "_detector", Face())
     app, store, jid, d = _app(tmp_path)

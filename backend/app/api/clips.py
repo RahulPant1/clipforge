@@ -5,15 +5,15 @@ import logging
 
 from fastapi import APIRouter, HTTPException
 
+from ..clips import fit, inserts, judge, scenes
+from ..clips.content import clip_text, load_meta
+from ..clips.hooks import write_variants
+from ..clips.jumpcut import clean_removed
+from ..clips.reframe import people, source_size, tracked_path
+from ..clips.render import ASPECTS
 from ..config import settings
 from ..jobs import GPU_LOCK
 from ..models import Clip, ClipAdd, ClipEdit, FitRequest, Insert, Job, ProduceRequest, RenderOptions, Segment
-from ..pipeline import fit, inserts, judge, scenes
-from ..pipeline.content import clip_text, load_meta
-from ..pipeline.hooks import write_variants
-from ..pipeline.jumpcut import clean_removed
-from ..pipeline.reframe import people, source_size, tracked_path
-from ..pipeline.render import ASPECTS
 from .deps import Services, data_url
 
 

@@ -18,14 +18,15 @@ from pathlib import Path
 
 from ..config import settings
 from ..models import Clip, LearnNotes, Segment, Stage
-from . import fit, hinglish, inserts, judge, learn, post_language, scenes, timing, transcript_edit
+from ..pipeline import timing
+from ..pipeline.llm import LLM, OllamaClient
+from . import fit, hinglish, inserts, judge, learn, post_language, scenes, transcript_edit
 from .content import context_for, generate_all, load_meta, write_posts_md
 from .cover import make_cover
 from .download import download, download_audio
 from .highlights import select_highlights
 from .history import get_history
 from .ingest_cache import restore_transcript, source_cached, source_for
-from .llm import LLM, OllamaClient
 from .nospeech import probe_duration, select_no_speech
 from .presets import get_preset
 from .quote import make_cards
@@ -177,7 +178,7 @@ def prepare(source: str, job_dir: Path, num_clips: int, report: Reporter,
         llm.unload()
     if not clips and 0 < duration <= settings.max_clip_seconds:
         clips = [whole_video_clip(duration, trace, load_meta(job_dir).get("title", ""))]
-    # every pick Gemma made and why it was kept/dropped — raw data for prompt eval (python -m app.eval)
+    # every pick Gemma made and why it was kept/dropped — raw data for prompt eval (python -m app.clips.eval)
     (job_dir / "candidates.json").write_text(json.dumps(trace, indent=1, ensure_ascii=False, default=str))
     if not clips and topic:
         raise RuntimeError(f"No moments about “{topic}” found in this video. Retry with a broader topic "

@@ -18,8 +18,8 @@ from tempfile import TemporaryDirectory
 
 from PIL import Image, ImageDraw
 
+from ..clips import emoji
 from ..config import settings
-from ..pipeline import emoji
 from ..pipeline.fonts import pil_font
 from . import diagrams
 

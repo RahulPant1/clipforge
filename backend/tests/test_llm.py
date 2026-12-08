@@ -81,10 +81,10 @@ class ThinkRecorder:
 
 
 def test_each_phase_uses_its_own_think_setting(monkeypatch, tmp_path, segs):
+    from app.clips.content import ContentContext, generate_post
+    from app.clips.highlights import select_highlights
+    from app.clips.history import ContentHistory
     from app.models import Clip
-    from app.pipeline.content import ContentContext, generate_post
-    from app.pipeline.highlights import select_highlights
-    from app.pipeline.history import ContentHistory
 
     from .conftest import CANNED
 

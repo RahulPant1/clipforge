@@ -58,9 +58,9 @@ def test_upload_and_failure(tmp_path, monkeypatch):
 
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
 def test_failed_download_accepts_local_recovery_without_changing_settings(tmp_path, monkeypatch):
+    from app.clips import downloader_runtime
     from app.main import create_app
     from app.models import JobStatus
-    from app.pipeline import downloader_runtime
 
     from .test_revoice import media
 
@@ -135,7 +135,7 @@ def test_regenerate_post_new_angle_and_gpu_busy(tmp_path, monkeypatch):
 # ---------------------------------------------------------------- review-mode pipeline
 
 def _fake_steps(tmp_path):
-    from app.pipeline.orchestrator import Steps
+    from app.clips.orchestrator import Steps
 
     calls = {"produce": 0, "render": []}
 
@@ -249,7 +249,7 @@ def _wait_status(client, job_id, status, cond=lambda j: True, timeout=5):
 
 def _deleting_steps(store):
     """Steps whose every phase deletes its own job mid-flight (simulates a concurrent DELETE)."""
-    from app.pipeline.orchestrator import Steps
+    from app.clips.orchestrator import Steps
 
     def _delete(job_dir):
         store.delete(job_dir.name)

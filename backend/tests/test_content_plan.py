@@ -4,9 +4,9 @@ import json
 
 from fastapi.testclient import TestClient
 
+from app.clips import audience, content_plan, fit
 from app.config import settings
 from app.models import Clip, JobStatus, Post
-from app.pipeline import audience, content_plan, fit
 
 from .test_audiences import profiles
 from .test_platform_fit import CAREER, FUNNY, FitLLM, seg

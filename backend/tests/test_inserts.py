@@ -7,11 +7,11 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from app.clips import insert_render, inserts
+from app.clips.jumpcut import CutPlan
+from app.clips.numbers import find, fmt
 from app.config import settings
 from app.models import Clip, Insert, RenderOptions, Segment, Word
-from app.pipeline import insert_render, inserts
-from app.pipeline.jumpcut import CutPlan
-from app.pipeline.numbers import find, fmt
 
 from .test_api import _fake_steps, _wait_status
 
@@ -229,7 +229,7 @@ class RedBox:
 
 @needs_ffmpeg
 def test_render_overlays_the_card_when_the_number_is_said(tmp_path, monkeypatch):
-    from app.pipeline import render
+    from app.clips import render
 
     monkeypatch.setitem(insert_render.RENDERERS, "pillow", RedBox())
     src = _src(tmp_path)
@@ -260,7 +260,7 @@ def test_render_overlays_the_card_when_the_number_is_said(tmp_path, monkeypatch)
 
 @needs_ffmpeg
 def test_real_pillow_card_renders_in_every_format(tmp_path, monkeypatch):
-    from app.pipeline import render
+    from app.clips import render
 
     monkeypatch.setattr(settings, "carousel_accent", "#00E5FF")  # the card's number colour: cyan, unlike captions
 
@@ -287,7 +287,7 @@ def test_real_pillow_card_renders_in_every_format(tmp_path, monkeypatch):
 
 @needs_ffmpeg
 def test_a_failing_card_never_fails_the_short(tmp_path, monkeypatch):
-    from app.pipeline import render
+    from app.clips import render
 
     class Broken:
         name, version, templates = "broken", 1, {"stat_counter"}
@@ -416,7 +416,7 @@ def test_transcript_edit_drops_suggestions_on_the_changed_word_only():
 def test_produce_suggests_once_with_the_same_gemma_load(tmp_path, monkeypatch):
     import json as _json
 
-    from app.pipeline import orchestrator
+    from app.clips import orchestrator
 
     monkeypatch.setattr(settings, "content_enabled", False)
     renders = []

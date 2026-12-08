@@ -72,7 +72,7 @@ def test_only_hindi_voiced_lines_are_put_into_hindi_one_sentence_each():
 
 
 def test_hinglish_captions_spell_english_words_the_english_way():
-    from app.pipeline import hinglish
+    from app.clips import hinglish
 
     assert [hinglish.caption_word(w) for w in [" फ़ोन", " ऐप,", " बेटा।", ' "कस्टमर?"', " OK"]] == [
         " phone", " app,", " beta.", ' "customer?"', " OK"]

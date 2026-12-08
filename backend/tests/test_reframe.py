@@ -3,7 +3,7 @@ import subprocess
 
 import pytest
 
-from app.pipeline.reframe import (
+from app.clips.reframe import (
     PATCH_MARGIN,
     ReframePlan,
     Sample,
@@ -138,7 +138,7 @@ def test_two_speakers_needs_two_far_apart_faces_most_of_the_time():
 
 
 def test_split_panels_frame_each_speaker_without_the_other():
-    from app.pipeline.reframe import Speaker
+    from app.clips.reframe import Speaker
 
     (w0, h0, x0, y0), (w1, h1, x1, y1) = split_panels(Speaker(0.25, 0.4, 0.2), Speaker(0.75, 0.45, 0.2), 1920, 1080)
     assert (w0, h0) == (w1, h1) and abs(w0 / h0 - 1080 / 960) < 0.01  # same 9:8 panel for both
@@ -198,7 +198,7 @@ def _talk_samples(talker_by_time, n=40, fps=5):
 
 
 def _speakers():
-    from app.pipeline.reframe import Speaker
+    from app.clips.reframe import Speaker
 
     return Speaker(0.25, 0.4, 0.2), Speaker(0.75, 0.4, 0.2)
 
@@ -296,7 +296,7 @@ def L(t, cx, look=None, cut=False):
 
 
 def test_head_turn_sign_and_clamp():
-    from app.pipeline.reframe import head_turn
+    from app.clips.reframe import head_turn
 
     assert head_turn(100, 140, 120) == 0  # nose between the eyes: frontal
     assert head_turn(100, 140, 132) == pytest.approx(0.3)  # nose toward image-right
@@ -305,7 +305,7 @@ def test_head_turn_sign_and_clamp():
 
 
 def test_lead_follows_a_sustained_turn_but_not_a_glance():
-    from app.pipeline.reframe import lead_directions
+    from app.clips.reframe import lead_directions
 
     # frontal 0-2 s, turned left 2-8 s with a 0.6 s glance back at the camera at 5 s, frontal again 8-12 s
     def look(t):
@@ -320,7 +320,7 @@ def test_lead_follows_a_sustained_turn_but_not_a_glance():
 
 
 def test_lead_toward_where_the_face_moves():
-    from app.pipeline.reframe import lead_directions
+    from app.clips.reframe import lead_directions
 
     walking = [L(i / 5, 0.3 + 0.15 * i / 5) for i in range(30)]  # 0.15 frame widths/s to the right
     assert lead_directions(walking, window=1.5, hold=1.0)[15] == 1
@@ -341,7 +341,7 @@ def test_smooth_adds_lead_room_and_pans_gently_even_inside_the_deadzone():
 
 
 def test_split_panels_lead_room_never_pulls_in_the_other_face():
-    from app.pipeline.reframe import Speaker
+    from app.clips.reframe import Speaker
 
     plain = split_panels(Speaker(0.25, 0.4, 0.2), Speaker(0.75, 0.45, 0.2), 1920, 1080, lead=0)
     lead = split_panels(Speaker(0.25, 0.4, 0.2, look=0.4), Speaker(0.75, 0.45, 0.2, look=-0.4), 1920, 1080,
@@ -358,7 +358,7 @@ def test_split_panels_lead_room_never_pulls_in_the_other_face():
 
 
 def test_active_speaker_shot_gets_lead_room():
-    from app.pipeline.reframe import Speaker
+    from app.clips.reframe import Speaker
 
     left, right = Speaker(0.25, 0.4, 0.2, look=0.4), Speaker(0.75, 0.4, 0.2, look=0.0)
     s = _talk_samples(lambda t: 0 if t < 4 else 1)

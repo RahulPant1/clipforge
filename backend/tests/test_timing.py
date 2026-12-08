@@ -1,10 +1,11 @@
 """Where a video job's time goes (pipeline/timing.py): phases per worker task → timings.json + Job.timings."""
 import json
 
+from app.clips import orchestrator
+from app.clips.orchestrator import Steps
 from app.jobs import JobStore, Worker
 from app.models import Clip, JobMode, JobStatus
-from app.pipeline import llm, orchestrator, timing
-from app.pipeline.orchestrator import Steps
+from app.pipeline import llm, timing
 
 from .conftest import FakeLLM
 

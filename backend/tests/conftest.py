@@ -62,7 +62,7 @@ def _offline_defaults(monkeypatch, tmp_path):
     from app.pipeline import fonts
 
     monkeypatch.setattr(fonts, "WINDOWS_FONTS", tmp_path / "no-windows-fonts")  # never scan /mnt/c in tests
-    from app.pipeline import reframe
+    from app.clips import reframe
 
     # covers / face pickers call the detector directly: never download YuNet in tests (Haar is built in)
     monkeypatch.setattr(reframe.FaceDetector, "_ensure_model", staticmethod(lambda model_dir: None))
@@ -71,21 +71,21 @@ def _offline_defaults(monkeypatch, tmp_path):
 
     monkeypatch.setattr(face_id, "_models", lambda: None)
     reframe._samples_cache.clear()
-    from app.pipeline import cutout
+    from app.clips import cutout
 
     def _no_cutout(rgb):  # never download/run rembg in tests: covers fall back to the frame style
         raise RuntimeError("no cutout model in tests")
 
     monkeypatch.setattr(cutout, "_mask", _no_cutout)
     cutout._cache.clear()
-    from app.pipeline import emoji
+    from app.clips import emoji
 
     def _no_download(dest):  # never fetch the emoji font in tests (test_emoji fakes the drawing)
         raise RuntimeError("no downloads in tests")
 
     monkeypatch.setattr(emoji, "_download", _no_download)
     monkeypatch.setattr(emoji, "SYSTEM_FONTS", [])
-    from app.pipeline import orchestrator
+    from app.clips import orchestrator
 
     # never fetch a link's audio from YouTube in tests (ingest's transcribe-while-downloading): the overlapped path
     # falls back to the faked download + transcribe; test_ingest_cache fakes it to test the overlap itself

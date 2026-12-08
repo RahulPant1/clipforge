@@ -8,10 +8,10 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from app.clips import content, cover
 from app.config import settings
 from app.create import script_short, studio
 from app.models import Clip, Post, ScriptShortRequest, StudioPublishOptions
-from app.pipeline import content, cover
 from app.voice import tts
 
 from .test_revoice import fakes, media  # noqa: F401  (fixture)

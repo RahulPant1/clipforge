@@ -29,7 +29,7 @@ import tempfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from ..pipeline import presets
+from ..clips import presets
 
 log = logging.getLogger(__name__)
 
@@ -190,7 +190,7 @@ EDGE_GUARD = 0.06  # seconds sampled inside each end of a shot: a seek to 91/24 
 
 
 def _faces(video: Path, start: float, end: float):
-    from ..pipeline.reframe import get_detector, sample_faces
+    from ..clips.reframe import get_detector, sample_faces
 
     if end - start > 3 * EDGE_GUARD:
         start, end = start + EDGE_GUARD, end - EDGE_GUARD

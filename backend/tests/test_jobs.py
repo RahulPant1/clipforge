@@ -62,7 +62,7 @@ def test_restart_preserves_ready_narrations_and_makes_interrupted_ones_retryable
     (JobMode.review, "create", "prepare"), (JobMode.auto, "create", "run"), (JobMode.review, "learn", "learn"),
 ])
 def test_saved_job_model_reaches_transcription_entry_points(tmp_path, mode, purpose, step):
-    from app.pipeline.orchestrator import Steps
+    from app.clips.orchestrator import Steps
 
     seen = []
 
@@ -104,7 +104,7 @@ def test_concurrent_submissions_claim_job_once(tmp_path):
 
 
 def test_production_publishes_shorts_before_post_generation(tmp_path, monkeypatch):
-    from app.pipeline import orchestrator
+    from app.clips import orchestrator
     from tests.conftest import FakeLLM
 
     store = JobStore(tmp_path)

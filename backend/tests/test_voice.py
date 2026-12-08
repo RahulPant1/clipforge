@@ -1,8 +1,8 @@
+from app.clips import voice
+from app.clips.content import ANGLES, NAMES, build_prompt, generate_post
+from app.clips.history import ContentHistory
 from app.config import settings
 from app.models import BrandVoice, Clip, JobStatus, Post
-from app.pipeline import voice
-from app.pipeline.content import ANGLES, NAMES, build_prompt, generate_post
-from app.pipeline.history import ContentHistory
 
 from .conftest import SchemaFakeLLM
 from .test_content import _ctx

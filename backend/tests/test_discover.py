@@ -4,7 +4,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from app.pipeline import discover
+from app.clips import discover
 
 
 def _entry(vid, minutes, title="t", live=None):

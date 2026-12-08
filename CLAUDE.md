@@ -9,16 +9,16 @@ into four parts that share one core, one install and ONE GPU queue.
 
 ## The parts (read the notes before changing a module)
 Module notes, measurements and part-specific rules live in each part's notes file. **Before changing a module, read
-its part's notes**; keep them current when you change behaviour (one entry per module, same style). Parts are moving
-into their own folders (step 3 of the reorganisation): Create, Voice and Social are in backend/app/create/, voice/
-and social/ (their notes = the CLAUDE.md there); Clips still sits in backend/app/pipeline/ with notes in docs/claude/.
-tests/test_boundaries.py checks that a moved part imports only the core and the modules it lists, and that other code
-imports only its "public" modules (the rest is reached through its API areas).
+its part's notes**; keep them current when you change behaviour (one entry per module, same style). Each part has
+its own folder, backend/app/<part>/, with its notes as the CLAUDE.md there; backend/app/pipeline/ keeps only the
+shared core helpers (llm, comfy, fonts, brand, timing). tests/test_boundaries.py checks that a part imports only the
+core and the modules it lists, and that other code imports only its "public" modules (the rest is reached through
+its API areas). A new module goes in its part's folder.
 
-| Part | Notes | Modules (backend/app/pipeline unless noted) |
+| Part | Notes | Modules |
 |---|---|---|
-| Core | docs/claude/core.md | app/config, models, jobs (JobStore, Worker, GPU_LOCK), main (create_app, AREAS), parts (on/off + UI parts), api/*, ui, activity (the one background Queue), cancel, readiness, events (SSE), files, diagnostics; llm, comfy, fonts, brand, model_registry, timing |
-| Clips | docs/claude/clips.md | job lifecycle; discover, batch, download, transcribe, ingest_cache, transcript_edit, hinglish, vocabulary, highlights, nospeech, scenes, judge, learn, jumpcut, captions, presets, reframe, render, levels, autopilot, orchestrator, content, fit, audience, post_language, content_plan, voice (brand voice), history, carousel, hooks, cover, cutout, quote, emoji, numbers, inserts, insert_render, sfx, waveform, export, source_archive, capture (browser recordings), downloader_runtime (yt-dlp updates); app/library, watch, cli, eval |
+| Core | docs/claude/core.md | app/config, models, jobs (JobStore, Worker, GPU_LOCK), main (create_app, AREAS), parts (on/off + UI parts), api/*, ui, activity (the one background Queue), cancel, readiness, events (SSE), files, diagnostics, cli, studio_mcp, model_registry; app/pipeline/: llm, comfy, fonts, brand, timing |
+| Clips | backend/app/clips/CLAUDE.md | app/clips/: job lifecycle; discover, batch, download, transcribe, ingest_cache, transcript_edit, hinglish, vocabulary, highlights, nospeech, scenes, judge, learn, jumpcut, captions, presets, reframe, render, levels, autopilot, orchestrator, content, fit, audience, post_language, content_plan, voice (brand voice), history, carousel, hooks, cover, cutout, quote, emoji, numbers, inserts, insert_render, sfx, waveform, export, source_archive, capture (browser recordings), downloader_runtime (yt-dlp updates); library, watch, eval, judge_eval, evidence_eval |
 | Create | backend/app/create/CLAUDE.md | app/create/: idea (Make a video from an idea), story, story_job, story_fix, coverage, shots, cast, composite, looks, characters, character_studio, expressions, lips, mouth, talking, animate, parallax, identity, face_id, textcheck, series, foley, ambient_bed, shot_qa, caption_layout, explainer, explainer_jobs, whiteboard, diagrams; script_short, studio, studio_jobs, storyboard, storyboard_jobs, visuals, broll, broll_plan, themes, music, script_graphics, narration_review |
 | Voice | backend/app/voice/CLAUDE.md | app/voice/: tts (Voice Library, own env), kokoro, chatterbox, dub, revoice, convert, speakers, ambience (Demucs stem) |
 | Social | backend/app/social/CLAUDE.md | app/social/: showcase (Daily tool post), release_watch, medium_article, drawn_faces (screen/sticker host faces) |
@@ -43,7 +43,7 @@ there; setup, configuration, troubleshooting, development).
   and that app loaded real jobs and let startup recovery write real story records; `app` is now built lazily, the
   redirect stays as a second guard); the session fixture then uses its own
   folder (background threads that outlive a test write there), Library fixes its folder at construction. A leak since 2026-11-23 had
-  replaced library/history.json with test jobs; `python -m app.library --recover` rebuilds missing videos from
+  replaced library/history.json with test jobs; `python -m app.clips.library --recover` rebuilds missing videos from
   each folder's info.md (hooks/keywords/YouTube titles are not in info.md)
 - Tests as CI sees them (no local models): `E=$(mktemp -d); COMFYUI_DIR=$E KOKORO_DIR=$E CHATTERBOX_DIR=$E
   LIVEPORTRAIT_DIR=$E python -m pytest -q`. A test whose result depends on what is installed

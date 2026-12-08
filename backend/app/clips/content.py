@@ -14,11 +14,11 @@ from pathlib import Path
 
 from ..config import settings
 from ..models import BrandVoice, Clip, Post, Segment
+from ..pipeline.brand import handle as kit_handle
+from ..pipeline.llm import LLM
 from . import audience, post_language
-from .brand import handle as kit_handle
 from .history import ContentHistory
 from .jumpcut import clean_removed, clip_words, is_struck
-from .llm import LLM
 from .voice import load as load_voice
 from .voice import voice_block
 

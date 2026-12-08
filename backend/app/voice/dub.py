@@ -32,11 +32,11 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from ..clips.jumpcut import clip_words
 from ..config import settings
 from ..create import narration_review
 from ..files import atomic_output
 from ..models import Clip, DubLine, DubScript, PronunciationDictionary, Segment, Word
-from ..pipeline.jumpcut import clip_words
 from . import tts
 
 if TYPE_CHECKING:
@@ -74,7 +74,7 @@ def save(job_dir: Path, script: DubScript) -> DubScript:
 
 def draft(segs: list[Segment], clip: Clip) -> DubScript:
     """The clip's sentences as they are said now (each line's text starts as the original)."""
-    from ..pipeline.judge import _text, sentences
+    from ..clips.judge import _text, sentences
 
     words = [(0, w) for w in clip_words(segs, clip.start, clip.end)]
     lines = []
@@ -90,7 +90,7 @@ _CONNECTORS = {"and", "or", "but", "because", "although", "while", "as", "if", "
 
 def script_warnings(segs: list[Segment], clip: Clip, script: DubScript) -> dict[int, list[str]]:
     """Flag likely fragments for review, keeping edited wording and approved timing intact."""
-    from ..pipeline.judge import PAUSE, _ends_sentence
+    from ..clips.judge import PAUSE, _ends_sentence
 
     lines = [line for line in script.lines if clip.start <= line.start < clip.end and line.text.strip()]
     if not lines:
@@ -737,7 +737,7 @@ def output_duration(job_dir: Path, clip: Clip) -> float:
 def scene_timing(job_dir: Path, clip: Clip, duration: float, manual: bool = True) -> list[tuple[float, float]]:
     """Fit indexed cuts between user anchors on the narration timeline. manual=False: the automatic timing alone
     (what the short would be without your anchors: compare_timing)."""
-    from ..pipeline import scenes
+    from ..clips import scenes
 
     index = scenes.load(job_dir)
     script = load(job_dir, clip.index)
@@ -786,7 +786,7 @@ def compare_timing(job_dir: Path, clip: Clip) -> dict:
     output time each way, and each anchor. {"duration", "cuts": [{"source", "automatic", "manual", "shift"}],
     "anchors": [{"source", "narration", "used"}], "automatic_anchors", "manual_anchors"} (SOURCE times are
     absolute seconds; output times are seconds into the short)."""
-    from ..pipeline import scenes
+    from ..clips import scenes
 
     duration = output_duration(job_dir, clip)
     stretch = duration / clip.duration if clip.duration > 0 else 1.0

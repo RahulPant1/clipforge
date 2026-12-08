@@ -3,9 +3,9 @@ import subprocess
 
 import pytest
 
+from app.clips.render import render_clip
 from app.config import settings
 from app.models import Clip, Segment, Word
-from app.pipeline.render import render_clip
 
 
 def _probe(path, entries):
@@ -26,7 +26,7 @@ needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not
 
 
 def test_failed_encode_preserves_previous_video_and_captions(tmp_path, segs, monkeypatch):
-    from app.pipeline import render
+    from app.clips import render
 
     video = tmp_path / "short_1.mp4"
     captions = tmp_path / "short_1.srt"
@@ -78,7 +78,7 @@ def _stream(path, sel: str) -> tuple[float, str]:
 
 def test_jumpcut_shortens_output_and_keeps_av_in_sync(tmp_path, monkeypatch):
     # two words, then 6 s of silence, then two words -> silence should be cut
-    from app.pipeline import render as render_mod
+    from app.clips import render as render_mod
 
     words = [Word(start=1.0, end=1.5, word=" hello"), Word(start=1.6, end=2.0, word=" there"),
              Word(start=8.0, end=8.5, word=" big"), Word(start=8.6, end=9.0, word=" news")]
@@ -162,7 +162,7 @@ class _FaceRight:
 @needs_ffmpeg
 def test_render_with_face_tracking_sendcmd(tmp_path, segs, monkeypatch):
     pytest.importorskip("cv2")
-    from app.pipeline import reframe
+    from app.clips import reframe
 
     monkeypatch.setattr(settings, "reframe_mode", "face")
     monkeypatch.setattr(reframe, "_detector", _FaceRight())
@@ -183,7 +183,7 @@ class _TwoFaces:
 @pytest.mark.parametrize("style", ["karaoke", "simple"])
 def test_render_two_speakers_stacked_with_captions_on_the_seam(tmp_path, segs, monkeypatch, style):
     pytest.importorskip("cv2")
-    from app.pipeline import reframe
+    from app.clips import reframe
 
     monkeypatch.setattr(settings, "reframe_mode", "auto")
     monkeypatch.setattr(settings, "caption_style", style)
@@ -191,7 +191,7 @@ def test_render_two_speakers_stacked_with_captions_on_the_seam(tmp_path, segs, m
     video = _video(tmp_path, 12)
     clip = Clip(index=1, start=0.0, end=10.0, title="t", hook="h", score=7)
     cmds: list[list[str]] = []
-    from app.pipeline import render as render_mod
+    from app.clips import render as render_mod
     real_run = render_mod.subprocess.run
     monkeypatch.setattr(render_mod.subprocess, "run", lambda cmd, **kw: cmds.append(cmd) or real_run(cmd, **kw))
     render_clip(video, clip, segs, tmp_path)
@@ -209,7 +209,7 @@ def test_cuda_preload_never_breaks_transcription(tmp_path, monkeypatch, caplog):
     import logging
     import sys
 
-    from app.pipeline import transcribe
+    from app.clips import transcribe
 
     pkg = tmp_path / "fakenvidia" / "lib"  # namespace package like nvidia.cublas.lib (no __init__.py)
     pkg.mkdir(parents=True)
@@ -226,7 +226,7 @@ def test_cuda_preload_never_breaks_transcription(tmp_path, monkeypatch, caplog):
 
 
 def test_auto_encoder_uses_nvenc_only_when_a_test_encode_works(monkeypatch):
-    from app.pipeline import render
+    from app.clips import render
 
     monkeypatch.setattr(settings, "encoder", "auto")
     monkeypatch.setattr(render, "_NVENC", [True])
@@ -240,7 +240,7 @@ def test_auto_encoder_uses_nvenc_only_when_a_test_encode_works(monkeypatch):
 
 @needs_ffmpeg
 def test_a_failing_gpu_encode_falls_back_to_the_cpu(tmp_path, segs, monkeypatch):
-    from app.pipeline import render
+    from app.clips import render
 
     monkeypatch.setattr(render, "video_encoder", lambda: "broken_nvenc")  # what NVENC with no free session does
     video = _video(tmp_path, 12)

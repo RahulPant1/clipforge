@@ -4,10 +4,10 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
+from app.clips import hinglish, transcript_edit
+from app.clips.hinglish import to_latin
 from app.config import settings
 from app.models import Clip, JobStatus, Segment, Word
-from app.pipeline import hinglish, transcript_edit
-from app.pipeline.hinglish import to_latin
 
 
 @pytest.mark.parametrize("hindi,latin", [
@@ -52,7 +52,7 @@ def test_english_transcripts_are_left_alone(tmp_path):
 
 
 def test_prepare_romanizes_before_selection(tmp_path, monkeypatch):
-    from app.pipeline import orchestrator
+    from app.clips import orchestrator
 
     def fake_transcribe(video, job_dir, cb):
         transcript_edit.save(job_dir, _segs())
@@ -107,7 +107,7 @@ def test_api_default_and_switching_marks_shorts_stale(tmp_path, monkeypatch):
 @pytest.mark.parametrize("duration,expect", [(30.0, True), (300.0, False)])
 def test_a_video_that_fits_in_a_short_becomes_the_short(tmp_path, monkeypatch, duration, expect):
     """30 s ad: every pick inside it was under the 20 s minimum → the whole ad, with Gemma's best title/hook."""
-    from app.pipeline import orchestrator
+    from app.clips import orchestrator
 
     def fake_select(segs, n, llm, cb, keep=None, trace=None, topic=""):
         trace["items"] = [{"raw": {"start": 0.4, "end": 6.7, "title": "Bad luck", "hook": "Fate changed", "score": 8,

@@ -14,7 +14,7 @@ import logging
 from dataclasses import asdict, dataclass, fields, replace
 
 from ..config import settings
-from .fonts import font_available
+from ..pipeline.fonts import font_available
 
 log = logging.getLogger(__name__)
 

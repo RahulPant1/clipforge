@@ -4,9 +4,9 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
+from app.clips import judge
 from app.config import settings
 from app.models import Clip, ClipFix, ClipReview, ReviewCheck, Segment, Word
-from app.pipeline import judge
 
 
 def talk(*sentences: str, start: float = 0.0, gap: float = 0.1, step: float = 0.4) -> list[Segment]:
@@ -158,7 +158,7 @@ def test_rejected_picks_hand_their_place_to_the_best_spare():
 # ------------------------------------------------------------------ wiring
 
 def test_prepare_judges_candidates_and_auto_mode_takes_the_fixes(monkeypatch):
-    from app.pipeline import orchestrator
+    from app.clips import orchestrator
 
     segs = talk(*S)
     clips = [clip_over(segs, 2, 4, approved=True), clip_over(segs, 5, 6, approved=False)]
@@ -200,7 +200,7 @@ def test_review_endpoint(tmp_path, monkeypatch):
 
 
 def test_judge_eval_damage_and_summary():
-    from app import judge_eval
+    from app.clips import judge_eval
 
     segs = talk(*(S * 4))
     c = clip_over(segs, 0, 13)  # ~37 s
@@ -251,7 +251,7 @@ def test_validation_ignores_trimmed_clips_and_unjudged_jobs():
 
 
 def test_the_judge_sees_what_is_on_screen_when_there_is_a_scene_index():
-    from app.pipeline.scenes import Scene
+    from app.clips.scenes import Scene
 
     segs = talk(*S)
     c = clip_over(segs, 3, 5)

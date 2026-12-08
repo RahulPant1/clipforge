@@ -3,10 +3,10 @@ import json
 
 import pytest
 
+from app.clips import highlights, scenes
+from app.clips.scenes import Scene, SceneIndex
 from app.config import settings
 from app.models import Segment, Word
-from app.pipeline import highlights, scenes
-from app.pipeline.scenes import Scene, SceneIndex
 
 
 class VisionLLM:
@@ -159,7 +159,7 @@ def test_selection_sees_scenes_and_trace_says_so():
 # ------------------------------------------------------------------ prepare / API / eval
 
 def test_scene_lines_never_fail_prepare(monkeypatch, tmp_path):
-    from app.pipeline import orchestrator
+    from app.clips import orchestrator
 
     monkeypatch.setattr(settings, "scene_index", "off")
     assert orchestrator.scene_lines(tmp_path / "v.mp4", tmp_path, VisionLLM(), lambda *a: None, {}) is None
@@ -177,7 +177,7 @@ def test_scene_lines_never_fail_prepare(monkeypatch, tmp_path):
 def test_scenes_endpoint_and_eval_variants(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 
-    from app import eval as ev
+    from app.clips import eval as ev
 
     from .test_api import fake_pipeline
 
@@ -199,7 +199,7 @@ def test_scenes_endpoint_and_eval_variants(tmp_path, monkeypatch):
 
 
 def test_a_tail_too_short_for_a_clip_joins_the_window_before():
-    from app.pipeline.highlights import _line
+    from app.clips.highlights import _line
 
     segs = _segs()  # 12 × 10 s
     wins = list(highlights.windows(segs, 100.0))  # 0-100 s, then 110-119.5 s alone → one window

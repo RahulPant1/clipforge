@@ -4,7 +4,7 @@ Qwen3-TTS cloning (own env), Kokoro and Chatterbox presets, per-clip dubs, re-vo
 
 Code: backend/app/voice/ (this folder; moved from app/pipeline/ on 2026-12-08). API areas app/api/voices.py,
 app/api/dub.py, app/api/revoice.py; workers in backend/tts/ (Qwen3-TTS, Kokoro) and backend/workers/ (Chatterbox,
-speaker, convert), each in its own env. The brand voice (app/pipeline/voice.py, how posts sound) is Clips, not this.
+speaker, convert), each in its own env. The brand voice (app/clips/voice.py, how posts sound) is Clips, not this.
 BOUNDARY (tests/test_boundaries.py, PARTS["voice"]): Voice may import the core plus capture, judge, jumpcut, llm,
 narration_review, scenes, shot_qa and transcribe from app/pipeline. Other parts may import only the public modules,
 tts, kokoro, chatterbox, dub and ambience (Create narrates with them, Clips renders the dub track and ambience);

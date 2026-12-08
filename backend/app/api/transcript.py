@@ -4,9 +4,9 @@ import json
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 
+from ..clips import hinglish, scenes, source_archive, transcript_edit, vocabulary, waveform
 from ..config import settings
 from ..models import Job, ReplaceWords, ScriptChoice, Vocabulary, WordEdit
-from ..pipeline import hinglish, scenes, source_archive, transcript_edit, vocabulary, waveform
 from .deps import Services
 
 

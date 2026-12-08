@@ -253,7 +253,7 @@ def hook_emoji(hook: str) -> str | None:
 
 def text_lines(text: str, font_family: str, size: int, width: int = 960) -> int:
     """How many lines libass will wrap `text` to (measured with the same font; 1-3)."""
-    from .fonts import pil_font
+    from ..pipeline.fonts import pil_font
 
     f = pil_font(font_family, size)
     if not f or not text:

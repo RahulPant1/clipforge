@@ -166,7 +166,7 @@ def _made(name: str, seed: int) -> np.ndarray:
     """whir / puff / splash made with numpy (CC0 by construction); whoosh / pop from sfx.py's starters."""
     rng = np.random.default_rng(seed)
     if name in ("whoosh", "pop"):
-        from ..pipeline import sfx
+        from ..clips import sfx
 
         return sfx.load_sound(name)
     if name == "whir":  # a mixer / whisk: buzzy noise, wobbling at ~14 Hz, 1.2 s

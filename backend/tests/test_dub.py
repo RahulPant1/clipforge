@@ -212,7 +212,7 @@ def test_generate_speaks_only_what_changed_in_one_load(tmp_path, monkeypatch):
 
 @needs_ffmpeg
 def test_render_plays_the_dub_track_with_its_captions(tmp_path):
-    from app.pipeline import render
+    from app.clips import render
 
     src = tmp_path / "src.mp4"
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=0x303030:s=1080x1920:r=25:d=4",
@@ -451,7 +451,7 @@ def test_background_narration_retries_only_failed_clips(monkeypatch, failure):
 
 @needs_ffmpeg
 def test_natural_dub_extends_the_picture_and_mixes_ambience(tmp_path, monkeypatch):
-    from app.pipeline import render
+    from app.clips import render
     from app.voice import ambience
 
     source = tmp_path / "source.mp4"
@@ -516,7 +516,7 @@ def test_ambience_separates_each_clip_range_once(tmp_path, monkeypatch):
 
 @needs_ffmpeg
 def test_export_preview_uses_scene_pacing_without_replacing_published_files(tmp_path, monkeypatch):
-    from app.pipeline import render, scenes
+    from app.clips import render, scenes
     from app.voice import ambience
 
     source = tmp_path / "source.mp4"
@@ -612,8 +612,9 @@ def test_smart_duration_limit_rejects_overflow_without_cutting_words():
 
 @needs_ffmpeg
 def test_smart_export_limit_includes_end_card(tmp_path, monkeypatch):
+    from app.clips import render
     from app.models import BrandKit
-    from app.pipeline import brand, render
+    from app.pipeline import brand
 
     source = tmp_path / "source.mp4"
     subprocess.run([
@@ -742,7 +743,7 @@ def test_narration_comparison_flags_numbers_and_omissions():
 
 
 def test_timing_versions_show_where_each_cut_lands_with_and_without_anchors(tmp_path):
-    from app.pipeline import scenes
+    from app.clips import scenes
 
     tone(tmp_path / "l0.wav", 3, freq=1000)
     tone(tmp_path / "l1.wav", 1, freq=1000)

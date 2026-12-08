@@ -11,8 +11,8 @@ from pathlib import Path
 
 from ..config import settings
 from ..models import Clip
-from . import brand
-from .fonts import font_for, pil_font, strip_emoji
+from ..pipeline import brand
+from ..pipeline.fonts import font_for, pil_font, strip_emoji
 from .jumpcut import clean_removed
 
 log = logging.getLogger(__name__)

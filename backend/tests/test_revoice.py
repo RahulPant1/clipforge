@@ -162,7 +162,7 @@ def test_pickup_only_replaces_the_selected_sentence(tmp_path, fakes, video):
 
 
 def test_browser_capture_without_duration_is_imported(tmp_path, fakes):
-    from app.pipeline import capture
+    from app.clips import capture
 
     source = tmp_path / "browser.webm"
     subprocess.run([

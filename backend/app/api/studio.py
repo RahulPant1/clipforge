@@ -10,6 +10,7 @@ import uuid
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, Response
 
+from ..clips import sfx
 from ..config import settings
 from ..create import animate, broll_plan, music, narration_review, script_short, storyboard, studio, themes, visuals
 from ..models import (
@@ -34,7 +35,7 @@ from ..models import (
     ToShortsRequest,
     VisualBatch,
 )
-from ..pipeline import comfy, sfx
+from ..pipeline import comfy
 from ..voice import chatterbox, kokoro
 from .deps import Services
 
@@ -345,7 +346,7 @@ def router(s: Services) -> APIRouter:
         except OSError:
             shutil.copyfile(found["video"], source)
         if found["segments"]:
-            from ..pipeline import transcript_edit
+            from ..clips import transcript_edit
 
             transcript_edit.save(folder, [Segment.model_validate(seg) for seg in found["segments"]])
         (folder / "meta.json").write_text(json.dumps(found["meta"], ensure_ascii=False, indent=1), encoding="utf-8")

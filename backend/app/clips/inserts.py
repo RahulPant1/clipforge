@@ -14,9 +14,9 @@ from dataclasses import dataclass
 
 from ..config import settings
 from ..models import Clip, Insert, Segment, Word
+from ..pipeline.llm import LLM
 from .highlights import _ends_sentence
 from .jumpcut import CutPlan, clean_removed, clip_words, is_struck, norm
-from .llm import LLM
 from .numbers import ONES, TENS, Num, clean, find
 
 log = logging.getLogger(__name__)

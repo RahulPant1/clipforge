@@ -17,10 +17,10 @@ import re
 
 from ..config import settings
 from ..models import Clip, ClipFix, ClipReview, ReviewCheck, Segment, Word
+from ..pipeline.llm import LLM
 from .content import plain
 from .highlights import _ends_sentence, sentence_bounds
 from .jumpcut import clean_removed, is_struck, norm
-from .llm import LLM
 
 log = logging.getLogger(__name__)
 

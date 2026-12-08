@@ -9,15 +9,15 @@ so clip times (source seconds) stay valid as long as YouTube still serves the sa
 
 Callers that need the picture call ensure() first: produce / render_one (worker, with progress), the "restore"
 worker task (Restore source video button). Interactive endpoints answer 409 with RESTORE_HINT while archived.
-    python -m app.pipeline.source_archive            # dry run: what would go and the bytes
-    python -m app.pipeline.source_archive --apply
+    python -m app.clips.source_archive            # dry run: what would go and the bytes
+    python -m app.clips.source_archive --apply
 """
 import json
 import logging
 import time
 from pathlib import Path
 
-from ..library import video_key
+from .library import video_key
 
 log = logging.getLogger(__name__)
 

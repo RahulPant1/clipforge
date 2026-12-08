@@ -2,10 +2,10 @@ import json
 
 import pytest
 
-from app import eval as ev
+from app.clips import eval as ev
+from app.clips import orchestrator
+from app.clips.highlights import PROMPT, check_prompt, select_highlights
 from app.models import Segment, Word
-from app.pipeline import orchestrator
-from app.pipeline.highlights import PROMPT, check_prompt, select_highlights
 
 from .conftest import FakeLLM, make_segs
 

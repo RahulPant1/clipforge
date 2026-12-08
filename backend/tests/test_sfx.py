@@ -6,10 +6,10 @@ import subprocess
 import numpy as np
 import pytest
 
+from app.clips import sfx
+from app.clips.jumpcut import CutPlan
 from app.config import settings
 from app.models import Clip, RenderOptions, Segment, Word
-from app.pipeline import sfx
-from app.pipeline.jumpcut import CutPlan
 
 needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
 
@@ -67,7 +67,7 @@ def test_audio_graph_shapes():
 
 @needs_ffmpeg
 def test_render_mixes_effects_and_ducks_music_under_the_voice(tmp_path, monkeypatch):
-    from app.pipeline.render import render_clip
+    from app.clips.render import render_clip
 
     # 8 s: "voice" (300 Hz) for 0-3 s, silence 3-5 s (cut away by the jump cut), voice again 5-8 s
     src = tmp_path / "src.mp4"

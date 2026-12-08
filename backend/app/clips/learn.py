@@ -19,9 +19,9 @@ from pathlib import Path
 
 from ..config import settings
 from ..models import Chapter, Concept, LearnNotes, QuizQuestion, Segment, StudyNote
+from ..pipeline.llm import LLM
 from .content import plain
 from .highlights import CHARS_PER_TOKEN, PROMPT_CTX_SHARE, _line, windows
-from .llm import LLM
 
 log = logging.getLogger(__name__)
 

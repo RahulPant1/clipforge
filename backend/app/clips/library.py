@@ -12,7 +12,7 @@ Library sync refreshes hard links after a re-render. Deleting the job leaves the
 A LIBRARY_DIR on another drive (/mnt/c/...) uses copies and refreshes them when the job files change.
 
 Deleted jobs stay in history.json / the spreadsheet, marked "deleted". Kept current by a debounced thread fed from
-every JobStore save (`Library.touch`). Rebuild by hand: `python -m app.library`.
+every JobStore save (`Library.touch`). Rebuild by hand: `python -m app.clips.library`.
 """
 import argparse
 import json
@@ -25,9 +25,9 @@ import time
 from datetime import UTC, date, datetime
 from pathlib import Path
 
-from .config import settings
-from .files import atomic_output
-from .models import Job, JobStatus
+from ..config import settings
+from ..files import atomic_output
+from ..models import Job, JobStatus
 
 FEED_SUFFIX = {"4:5": ".45", "1:1": ".11"}  # = render.ASPECTS (not imported: keeps the library light)
 
@@ -227,7 +227,7 @@ class Library:
             return not self._dirty
 
     def _meta(self, job: Job, job_dir: Path) -> dict:
-        from .pipeline.download import META_VERSION, fetch_meta
+        from .download import META_VERSION, fetch_meta
 
         meta = _read_json(job_dir / "meta.json")
         if self.fetch_meta and job.source.startswith("http") and meta.get("meta_version", 1) < META_VERSION:
@@ -291,14 +291,14 @@ class Library:
 
         duration = meta.get("duration") or heard.get("duration")
         if not duration:  # an archived source keeps its duration in the archive record
-            from .pipeline.source_archive import RECORD
+            from .source_archive import RECORD
 
             try:
                 duration = json.loads((job_dir / RECORD).read_text(encoding="utf-8")).get("duration")
             except (OSError, ValueError):
                 duration = None
         if not duration and (job_dir / "source.mp4").exists():
-            from .pipeline.nospeech import probe_duration
+            from .nospeech import probe_duration
 
             duration = round(probe_duration(job_dir / "source.mp4"), 1) or None
         rec = {
@@ -518,7 +518,7 @@ def main() -> None:
     ap.add_argument("--recover", action="store_true",
                     help="add every library folder missing from history.json back from its info.md")
     args = ap.parse_args()
-    from .jobs import default_store
+    from ..jobs import default_store
 
     lib = Library(default_store(), fetch_meta=not args.no_fetch)
     if args.recover:

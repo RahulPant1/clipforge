@@ -189,7 +189,7 @@ def outfit_reference(member: CastMember) -> str | None:
     import cv2
     from PIL import Image
 
-    from ..pipeline import cutout
+    from ..clips import cutout
     from . import face_id
 
     if not member.images:

@@ -673,7 +673,7 @@ reads top to bottom:
   transcripts go in it, and passwords and cookie paths are blanked. The full log is in `backend/data/logs/`.
 - **Model registry:** `python -m app.model_registry --check` lists every model and tool with its licence.
   It names the ones not yet checked for monetized use.
-- **Free disk space:** `python -m app.pipeline.source_archive --apply` drops the source video of finished
+- **Free disk space:** `python -m app.clips.source_archive --apply` drops the source video of finished
   YouTube jobs. Their clips, renders and posts stay. A job downloads its source again when it needs it.
 - **Command line:**
   ```bash

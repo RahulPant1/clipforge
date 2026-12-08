@@ -5,12 +5,12 @@ import types
 
 import pytest
 
+from app.clips import transcript_edit as te
+from app.clips import vocabulary
+from app.clips.captions import build_ass
+from app.clips.jumpcut import plan_cuts
 from app.config import settings
 from app.models import Clip, JobStatus, Segment, Word
-from app.pipeline import transcript_edit as te
-from app.pipeline import vocabulary
-from app.pipeline.captions import build_ass
-from app.pipeline.jumpcut import plan_cuts
 
 
 def _w(t, word):
@@ -91,7 +91,7 @@ def test_vocabulary_is_cleaned_and_given_to_whisper(monkeypatch, tmp_path):
             return iter([]), types.SimpleNamespace(duration=1.0, language="en")
 
     monkeypatch.setitem(sys.modules, "faster_whisper", types.SimpleNamespace(WhisperModel=FakeModel))
-    from app.pipeline import transcribe as tr
+    from app.clips import transcribe as tr
 
     monkeypatch.setattr(settings, "whisper_device", "cpu")
     monkeypatch.setattr(tr, "load_audio", lambda video: [])

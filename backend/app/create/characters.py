@@ -240,7 +240,7 @@ def sheet_source(person: dict) -> str | None:
     a still — the img2img source for the variants. None when only head shots exist (the body is then generated)."""
     import cv2
 
-    from ..pipeline import cutout
+    from ..clips import cutout
 
     entry = body_photo(person)
     if entry is None:
@@ -336,7 +336,7 @@ def clean_sheet(image_id: str) -> str:
     they widened the cut-out and threw the portrait's head crop off-centre). Falls back to the take itself."""
     import cv2
 
-    from ..pipeline import cutout
+    from ..clips import cutout
 
     with Image.open(visuals.image_path(image_id)) as picture:
         image = picture.convert("RGB")

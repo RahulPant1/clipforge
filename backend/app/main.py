@@ -34,6 +34,8 @@ from .api import (
     voices,
 )
 from .api.deps import Services
+from .clips.library import Library
+from .clips.watch import Watcher
 from .config import settings
 from .create import character_studio
 from .create.explainer_jobs import ExplainerJobs
@@ -41,10 +43,8 @@ from .create.story_job import StoryJobs
 from .create.storyboard_jobs import StoryboardJobs
 from .create.studio_jobs import StudioDraftJobs
 from .jobs import JobStore, QueueConflict, Worker
-from .library import Library
 from .models import JobStatus
 from .pipeline.llm import OllamaClient
-from .watch import Watcher
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 

@@ -2,6 +2,9 @@
 
 Context for Claude Code. Read this first, then the notes of the part you are working on.
 
+For Teen Taal episode extraction and bilingual editing, follow the [shared workflow](docs/teen-taal.md).
+It uses the same saved episode files in Claude Code and Codex.
+
 ## What this is
 A local AI content studio on one laptop (HP Omen, RTX 4060 Laptop 8 GB VRAM, 16 GB RAM, WSL2 Ubuntu). No cloud APIs
 in the app. Started as "long video → YouTube Shorts" (yt-dlp → faster-whisper → Gemma via Ollama → FFmpeg) and grew

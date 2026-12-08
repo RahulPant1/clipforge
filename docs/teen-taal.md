@@ -1,0 +1,136 @@
+# Teen Taal extraction and editorial workflow
+
+Use this runbook in either Claude Code or Codex. An agent can switch mid-episode by opening the same checkout and running `status`. The episode files carry the handoff. The `claude/` output directory keeps the name used by the E20 pilot and is shared by both tools.
+
+## Usage, models and handoff (read before any stage)
+
+Hindi costs 2-3x the tokens of English, and every agent starts empty, so the expensive thing is **re-reading the
+transcript**. Measured on E20 (Claude Code, Opus): extract 229k tokens, check 249k (a second full read), three
+writers ~250k each (each searched the full transcript): ~1.25M before review. The rules:
+
+1. **One full read per episode, by the extractor only.** Everyone after reads per-item slices:
+   `python scripts/teen_taal.py slices "$EPISODE"` writes `claude/items/<id>-<slug>/raw.txt` (the spans ± 60 s of the
+   labelled transcript + the repaired transcription) and `claude/uncovered.txt` (stretches no item covers).
+   Rerun it after the inventory changes. Do not open `transcript.labeled.txt` after stage 1 except for one
+   specific time range.
+2. **The checker reads `raw.txt` per item and `uncovered.txt`, not the whole transcript** (E129: uncovered.txt is
+   ~22 % of it).
+3. **Second transcription before extraction (local, no tokens):** `second-pass` transcribes the whole episode again
+   with VAD off (~20 min GPU for 3 h) and adds its lines (marked `[h:mm:ss]+`) only where the first pass has holes
+   or cut-off lines, then rebuilds transcript.labeled.txt. Agents then rarely need per-item repairs.
+4. **Source pairs only for the shortlist** (and thoughts used in a host collection). Every other item gets the
+   script-made `archive.md`.
+5. **Models per stage:**
+
+   | Stage | Claude Code model | Why |
+   |---|---|---|
+   | 1 extract, 3 source pairs, 4 drafts, thoughts collections | Opus | judgement, speaker turns, natural translation |
+   | 2 check, 4 review | Sonnet | comparing against sources and a checklist |
+
+   Trial 2026-12-08: Sonnet reviewed E129's e129-35/40/51 (76k tokens, 78 s) and found real faults (an invented
+   subtitle and Hindi phrases, a wrong pronoun, a misread joke), all confirmed against the transcript. Its e20-07
+   source pair (57k tokens) was faithful but left 3 speaker turns as [?] that Opus resolved, read more literally,
+   and dropped the setup context, so source pairs (deliverable 1, only 3-5 per episode) stay on Opus.
+   Codex: use its default model for all.
+6. **One agent at a time; short replies.** Parallel agents end together at a usage limit with work half-written.
+
+**Handoff log:** every stage appends one line to `claude/progress.md` when it finishes (or is stopped):
+`2026-12-09 · stage 2 check · Claude Code Sonnet · done · inventory.final.json, check-notes.md · open: e129-12 ending`.
+A tool picking the episode up reads `status`, then `progress.md`, then the stage notes, and continues from the first
+stage not marked done. A stage is restartable: it rewrites only its own outputs, never deletes another stage's.
+
+## Start or resume an episode
+
+Run from the repository root. The default episode root is `backend/data/experiments/teen-taal/`. Use the YouTube ID as the directory name, or pass an explicit local episode path. A bare ID below works from the repository root.
+
+```bash
+EPISODE=NGQGs8i5bsM
+python scripts/teen_taal.py status "$EPISODE"
+conda run --no-capture-output -n clipforge python scripts/teen_taal.py prepare "$EPISODE" \
+  --url "https://www.youtube.com/watch?v=$EPISODE"
+```
+
+Use the show's official upload. On an existing episode, `prepare` reuses the audio, transcript and labelled text. With a local `episode.m4a` or another supported audio file, omit `--url`. Store the episode URL from the upload in `episode.info.json` so both language drafts can link to it. Local processing uses the ClipForge Python environment, faster-whisper, FFmpeg, and yt-dlp for a download. Run one GPU transcription or repair at a time. For CPU Whisper, set `WHISPER_DEVICE=cpu WHISPER_COMPUTE_TYPE=int8` for the command.
+
+Then, before extraction: `conda run --no-capture-output -n clipforge python scripts/teen_taal.py second-pass "$EPISODE"`.
+
+The saved `transcript.labeled.txt` uses episode-relative time and flags larger gaps. Voice labels and automated letter boundaries are hints. The helper reuses the shared `hosts.json` when available and can use the local ClipForge speaker worker for a new episode. With no verified voice profiles or available worker, `?` labels leave speaker attribution to the editor. Identify the host from on-air address, voice and context where possible. Keep ambiguous turns marked. The host names are **Taau** (ताऊ), **Sardar** (सरदार), and **Khancha** (खांचा). The reading host and any guests can vary by episode.
+
+## 1. Extract the full inventory
+
+Assign one agent the uninterrupted transcript read and ownership of `claude/inventory.json`. Read the entire episode in timestamped sections. If you distribute reads, give each reader overlapping edges and have the owner merge by time before assigning IDs. Include self-contained stories, personal anecdotes, individual listener letters, listener comments read on air, and well-formed host thoughts. Skip housekeeping and banter without a point. Note the ranges read, ambiguous portions and notable omissions in `claude/extract-notes.md`.
+
+- Start before the setup and finish after the payoff. Interrupted stories can use several spans in order. Repeated telling is one entry unless the return to it makes a distinct point.
+- Keep each listener letter separate. `spans` contains the host's reading and `reply_span` contains the response. A reply anecdote can get its own linked entry. Use the listener's pen name or first name and place. The item's `teller` is the reading host and the listener is the `writer`.
+- Treat candidate hints as navigation. Confirm the setup, speaker and sign-off with the actual transcript or audio. Carry uncertainty into the inventory and source texts.
+
+```json
+{
+  "episode": "Teen Taal Season 2, Episode 129",
+  "host_labels_check": "Which labels were confirmed, and how.",
+  "items": [{
+    "id": "e129-01",
+    "type": "anecdote",
+    "teller": "Taau",
+    "writer": "",
+    "title_en": "The English title",
+    "title_hi": "हिंदी शीर्षक",
+    "spans": [["12:34", "14:24"]],
+    "reply_span": null,
+    "gist_en": "A short account of the setup and ending.",
+    "worth": 4,
+    "worth_why": "Editorial potential as a standalone piece.",
+    "completeness": 3,
+    "missing": "What is unclear or absent.",
+    "untranscribed": [],
+    "garbled": [],
+    "related": []
+  }]
+}
+```
+
+The types are `story`, `anecdote`, `letter`, `comment`, and `thought`. Score `worth` from **1** (archive only) to **5** (exceptional editorial potential). Score `completeness` separately from **1** (fragment) to **5** (clear on its own, including the ending). A compelling incomplete story is a priority for audio repair. Keep ID prefix `e<episode number>-` and chronological numbering in the first pass. Once allocated, retain IDs through checks and assign new IDs to additional items.
+
+## 2. Repair audio and check independently
+
+Run `slices` first. Give a fresh reviewer the inventory, each item's `raw.txt` and `claude/uncovered.txt` (not the full transcript). Inspect around each item's edges in `raw.txt`, read `uncovered.txt` for missed items, and look for omitted items, joined letters, incomplete endings, and speaker swaps. Focus extra audio checks on likely shortlist candidates, gaps inside long Whisper segments, and changes of speaker in letters. Re-transcribe suspect audio with VAD off. Running the command with no item selection repairs entries with `untranscribed` or `garbled` notes. Use repeatable `--item` for particular candidates and `--force` if the previously repaired boundaries changed. These commands access local audio.
+
+```bash
+conda run --no-capture-output -n clipforge python scripts/teen_taal.py repair "$EPISODE"
+conda run --no-capture-output -n clipforge python scripts/teen_taal.py repair "$EPISODE" --item e129-01 --pad 15
+python scripts/teen_taal.py clip "$EPISODE" 2:34:30 2:39:00
+```
+
+The clip command exports an episode range for direct review. Record exact times and the evidence used in `claude/audio-checks.md`. Distinguish direct listening from a second model transcription. If a checker cannot hear the original audio, record that limit, leave uncertain details labelled and advance only pieces with sufficiently supported setup, key details and ending. Carry any doubts about the name, motivation, dialogue or punchline into the source and editorial review. Save the corrected inventory as `claude/inventory.final.json` and the changes and unresolved items in `claude/check-notes.md`.
+
+## 3. Build the source library and shortlist
+
+Rank by standalone pull, quality of the ending, evidence, and variety. Choose the best **3–5** ready pieces for bilingual Medium drafts. If fewer meet the bar, record the reason and keep the rest indexed. Choose a listener item when it earns its place. Save the list and rationale in `shortlist.md`, with both scores, editorial angle and audio status for each pick. Save machine-readable progress in `shortlist.json`, for example `{"selected":["e129-01","e129-08","e129-14"]}`. For grouped drafts, add `draft_ids` with the anchor IDs that will contain draft files and name all covered IDs on the first `Covers:` line in `additions.md`. Optional lower-priority opportunities go in the notes, so the next tool can resume without repeating the read.
+
+For each shortlisted item, create `claude/items/<id>-<short-latin-slug>/` with these three files, working from its `raw.txt` (run `slices --shortlist` after the shortlist is saved).
+
+- `source.hi.md` contains the faithful Hindi text. Keep dialogue, idiom and the full narrative. Remove repeated filler and irrelevant cross-talk. Use the transcript and repaired audio together, keeping timestamps, guest or host turns, letter writer and reader, and a separate shortened response where relevant. Mark unresolved text with `[?]` or `[अस्पष्ट]`.
+- `source.en.md` faithfully translates that same text. Preserve the speaker's humour, sequence and meaning. Gloss a cultural term if needed.
+- `notes.md` records important corrections, provenance or open questions. Keep credits to Teen Taal and the source episode in both languages.
+
+Generate the local source archive for the remaining items with `python scripts/teen_taal.py archive "$EPISODE"`. Each `archive.md` includes the English synopsis from the checked inventory and the timestamped machine transcript for the complete Hindi spans. Listener replies have a separate section. The archive preserves the transcript for future editing. If a piece is later selected, use its spans and audio to make the full checked source pair.
+
+## 4. Draft and review
+
+Give writers disjoint item folders. Every chosen item gets `story.hi.md`, `story.en.md` and `additions.md`. Choose an editorial angle and open on a clear scene, question or turn. Keep the storyteller's humour, and cut the explanation when the ending already lands. Write idiomatic Hindi and English independently from the same source facts. A long letter may support a more focused retelling. Keep its complete source edition available. Preserve writer and reader attribution with the episode URL and timestamp. Record any transitions, interpretation and externally supplied context in `additions.md`. Add outside factual context only when necessary and cite its supporting source. Keep unsupported details out of drafts.
+
+For host thoughts, keep every strong thought in the source library. If a host has a coherent episode theme, make one paired collection in `claude/thoughts/<host>/` with the same draft, additions and review files and the timestamp of each thought. Record why collections were omitted or seeded for a future cross-episode essay in the review summary.
+
+A reviewer independent of the writing pass compares the drafts with the Hindi and English sources. Check the story arc, punchline or emotional turn, every material fact and quote, sensitive gaps, listener privacy, attribution, credit link and bilingual parity. Save the outcome as `review.md` beside each draft and summarize all selected pieces and unresolved audio in `claude/review-summary.md`. A completed editorial bundle is ready for the user's own edit. Leave the editor byline as an explicit placeholder if unspecified. The workflow stays local and performs no publication.
+
+## 5. Index, validate, and hand off
+
+```bash
+python scripts/teen_taal.py index "$EPISODE"
+python scripts/teen_taal.py check "$EPISODE"
+python scripts/teen_taal.py catalog
+```
+
+The episode index links edited source pairs, transcript archives, draft pairs, additions and reviews. The data-root `CATALOG.md` is searchable by English or Hindi title, host, episode and item type. `check` validates the artifact bundle, including bilingual sources and reviews for the shortlist and retrievable source material for every retained item. The written editorial checks establish what was confirmed in the source material.
+
+When switching between Claude Code and Codex, tell the next tool the episode ID and ask it to follow this runbook. `status` and the notes show what remains, and each stage can pick up from complete output files. Keep media, model outputs and listener material in the ignored local data tree. To resume on another machine, transfer that episode's local directory and the optional host profile data separately from the repo.

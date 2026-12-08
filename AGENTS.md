@@ -1,6 +1,8 @@
 # Agent notes (Codex)
 
 - Project context and conventions: see `CLAUDE.md`, then `docs/claude/<part>.md` for the part you change.
+- **Teen Taal episode extraction and drafting**: use [the shared workflow](docs/teen-taal.md). It covers starting an
+  episode, resuming saved stages in either Claude Code or Codex, and producing the bilingual editorial bundle.
 - **Release Watch research** ("do the Release Watch research", today's AI release post for GPU Uncle): follow
   `docs/release-watch-research.md` exactly:
   - `python -m app.social.release_watch --status` first: stop when something is waiting to be posted or a post

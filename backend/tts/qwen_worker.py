@@ -1,4 +1,4 @@
-"""Qwen3-TTS worker — runs in its own env (clipforge-tts, Python 3.12), started by app/pipeline/tts.py only when a
+"""Qwen3-TTS worker — runs in its own env (clipforge-tts, Python 3.12), started by app/voice/tts.py only when a
 voice is built or speaks, then exits so the GPU is free again. Never imports ClipForge (different env).
 
     <tts python> qwen_worker.py job.json      → prints one JSON line (the result) on stdout; logs go to stderr

@@ -102,7 +102,7 @@ def _offline_defaults(monkeypatch, tmp_path):
         raise RuntimeError("tests never start ComfyUI: use the fake_comfy fixture")
 
     monkeypatch.setattr(comfy, "server", _no_comfyui)
-    from app.pipeline import convert, speakers
+    from app.voice import convert, speakers
 
     # never run the Chatterbox env's voice workers in tests (installed on the dev machine, absent in CI)
     monkeypatch.setattr(speakers, "available", lambda: False)

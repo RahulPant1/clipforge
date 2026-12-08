@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from app.config import settings
 from app.models import Clip, DubLine, DubScript, RenderOptions, SceneAnchor, Segment, Word
-from app.pipeline import dub, tts
+from app.voice import dub, tts
 from tests.conftest import api_routes
 
 needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
@@ -451,7 +451,8 @@ def test_background_narration_retries_only_failed_clips(monkeypatch, failure):
 
 @needs_ffmpeg
 def test_natural_dub_extends_the_picture_and_mixes_ambience(tmp_path, monkeypatch):
-    from app.pipeline import ambience, render
+    from app.pipeline import render
+    from app.voice import ambience
 
     source = tmp_path / "source.mp4"
     subprocess.run([
@@ -488,7 +489,7 @@ def test_natural_dub_extends_the_picture_and_mixes_ambience(tmp_path, monkeypatc
 
 
 def test_ambience_separates_each_clip_range_once(tmp_path, monkeypatch):
-    from app.pipeline import ambience
+    from app.voice import ambience
 
     calls = []
 
@@ -515,7 +516,8 @@ def test_ambience_separates_each_clip_range_once(tmp_path, monkeypatch):
 
 @needs_ffmpeg
 def test_export_preview_uses_scene_pacing_without_replacing_published_files(tmp_path, monkeypatch):
-    from app.pipeline import ambience, render, scenes
+    from app.pipeline import render, scenes
+    from app.voice import ambience
 
     source = tmp_path / "source.mp4"
     pattern = ("color=c=red:s=160x90:r=25:d=2[a];color=c=blue:s=160x90:r=25:d=2[b];"

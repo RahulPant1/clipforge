@@ -1,19 +1,30 @@
 """Part boundaries (CLAUDE.md "The parts"): each part lives in its own folder under app/, may use the core and the
-shared pipeline modules it lists here, and is imported by nothing outside it except its own API areas. A new
-dependency fails this test on purpose: add it below only when the part really needs it (or move the shared code
-to the core)."""
+shared pipeline modules it lists here ("uses"). Outside the part, only its own API areas ("api") import any of
+its modules; other code may import just the ones it lists as "public" (Voice's speech engines, which Create and
+Clips narrate with). A new dependency fails this test on purpose: add it below only when the part really needs it
+(or move the shared code to the core)."""
 import ast
 from pathlib import Path
 
 APP = Path(__file__).resolve().parents[1] / "app"
 
-# part folder → what it may import besides itself and the core (app.config/files/models/...); + its API areas
+# part folder → what it may import besides itself and the core (app.config/files/models/...); its API areas; the
+# modules any other code may import
 PARTS = {
     "social": {
         "uses": {"app.pipeline.audience", "app.pipeline.brand", "app.pipeline.carousel", "app.pipeline.cast",
                  "app.pipeline.composite", "app.pipeline.content", "app.pipeline.emoji", "app.pipeline.expressions",
                  "app.pipeline.face_id", "app.pipeline.history", "app.pipeline.voice"},
         "api": {"app.api.showcase", "app.api.release_watch"},
+    },
+    "voice": {
+        # dub lays the new speech over a clip's words and scenes; revoice reads browser recordings; convert checks
+        # takes with shot_qa; tts preloads transcribe's CUDA wheels
+        "uses": {"app.pipeline.capture", "app.pipeline.judge", "app.pipeline.jumpcut", "app.pipeline.llm",
+                 "app.pipeline.narration_review", "app.pipeline.scenes", "app.pipeline.shot_qa",
+                 "app.pipeline.transcribe"},
+        "api": {"app.api.voices", "app.api.dub", "app.api.revoice", "app.diagnostics"},  # + the self-test probe
+        "public": {"app.voice.tts", "app.voice.kokoro", "app.voice.chatterbox", "app.voice.dub", "app.voice.ambience"},
     },
 }
 CORE = {"app", "app.config", "app.files", "app.models", "app.jobs", "app.activity", "app.cancel", "app.timing",
@@ -60,6 +71,8 @@ def test_the_import_resolver_sees_relative_and_lazy_imports():
     assert "app.pipeline.carousel" in social["app.social.release_watch"]
     assert "app.social.showcase" in social["app.social.drawn_faces"]  # a lazy import inside a function
     assert "app.social.showcase" in social["app.api.showcase"]
+    assert "app.voice.kokoro" in social["app.pipeline.story_job"]  # lazy, inside a function
+    assert "app.voice.dub" in social["app.pipeline.script_short"]  # a parenthesised multi-line import
 
 
 def test_each_part_imports_only_itself_the_core_and_what_it_lists():
@@ -73,12 +86,14 @@ def test_each_part_imports_only_itself_the_core_and_what_it_lists():
             assert not extra, f"{name} imports {sorted(extra)}: not in PARTS[{part!r}]['uses']"
 
 
-def test_nothing_outside_a_part_imports_it_except_its_api_areas():
+def test_nothing_outside_a_part_imports_it_except_its_api_areas_and_public_modules():
     modules = all_modules()
     for part, rule in PARTS.items():
         prefix = f"app.{part}"
+        public = rule.get("public", set())
         for name, used in modules.items():
             if name.startswith(prefix) or name in rule["api"]:
                 continue
-            leaked = sorted(m for m in used if m == prefix or m.startswith(prefix + "."))
-            assert not leaked, f"{name} imports {leaked}: only {sorted(rule['api'])} may use the {part} part"
+            leaked = sorted(m for m in used if (m == prefix or m.startswith(prefix + ".")) and m not in public)
+            assert not leaked, f"{name} imports {leaked}: only {sorted(rule['api'])} may use the {part} part " \
+                               f"beyond {sorted(public) or 'nothing'}"

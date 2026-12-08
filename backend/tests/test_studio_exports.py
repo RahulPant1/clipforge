@@ -10,7 +10,8 @@ from PIL import Image
 
 from app.config import settings
 from app.models import Clip, Post, ScriptShortRequest, StudioPublishOptions
-from app.pipeline import content, cover, script_short, studio, tts
+from app.pipeline import content, cover, script_short, studio
+from app.voice import tts
 
 from .test_revoice import fakes, media  # noqa: F401  (fixture)
 

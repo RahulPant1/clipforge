@@ -20,7 +20,8 @@ from ..activity import Queue
 from ..jobs import GPU_LOCK, JobStore, Worker
 from ..library import Library
 from ..models import Clip, DubScript, Job, JobStatus, Segment
-from ..pipeline import dub, inserts, narration_review, source_archive, tts
+from ..pipeline import inserts, narration_review, source_archive
+from ..voice import dub, tts
 from ..watch import Watcher
 
 SAFE_NAME = re.compile(r"^[\w.\-]+$")  # file names served from job/story folders (path traversal guard)

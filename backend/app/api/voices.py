@@ -15,7 +15,7 @@ from ..models import (
     VoiceCreate,
     VoiceUpdate,
 )
-from ..pipeline import dub, tts
+from ..voice import dub, tts
 from .deps import SAFE_NAME, Services, voice_or_404
 
 

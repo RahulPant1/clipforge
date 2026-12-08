@@ -164,7 +164,7 @@ def _story() -> list[dict]:
 
 
 def _voice() -> list[dict]:
-    from .pipeline import chatterbox, kokoro, tts
+    from .voice import chatterbox, kokoro, tts
 
     out = []
     preset = kokoro.available()

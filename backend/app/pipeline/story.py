@@ -553,7 +553,7 @@ def write(brief: str, ids: list[str], llm: LLM, *, template: dict | None = None,
 
 
 def hindi_speakers(members) -> dict:
-    from . import kokoro
+    from ..voice import kokoro
 
     return {m.id: m for m in members if kokoro.speaks_hindi(m.voice or "")}
 
@@ -595,7 +595,7 @@ def to_hindi(result: dict, members, llm: LLM) -> dict:
     rewrite of finished lines is natural on gemma4 ("मैंने कभी गोली भूली नहीं।") while qwen3:8b translated word for
     word ("इंतजार करो" for "Wait") with the wrong gender. One sentence per line kept (script_lines splits on "।"); a
     line that comes back empty or without Devanagari stays English (still spoken, by the English phonemes)."""
-    from . import kokoro
+    from ..voice import kokoro
 
     hindi = hindi_speakers(members)
     lines = script_lines(result["text"])

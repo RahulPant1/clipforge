@@ -112,7 +112,8 @@ def _settings() -> dict:
 
 def _features() -> dict:
     """What can run on this machine (each check is cheap; a failing check is reported, never raised)."""
-    from .pipeline import chatterbox, convert, expressions, speakers, talking
+    from .pipeline import expressions, talking
+    from .voice import chatterbox, convert, speakers
 
     checks = {"chatterbox": chatterbox.available, "voice_conversion": lambda: convert.available() or True,
               "speaker_voices": speakers.available, "expressions": lambda: expressions.available() or True,

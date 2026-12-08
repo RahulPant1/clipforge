@@ -77,7 +77,7 @@ def _design(ident: str):
 
 def speak_line(voice: str, text: str, out: Path) -> None:
     """One line in a cast voice (Kokoro preset, Chatterbox preset or a saved Voice Library voice) → out (wav)."""
-    from . import chatterbox, kokoro, tts
+    from ..voice import chatterbox, kokoro, tts
 
     work = out.parent
     if kokoro.is_preset(voice):

@@ -4,7 +4,7 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
 from ..models import DubEdit, DubGenerate, SentencePickup, SentencePickups, VoiceConvert
-from ..pipeline import convert, dub, revoice
+from ..voice import convert, dub, revoice
 from .deps import SAFE_NAME, Services
 
 

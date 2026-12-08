@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.config import settings
 from app.models import Word
-from app.pipeline import chatterbox, convert, revoice, tts
+from app.voice import chatterbox, convert, revoice, tts
 
 from .test_revoice import fakes, media  # noqa: F401  (fixture)
 

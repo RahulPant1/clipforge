@@ -25,11 +25,12 @@ from ..models import (
     NarrationOptions,
     NarrationQueue,
 )
-from ..pipeline import broll, dub, scenes, speakers, tts
-from ..pipeline.ambience import available as ambience_available
+from ..pipeline import broll, scenes
 from ..pipeline.content import clip_text
 from ..pipeline.reframe import visible_speaker_turns
 from ..pipeline.render import render_clip
+from ..voice import dub, speakers, tts
+from ..voice.ambience import available as ambience_available
 from .deps import Services, voice_or_404
 
 log = logging.getLogger(__name__)

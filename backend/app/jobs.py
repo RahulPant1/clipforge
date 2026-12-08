@@ -254,7 +254,7 @@ class Worker:
         return queued
 
     def _narrate(self, job: Job, directory: Path) -> None:
-        from .pipeline import dub
+        from .voice import dub
 
         batch = job.narration
         items = dict(batch.items)

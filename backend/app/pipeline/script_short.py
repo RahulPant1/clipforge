@@ -28,24 +28,21 @@ from ..models import (
     ScriptShortRequest,
     Word,
 )
+from ..voice import chatterbox, dub, kokoro, tts
 from . import (
     ambient_bed,
     brand,
     broll,
     caption_layout,
     captions,
-    chatterbox,
-    dub,
     foley,
     hinglish,
-    kokoro,
     narration_review,
     script_graphics,
     sfx,
     shot_qa,
     shots,
     studio,
-    tts,
 )
 from .fonts import font_for, fontsdir_option
 from .presets import get_preset

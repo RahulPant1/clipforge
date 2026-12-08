@@ -2,7 +2,7 @@
 merge. Embeddings are made up; the Chatterbox worker never runs."""
 import numpy as np
 
-from app.pipeline import speakers
+from app.voice import speakers
 
 RNG = np.random.default_rng(3)
 VOICES = [RNG.normal(size=256) for _ in range(3)]

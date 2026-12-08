@@ -91,7 +91,8 @@ def make(brief: str, cast_ids: list[str], out: Path, options: StoryOptions | Non
     """Run the chain; progress(stage, fraction 0..1, message). Raises RuntimeError on a failed stage.
     story.json keeps everything an edit needs (images, motion clips, final assets, narration take, score)."""
     from ..models import Shot
-    from . import cast, coverage, kokoro, music, series, sfx, shots, story
+    from ..voice import kokoro
+    from . import cast, coverage, music, series, sfx, shots, story
     from .llm import OllamaClient
 
     options = options or StoryOptions()
@@ -886,7 +887,7 @@ def _finish(out: Path, planned: dict, plan, meta: dict, report, timings: dict | 
 def caption_script(planned: dict) -> str:
     """Hindi lines (Devanagari, story.to_hindi) are captioned in Hinglish unless the story asks for Devanagari:
     most viewers read Hinglish faster. A story without Devanagari keeps "as_written" (and its cut key)."""
-    from .kokoro import DEVANAGARI
+    from ..voice.kokoro import DEVANAGARI
 
     if not DEVANAGARI.search(planned.get("text") or ""):
         return "as_written"

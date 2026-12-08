@@ -10,16 +10,17 @@ into four parts that share one core, one install and ONE GPU queue.
 ## The parts (read the notes before changing a module)
 Module notes, measurements and part-specific rules live in each part's notes file. **Before changing a module, read
 its part's notes**; keep them current when you change behaviour (one entry per module, same style). Parts are moving
-into their own folders (step 3 of the reorganisation): Social is in backend/app/social/ (its notes = the CLAUDE.md
-there); the others still sit in backend/app/pipeline/ with notes in docs/claude/. tests/test_boundaries.py checks
-that a moved part imports only the core and the shared modules it lists, and that only its API areas import it.
+into their own folders (step 3 of the reorganisation): Social is in backend/app/social/ and Voice in backend/app/voice/
+(their notes = the CLAUDE.md there); the others still sit in backend/app/pipeline/ with notes in docs/claude/.
+tests/test_boundaries.py checks that a moved part imports only the core and the shared modules it lists, and that
+only its API areas import it (plus, for Voice, the "public" speech engines other parts narrate with).
 
 | Part | Notes | Modules (backend/app/pipeline unless noted) |
 |---|---|---|
 | Core | docs/claude/core.md | app/config, models, jobs (JobStore, Worker, GPU_LOCK), main (create_app, AREAS), parts (on/off + UI parts), api/*, ui, activity (the one background Queue), cancel, readiness, events (SSE), files, diagnostics, create; llm, comfy, fonts, brand, model_registry, timing |
 | Clips | docs/claude/clips.md | job lifecycle; discover, batch, download, transcribe, ingest_cache, transcript_edit, hinglish, vocabulary, highlights, nospeech, scenes, judge, learn, jumpcut, captions, presets, reframe, render, levels, autopilot, orchestrator, content, fit, audience, post_language, content_plan, voice (brand voice), history, carousel, hooks, cover, cutout, quote, emoji, numbers, inserts, insert_render, sfx, waveform, export, source_archive, capture (browser recordings), downloader_runtime (yt-dlp updates); app/library, watch, cli, eval |
 | Create | docs/claude/create.md | story, story_job, story_fix, coverage, shots, cast, composite, looks, characters, character_studio, expressions, lips, mouth, talking, animate, parallax, identity, face_id, textcheck, series, foley, ambient_bed, shot_qa, caption_layout, explainer, explainer_jobs, whiteboard, diagrams; script_short, studio, studio_jobs, storyboard, storyboard_jobs, visuals, broll, broll_plan, themes, music, script_graphics, narration_review |
-| Voice | docs/claude/voice.md | tts (Voice Library, own env), kokoro, chatterbox, dub, revoice, convert, speakers, ambience (Demucs stem) |
+| Voice | backend/app/voice/CLAUDE.md | app/voice/: tts (Voice Library, own env), kokoro, chatterbox, dub, revoice, convert, speakers, ambience (Demucs stem) |
 | Social | backend/app/social/CLAUDE.md | app/social/: showcase (Daily tool post), release_watch, medium_article, drawn_faces (screen/sticker host faces) |
 
 History of what was built (with the measurements behind each choice) and every open roadmap item:

@@ -36,9 +36,7 @@ from ..models import (
 from ..pipeline import (
     animate,
     broll_plan,
-    chatterbox,
     comfy,
-    kokoro,
     music,
     narration_review,
     script_short,
@@ -48,6 +46,7 @@ from ..pipeline import (
     themes,
     visuals,
 )
+from ..voice import chatterbox, kokoro
 from .deps import Services
 
 

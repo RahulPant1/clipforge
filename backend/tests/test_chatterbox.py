@@ -5,7 +5,8 @@ import subprocess
 import pytest
 
 from app.config import settings
-from app.pipeline import chatterbox, script_short
+from app.pipeline import script_short
+from app.voice import chatterbox
 
 
 @pytest.fixture
@@ -73,7 +74,7 @@ def test_expressive_kokoro_preset_clones_a_cached_kokoro_reading(monkeypatch, tm
         readings.append(voice)
         (work / names[0]).write_bytes(b"RIFF")
 
-    from app.pipeline import kokoro
+    from app.voice import kokoro
 
     monkeypatch.setattr(kokoro, "speak", kokoro_speak)
     jobs = []

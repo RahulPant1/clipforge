@@ -4,7 +4,8 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
 from ..models import CharacterChoice, CharacterDescription, CharacterExpressions, CharacterTestClip
-from ..pipeline import broll, cast, character_studio, characters, chatterbox, expressions, kokoro
+from ..pipeline import broll, cast, character_studio, characters, expressions
+from ..voice import chatterbox, kokoro
 from .deps import Services
 
 

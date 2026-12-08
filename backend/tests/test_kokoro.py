@@ -4,7 +4,7 @@ import json
 import subprocess
 
 from app.config import settings
-from app.pipeline import kokoro
+from app.voice import kokoro
 from tests.test_story_job import story_folder  # noqa: F401  (fixture)
 
 

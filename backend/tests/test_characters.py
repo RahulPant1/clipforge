@@ -148,7 +148,7 @@ def test_character_studio_api_photo_flow(monkeypatch, tmp_path):
     monkeypatch.setattr(characters, "variants", lambda pid: calls.append(("variants", pid)) or characters.get(pid))
     monkeypatch.setattr(characters, "choose", lambda pid, variant, name, voice, height: CastMember(
         id="rahul", name=name or "Rahul", kind="animated", description="man, glasses", design=True, voice=voice))
-    from app.pipeline import chatterbox, kokoro
+    from app.voice import chatterbox, kokoro
 
     # the voice list comes from installed TTS models: fixed here so CI (no Kokoro/Chatterbox) sees the same
     monkeypatch.setattr(kokoro, "voices", lambda: [{"id": "kokoro:am_michael", "name": "Michael"}])

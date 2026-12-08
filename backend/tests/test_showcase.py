@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from app.pipeline import showcase
+from app.social import showcase
 
 SETUP = Path(__file__).resolve().parents[2] / "docs" / "setup.md"
 

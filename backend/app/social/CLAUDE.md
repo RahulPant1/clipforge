@@ -2,10 +2,17 @@
 
 Recurring posts with a design-character host. Barely touches the GPU (one LivePortrait face per post). Research for Release Watch happens outside the app (docs/release-watch-research.md).
 
-Module notes (moved from CLAUDE.md on 2026-12-07; keep them current when you change a module):
+Code: backend/app/social/ (this folder; moved from app/pipeline/ on 2026-12-08), data files release_sources.json and
+showcase_starter.json beside it, API areas app/api/showcase.py + app/api/release_watch.py, UI ReleaseWatch.jsx +
+Showcase.jsx. CLI: `python -m app.social.release_watch …`. BOUNDARY (tests/test_boundaries.py): this part may import
+the core and only the shared pipeline modules listed in PARTS["social"]["uses"] (audience, brand, carousel, cast,
+composite, content, emoji, expressions, face_id, history, voice); nothing outside imports it except its two API
+areas. A new dependency = add it there on purpose.
+
+Module notes (keep them current when you change a module):
 
 ```
-    showcase.py         daily tool post (Social → Daily tool post, Showcase.jsx, api/showcase.py): app/showcase_starter.json
+    showcase.py         daily tool post (Social → Daily tool post, Showcase.jsx, api/showcase.py): app/social/showcase_starter.json
                         = features (each tied to a docs/guide.md heading → guide_section() = the ONLY facts the model
                         reads), models (model_registry entries; in_app + commercial yes|conditional only: rembg/demucs/
                         retired never featured; facts = role/licence/conditions with code pointers stripped, link = the
@@ -20,12 +27,12 @@ Module notes (moved from CLAUDE.md on 2026-12-07; keep them current when you cha
     release_watch.py    Release Watch (Social → Release Watch, ReleaseWatch.jsx, api/release_watch.py): GPU Uncle's
                         daily AI release one-pager. Research is OUTSIDE the app: Claude Code (.claude/skills/release-
                         watch) or Codex (AGENTS.md) follow docs/release-watch-research.md and write ONE JSON item into
-                        data/release_watch/inbox/<id>.json. check(): sources must match app/release_sources.json
+                        data/release_watch/inbox/<id>.json. check(): sources must match app/social/release_sources.json
                         prefixes (official maker pages only), every stat / detail point / laptop verdict has source +
                         VERBATIM evidence and each number it shows is in that quote; numbers in quote/why/hype/asides/
                         caption must be in some quote; lengths refused, never cut; same title = already covered.
                         unsupported(): a rounded number with a unit ("1M", "35 billion") counts within ROUNDING 5 % of
-                        a quoted one; "~3B" for "3.8B" does not. `python -m app.pipeline.release_watch --status |
+                        a quoted one; "~3B" for "3.8B" does not. `python -m app.social.release_watch --status |
                         --covered | --backlog | --sources | --shortlist FILE | --check FILE | --review FILE`. Page 1 = the series wireframe (2026-12-07 review): own headline (≤ 48,
                         never "New model alert") + model pill → host WITHOUT a box (mint burst, waist hidden behind the
                         3 number cards, PROPS emoji beside him) + bubble → 3 stats → "The clever bit" (DIAGRAMS drawn by

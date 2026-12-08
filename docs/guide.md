@@ -624,7 +624,7 @@ reads top to bottom:
 
 - **The research happens outside ClipForge.** In Claude Code, type `/release-watch` in this project. In Codex, ask
   it to "do the Release Watch research". Both follow docs/release-watch-research.md and only use pages on the
-  approved list (backend/app/release_sources.json: the makers' own blogs, docs, model cards and GitHub / Hugging Face
+  approved list (backend/app/social/release_sources.json: the makers' own blogs, docs, model cards and GitHub / Hugging Face
   orgs; edit the list to add a maker). A run goes like this:
   1. **Rhythm.** The aim is one post a day at most, ideally one every 1-3 days. The banner at the top says where you
      are. The agent stops when an item is still waiting to be posted or skipped, or when you already posted today,

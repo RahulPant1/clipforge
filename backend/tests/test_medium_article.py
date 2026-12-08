@@ -2,7 +2,7 @@
 AI help and the AI picture are disclosed, copied research text and near-duplicate takes are flagged."""
 from fastapi.testclient import TestClient
 
-from app.pipeline import medium_article, release_watch
+from app.social import medium_article, release_watch
 from tests.test_release_watch import fresh, host, make_item, save  # noqa: F401  (fixtures)
 
 IDENT = "2026-12-07-example-model"

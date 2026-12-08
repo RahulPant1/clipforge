@@ -13,7 +13,7 @@ checks and draws it:
   host_image (the design's own cut-out, LivePortrait face when installed).
 - caption = the researcher's hook/body + the laptop verdict + the sources + ≤ 5 hashtags.
 State (episode number, status queued → rendered → published | skipped, url) in data/release_watch/state.json.
-`python -m app.pipeline.release_watch --check FILE` / `--covered` are what the research procedure runs.
+`python -m app.social.release_watch --check FILE` / `--covered` are what the research procedure runs.
 """
 import argparse
 import json
@@ -29,11 +29,12 @@ from PIL import Image, ImageDraw, ImageFont
 
 from ..config import settings
 from ..files import atomic_output
-from . import carousel, emoji, showcase
-from .content import IG_MAX_HASHTAGS, norm_tags
+from ..pipeline import carousel, emoji
+from ..pipeline.content import IG_MAX_HASHTAGS, norm_tags
+from . import showcase
 
 W, H, M = 1080, 1350, 40
-SOURCES = Path(__file__).resolve().parents[1] / "release_sources.json"
+SOURCES = Path(__file__).resolve().parent / "release_sources.json"
 SAFE_ID = re.compile(r"^[a-z0-9][a-z0-9.\-]{2,80}$")
 KINDS = {"model": "MODEL ALERT", "agents": "AGENT NEWS", "tool": "NEW TOOL", "update": "BIG UPDATE"}  # header tag
 TIERS = (8, 12, 16, 24, 48)  # GPU memory (GB) of common local setups: the GPU check shows which ones fit
@@ -305,7 +306,7 @@ def check(item: dict, covered: dict[str, str] | None = None, history: list[dict]
     for k, source in enumerate(sources):
         url = source.get("url") if isinstance(source, dict) else None
         if not publisher_of(url):
-            error(f"sources[{k}]", f"not an approved official source: {url!r} (app/release_sources.json)")
+            error(f"sources[{k}]", f"not an approved official source: {url!r} (app/social/release_sources.json)")
 
     def grounded(field: str, entry: dict, shown: str) -> None:
         index, evidence = entry.get("source"), entry.get("evidence")

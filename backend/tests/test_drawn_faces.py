@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from PIL import Image, ImageChops, ImageDraw
 
-from app.pipeline import drawn_faces, showcase
+from app.social import drawn_faces, showcase
 
 
 def plate(colour=(235, 225, 205)) -> Image.Image:

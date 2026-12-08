@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
-from ..pipeline import medium_article, release_watch, showcase
+from ..social import medium_article, release_watch, showcase
 from .deps import SAFE_NAME, Services
 
 

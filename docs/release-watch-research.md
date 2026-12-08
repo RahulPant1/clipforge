@@ -14,10 +14,10 @@ user has picked the story and checked the facts. Steps 1, 2 and 6 are where you 
 From `backend/` run:
 
 ```bash
-python -m app.pipeline.release_watch --status    # last post, items waiting, backlog; "next:" says what to do
-python -m app.pipeline.release_watch --covered   # everything posted or in the inbox: never repeat one
-python -m app.pipeline.release_watch --backlog   # releases found earlier that the user did not pick yet
-python -m app.pipeline.release_watch --sources   # the approved official sources
+python -m app.social.release_watch --status    # last post, items waiting, backlog; "next:" says what to do
+python -m app.social.release_watch --covered   # everything posted or in the inbox: never repeat one
+python -m app.social.release_watch --backlog   # releases found earlier that the user did not pick yet
+python -m app.social.release_watch --sources   # the approved official sources
 ```
 
 `next:` is one of:
@@ -61,7 +61,7 @@ already know.
 - If it makes the top 4, offer it in the question with "(maker not approved yet)" in its option.
 - If the user picks it, ask them in a second question to approve adding the maker, with the exact prefixes you
   would add (its own domain, plus its GitHub / Hugging Face org if it has one). Never social media, news sites or
-  app stores. Only after a yes, add ONE line to `backend/app/release_sources.json` in the same one-line format as
+  app stores. Only after a yes, add ONE line to `backend/app/social/release_sources.json` in the same one-line format as
   the others, run `--sources` to see it, then go on with `--shortlist` and step 4.
 
 Related news counts when it changes what a creator or developer can do or use now. Skip:
@@ -103,7 +103,7 @@ page you found for each (step 3 rules), then add them to the backlog:
 ```
 
 ```bash
-python -m app.pipeline.release_watch --shortlist data/release_watch/shortlist.json --by claude-code   # or --by codex
+python -m app.social.release_watch --shortlist data/release_watch/shortlist.json --by claude-code   # or --by codex
 ```
 
 Entries it refuses are printed with the reason (not official, older than 14 days, already posted, dropped before).
@@ -120,7 +120,7 @@ Entries it refuses are printed with the reason (not official, older than 14 days
 
 ## 3. Sources: official pages only
 
-- Every fact must come from a page that matches an approved prefix in `backend/app/release_sources.json`. These are
+- Every fact must come from a page that matches an approved prefix in `backend/app/social/release_sources.json`. These are
   the maker's own blog, docs, model card, GitHub org or Hugging Face org.
 - News sites, aggregators, social media posts, forums and other people's benchmarks are **not** sources. Use them
   only to find the official page, then read the official page itself.
@@ -248,7 +248,7 @@ need evidence.
 ## 5. Check
 
 ```bash
-python -m app.pipeline.release_watch --check data/release_watch/inbox/<id>.json
+python -m app.social.release_watch --check data/release_watch/inbox/<id>.json
 ```
 
 Fix every `error` and run the check again. Warnings are for you to judge.
@@ -258,7 +258,7 @@ Fix every `error` and run the check again. Warnings are for you to judge.
 When the check prints `ok`, run:
 
 ```bash
-python -m app.pipeline.release_watch --review data/release_watch/inbox/<id>.json
+python -m app.social.release_watch --review data/release_watch/inbox/<id>.json
 ```
 
 Show the user its output as it is: a table of every fact shown on the pages beside its verbatim official quote and

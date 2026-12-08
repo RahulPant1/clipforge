@@ -5,12 +5,12 @@ description: Research today's Release Watch post for ClipForge (GPU Uncle's dail
 
 Follow `docs/release-watch-research.md` exactly. It is the one procedure Codex uses too.
 
-1. In `backend/`, run `python -m app.pipeline.release_watch --status`. If `next:` is `post_waiting` or `done_today`,
+1. In `backend/`, run `python -m app.social.release_watch --status`. If `next:` is `post_waiting` or `done_today`,
    stop and tell the user why, unless they already said to go ahead. Then run `--covered`, `--backlog` and `--sources`.
 2. Sweep EVERY lane in step 2 of the doc (LLMs, agents, image & video, voice & music, embeddings & vision, local
    AI tools, prices & platform updates) for the last 7 days with WebSearch, plus the big makers' news pages. Read
    each official page you will cite. Use the
-   web-fetch agent or WebFetch. Approved prefixes are in `backend/app/release_sources.json`. A search snippet is
+   web-fetch agent or WebFetch. Approved prefixes are in `backend/app/social/release_sources.json`. A search snippet is
    never a source. Search by what is new ("new AI video model launch"), not only by known makers. A release from a
    maker NOT on the list is shown, never dropped: follow the doc's "A maker not on the approved list" (the user
    approves adding the maker's own domain first).

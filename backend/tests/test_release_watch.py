@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from app.pipeline import release_watch, showcase
+from app.social import release_watch, showcase
 
 DOC = Path(__file__).resolve().parents[2] / "docs" / "release-watch-research.md"
 SKILL = Path(__file__).resolve().parents[2] / ".claude" / "skills" / "release-watch" / "SKILL.md"

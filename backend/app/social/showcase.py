@@ -1,7 +1,7 @@
 """Daily tool post: a design character introduces one ClipForge tool in an Instagram carousel (6 slides, 1080x1350)
 plus a ready-to-paste caption.
 
-Catalog = app/showcase_starter.json (features first, each tied to its docs/guide.md section) + model entries from
+Catalog = app/social/showcase_starter.json (features first, each tied to its docs/guide.md section) + model entries from
 app/model_registry.json that the app runs and that allow commercial use (yes | conditional): a retired or licence-
 blocked model never gets a post. Facts: the model may only use the guide section / registry entry; install commands
 come from the starter's tiers (each one word for word in docs/setup.md, checked by test_showcase) and are never written
@@ -24,16 +24,17 @@ from PIL import Image, ImageDraw, ImageFont
 
 from ..config import settings
 from ..files import atomic_output
-from . import audience, brand, carousel, cast, composite, drawn_faces, expressions, face_id, voice
-from .carousel import PAD, H, W, clean, wrap
-from .content import IG_MAX_HASHTAGS, NAMES, norm_tags, plain
-from .history import ContentHistory
+from ..pipeline import audience, brand, carousel, cast, composite, expressions, face_id, voice
+from ..pipeline.carousel import PAD, H, W, clean, wrap
+from ..pipeline.content import IG_MAX_HASHTAGS, NAMES, norm_tags, plain
+from ..pipeline.history import ContentHistory
+from . import drawn_faces
 
 log = logging.getLogger(__name__)
 
 APP = Path(__file__).resolve().parents[1]
 GUIDE = APP.parents[1] / "docs" / "guide.md"
-STARTER = APP / "showcase_starter.json"
+STARTER = Path(__file__).resolve().parent / "showcase_starter.json"
 REGISTRY = APP / "model_registry.json"
 COMMERCIAL = {"yes", "conditional"}
 STATUSES = ("queued", "generated", "published")

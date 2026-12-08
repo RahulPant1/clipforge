@@ -285,7 +285,7 @@ export default function ReleaseWatch() {
         <li><strong>Codex</strong>: ask it to "do the Release Watch research" (it follows AGENTS.md)</li>
       </ul>
       <p className="small muted">The agent follows docs/release-watch-research.md, uses only the approved sources in
-        backend/app/release_sources.json and saves one file into {data.inbox}.</p>
+        backend/app/social/release_sources.json and saves one file into {data.inbox}.</p>
       <div className="row-btns"><button className="btn ghost" onClick={load}>Reload</button></div>
       {error && <div className="banner error">{error}</div>}
     </section>

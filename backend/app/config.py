@@ -69,6 +69,7 @@ class Settings(BaseSettings):
     # History of every video + its shorts (library.py): readable folders + "ClipForge history.xlsx".
     # Default data/library; e.g. /mnt/c/Users/<you>/Videos/ClipForge to browse it in Windows (files copied there).
     library_dir: Path | None = None
+    teen_taal_dir: Path | None = None  # Social → Teen Taal episodes; default data_dir/experiments/teen-taal
     library_fetch_meta: bool = True  # look up full YouTube metadata (no download) for jobs that lack it
     hinglish_default: bool = True  # new jobs: Hindi speech → transcript/captions in Latin letters (hinglish.py)
     # Watched folder (watch.py): every video dropped here becomes a job. Off unless set, e.g.

@@ -224,7 +224,9 @@ export default function CharacterStudio() {
   }
   if (!data) return <p className="muted">{error || 'Loading characters…'}</p>
   const busyFor = (target) => running.some((task) => task.target === target)
-  const failed = data.tasks.filter((task) => task.status === 'failed').slice(0, 3)
+  // tasks are newest first: a failure that a later run of the same step fixed is not shown
+  const failed = data.tasks.filter((task, k) => task.status === 'failed' && !data.tasks.slice(0, k).some((later) =>
+    later.kind === task.kind && later.target === task.target && later.status === 'done')).slice(0, 3)
   const people = data.people.filter((person) => !person.character)
   const open = data.items.find((member) => member.id === openId)
   return <div className="character-studio form">

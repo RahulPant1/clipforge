@@ -12,6 +12,7 @@ export const SPEECH = 'your-voice'
 export const REVOICE = 'revoice'
 export const RELEASE_WATCH = 'release-watch'
 export const SHOWCASE = 'showcase'
+export const TEEN_TAAL = 'teen-taal'
 // shared screens: they keep the part you are in
 export const ACTIVITY = 'activity'
 export const READY = 'ready'
@@ -26,7 +27,7 @@ export const PART_INFO = {
   clips: { icon: '🎬', label: 'Clips', blurb: 'Long video → Shorts and posts' },
   create: { icon: '🎨', label: 'Create', blurb: 'Stories, explainers, Script → Short, characters' },
   voice: { icon: '🎙', label: 'Voice', blurb: 'Voice Library, dubbing, re-voice' },
-  social: { icon: '📣', label: 'Social', blurb: 'Release Watch, daily tool post, Medium' },
+  social: { icon: '📣', label: 'Social', blurb: 'Release Watch, Teen Taal, Medium' },
 }
 
 // The rail inside each part (the part's own home is its first entry, added by the App)
@@ -35,8 +36,7 @@ export const PART_SCREENS = {
   create: [{ id: IDEA, label: 'From an idea' }, { id: STORY, label: 'Stories' }, { id: EXPLAINER, label: 'Explainers' },
     { id: SCRIPT_SHORT, label: 'Script → Short' }, { id: CHARACTERS, label: 'Characters' }],
   voice: [{ id: SPEECH, label: 'Voice Library' }, { id: REVOICE, label: 'Re-voice a recording' }],
-  social: [{ id: RELEASE_WATCH, label: 'Release Watch' }, { id: SHOWCASE, label: 'Daily tool post' },
-    { id: CHARACTERS, label: 'Characters' }],
+  social: [{ id: RELEASE_WATCH, label: 'Release Watch' }, { id: TEEN_TAAL, label: 'Teen Taal' }, { id: CHARACTERS, label: 'Characters' }],
 }
 
 // Activity / "Needs you" kinds → part (backend parts.KIND_PART)

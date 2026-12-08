@@ -30,6 +30,7 @@ from .api import (
     stories,
     studio,
     system,
+    teen_taal,
     transcript,
     voices,
 )
@@ -51,6 +52,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 # Mount order = matching order: keep it (a later router never shadows an earlier one's paths today, and the route
 # test compares every path's handler).
 AREAS = (system, brand, voices, activity, studio, stories, explainers, characters, revoice, showcase, release_watch,
+         teen_taal,
          jobs, transcript, clips, content, dub, discover)
 
 

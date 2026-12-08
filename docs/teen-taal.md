@@ -2,6 +2,13 @@
 
 Use this runbook in either Claude Code or Codex. An agent can switch mid-episode by opening the same checkout and running `status`. The episode files carry the handoff. The `claude/` output directory keeps the name used by the E20 pilot and is shared by both tools.
 
+## Where things are
+
+- **Data** (ignored by git): `backend/data/experiments/teen-taal/<YouTube id>/`, one folder per episode, E20 included
+  (`o5h31atKCUU`). The root keeps `hosts.json` (voice profiles), `CATALOG.md`, `REPORT.md` and the voice samples.
+- **Agent briefs** (in git): `docs/teen-taal/brief/`: 00-show (read first, every stage), 01-extract, 03-check,
+  04-source, 05-write, 06-review, 07-thoughts, 08-anecdotes. Give an agent the brief of its stage.
+
 ## Usage, models and handoff (read before any stage)
 
 Hindi costs 2-3x the tokens of English, and every agent starts empty, so the expensive thing is **re-reading the
@@ -125,7 +132,7 @@ For host thoughts, keep every strong thought in the source library. If a host ha
 anecdotes and stories of 30 s-3 min with worth ≥ 3 that are not shortlisted, grouped by teller (≥ 2 per host) →
 `claude/anecdotes/selection.json`. Shorter ones may slip (they stay in the inventory and archive). One Opus agent
 writes one collection per host in `claude/anecdotes/<host>/` (source.hi/en for each item, then story.hi/en +
-additions) following `backend/data/experiments/teen-taal/claude/brief/08-anecdotes.md`, reading only those items'
+additions) following `docs/teen-taal/brief/08-anecdotes.md`, reading only those items'
 `raw.txt`. The Sonnet review covers these pieces too. Cost: ~60-100k tokens an episode.
 
 A reviewer independent of the writing pass compares the drafts with the Hindi and English sources. Check the story arc, punchline or emotional turn, every material fact and quote, sensitive gaps, listener privacy, attribution, credit link and bilingual parity. Save the outcome as `review.md` beside each draft and summarize all selected pieces and unresolved audio in `claude/review-summary.md`. A completed editorial bundle is ready for the user's own edit. Leave the editor byline as an explicit placeholder if unspecified. The workflow stays local and performs no publication.

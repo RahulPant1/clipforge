@@ -44,13 +44,16 @@ PARTS = {
         "uses": {"app.clips.capture", "app.clips.judge", "app.clips.jumpcut", "app.clips.scenes",
                  "app.clips.transcribe", "app.create.narration_review", "app.create.shot_qa"},
         "api": {"app.api.voices", "app.api.dub", "app.api.revoice"},
-        "public": {"app.voice.tts", "app.voice.kokoro", "app.voice.chatterbox", "app.voice.dub", "app.voice.ambience"},
+        # speakers: Social's Teen Taal labels each line with the nearest host voice
+        "public": {"app.voice.tts", "app.voice.kokoro", "app.voice.chatterbox", "app.voice.dub", "app.voice.ambience",
+                   "app.voice.speakers"},
     },
     "social": {
         "uses": {"app.clips.audience", "app.clips.carousel", "app.clips.content", "app.clips.emoji",
                  "app.clips.history", "app.clips.voice", "app.create.cast", "app.create.composite",
-                 "app.create.expressions", "app.create.face_id"},
-        "api": {"app.api.showcase", "app.api.release_watch"},
+                 "app.create.expressions", "app.create.face_id",
+                 "app.clips.transcribe", "app.voice.speakers"},  # Teen Taal: Whisper passes, voice hints
+        "api": {"app.api.showcase", "app.api.release_watch", "app.api.teen_taal"},
     },
 }
 # the core (CLAUDE.md table): app-level modules + the shared model/ComfyUI/font/brand/timing helpers in app/pipeline

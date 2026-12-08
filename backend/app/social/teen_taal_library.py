@@ -1,0 +1,364 @@
+"""Social → Teen Taal: what the screen shows and runs. Episodes, their stage tracker (worked out from the files, so a
+stage finished in Claude Code, Codex or here reads the same; progress.md is shown as the log), the editorial bundle
+(read-only, safe paths), search across episodes, the agent prompts to copy (docs/teen-taal/prompts) and the local
+stages to run (teen_taal / teen_taal_audio) with a run log. The app never calls a cloud model: agent stages are
+copied into Claude Code or Codex by the user."""
+from __future__ import annotations
+
+import json
+import re
+import time
+from pathlib import Path
+
+from . import teen_taal as tt
+from . import teen_taal_audio as audio
+
+REPO = Path(__file__).resolve().parents[3]
+PROMPTS = REPO / "docs" / "teen-taal" / "prompts"
+SAFE = re.compile(r"^[\w.\-]+$")
+READABLE = {".md", ".txt", ".json"}
+YOUTUBE_ID = re.compile(r"(?:v=|youtu\.be/|/shorts/|/live/)([\w-]{11})")
+MAX_CLIP = 300  # seconds of audio served for listening
+
+# id, label, kind, model (agent) or gpu (local)
+STAGES = (
+    ("prepare", "Download, transcribe, voice hints", "local", "gpu"),
+    ("second-pass", "Second transcription (VAD off)", "local", "gpu"),
+    ("extract", "Extract the inventory", "agent", "Opus"),
+    ("repair", "Repair flagged items from the audio", "local", "gpu"),
+    ("slices", "Per-item slices", "local", ""),
+    ("check", "Check the inventory", "agent", "Sonnet"),
+    ("drafts", "Shortlist, source texts, drafts", "agent", "Opus"),
+    ("short", "Select short anecdotes", "local", ""),
+    ("collections", "Short-anecdote collections", "agent", "Opus"),
+    ("review", "Review every draft", "agent", "Sonnet"),
+    ("finish", "Archive, index, check", "local", ""),
+)
+LOCAL = {s[0] for s in STAGES if s[2] == "local"}
+GPU = {s[0] for s in STAGES if s[3] == "gpu"}
+AGENT = {s[0] for s in STAGES if s[2] == "agent"}
+
+
+def root() -> Path:
+    return tt.data_root()
+
+
+def work_dir(ident: str) -> Path:
+    if not SAFE.match(ident or "") or ident.startswith("."):
+        raise KeyError(ident)
+    work = root() / ident
+    if not work.is_dir():
+        raise KeyError(ident)
+    return work
+
+
+def _json(path: Path, default=None):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def _inventory(work: Path) -> list[dict]:
+    for name in ("inventory.final.json", "inventory.json"):
+        data = _json(work / "claude" / name)
+        if data and isinstance(data.get("items"), list):
+            return data["items"]
+    return []
+
+
+def info(work: Path) -> dict:
+    """Title, link, code (e185) and number: claude/episode.json, else episode.info.json and the inventory ids."""
+    meta = _json(work / "episode.info.json", {}) or {}
+    saved = _json(work / "claude" / "episode.json", {}) or {}
+    items = _inventory(work)
+    code = saved.get("code") or (items[0]["id"].split("-")[0] if items else "")
+    number = saved.get("number") or (int(code[1:]) if code[1:].isdigit() else None)
+    return {"id": work.name, "title": saved.get("title") or meta.get("title") or work.name,
+            "url": saved.get("url") or meta.get("webpage_url") or f"https://www.youtube.com/watch?v={work.name}",
+            "code": code, "number": number}
+
+
+def _review_folders(editorial: Path) -> list[Path]:
+    folders = tt.find_folders(editorial) if (editorial / "items").is_dir() else {}
+    drafts = {f for f in folders.values() if (f / "story.en.md").is_file()}
+    for kind in ("anecdotes", "thoughts"):
+        drafts |= {f for f in (editorial / kind).glob("*/") if (f / "story.en.md").is_file()}
+    return sorted(drafts)
+
+
+def _done(work: Path, stage: str) -> bool:
+    editorial = work / "claude"
+    items = _inventory(work)
+    if stage == "prepare":
+        return tt.ready(work / "transcript.labeled.txt")
+    if stage == "second-pass":
+        return (work / "tx-merged" / "transcript.json").is_file()
+    if stage == "extract":
+        return bool(items)
+    if stage == "repair":
+        return any((editorial / "repaired").glob("*.txt"))
+    if stage == "slices":
+        folders = tt.find_folders(editorial) if (editorial / "items").is_dir() else {}
+        return bool(items) and all(i["id"] in folders and (folders[i["id"]] / tt.RAW).is_file() for i in items)
+    if stage == "check":
+        return (editorial / "inventory.final.json").is_file()
+    if stage == "drafts":
+        return any(f.parent.name == "items" for f in _review_folders(editorial))
+    if stage == "short":
+        return (editorial / "anecdotes" / "selection.json").is_file()
+    if stage == "collections":
+        hosts = _json(editorial / "anecdotes" / "selection.json", {}) or {}
+        return all((editorial / "anecdotes" / h / "story.en.md").is_file() for h in hosts)
+    if stage == "review":
+        drafts = _review_folders(editorial)
+        return bool(drafts) and all((f / "review.md").is_file() for f in drafts)
+    if stage == "finish":
+        return (editorial / "index.md").is_file() and not tt.bundle_gaps(work)
+    raise ValueError(stage)
+
+
+def stages(work: Path) -> list[dict]:
+    """done / skipped (a later stage is done: E20 predates some stages) / next / todo."""
+    done = [_done(work, s[0]) for s in STAGES]
+    out, next_found = [], False
+    for i, (ident, label, kind, extra) in enumerate(STAGES):
+        if done[i]:
+            state = "done"
+        elif any(done[i + 1:]) and ident != "finish":
+            state = "skipped"
+        elif not next_found:
+            state, next_found = "next", True
+        else:
+            state = "todo"
+        out.append({"id": ident, "label": label, "kind": kind, "model": extra if kind == "agent" else "",
+                    "gpu": extra == "gpu", "state": state})
+    return out
+
+
+def run_state(work: Path) -> dict | None:
+    return _json(work / "claude" / "run.json")
+
+
+def episodes() -> list[dict]:
+    out = []
+    if not root().is_dir():
+        return out
+    for work in sorted(p for p in root().iterdir() if p.is_dir() and SAFE.match(p.name) and not p.name.startswith(
+            (".", "_"))):
+        if not ((work / "episode.info.json").is_file() or (work / "claude").is_dir()):
+            continue
+        st = stages(work)
+        items = _inventory(work)
+        out.append({**info(work), "items": len(items),
+                    "drafts": len(_review_folders(work / "claude")),
+                    "done": sum(s["state"] in ("done", "skipped") for s in st), "stages": len(st),
+                    "next": next((s["label"] for s in st if s["state"] == "next"), None),
+                    "running": (run_state(work) or {}).get("state") in ("queued", "running")})
+    return sorted(out, key=lambda e: (e["number"] is None, e["number"] or 0))
+
+
+def _files(folder: Path, editorial: Path) -> list[str]:
+    return sorted(str(p.relative_to(editorial)) for p in folder.glob("*") if p.suffix in READABLE and p.is_file())
+
+
+def detail(ident: str) -> dict:
+    work = work_dir(ident)
+    editorial = work / "claude"
+    items = _inventory(work)
+    folders = tt.find_folders(editorial) if (editorial / "items").is_dir() else {}
+    shortlist = (_json(editorial / "shortlist.json", {}) or {}).get("selected", [])
+    in_collection = {i: host for host, ids in (_json(editorial / "anecdotes" / "selection.json", {}) or {}).items()
+                     for i in ids if (editorial / "anecdotes" / host / "story.en.md").is_file()}
+    thought_hosts = {f.name for f in (editorial / "thoughts").glob("*/") if (f / "story.en.md").is_file()}
+    out_items = []
+    for item in items:
+        folder = folders.get(item["id"])
+        out_items.append({k: item.get(k) for k in ("id", "type", "teller", "writer", "title_en", "title_hi", "spans",
+                                                    "reply_span", "gist_en", "worth", "completeness", "missing")}
+                         | {"folder": folder.name if folder else None,
+                            "files": _files(folder, editorial) if folder else [],
+                            "shortlisted": item["id"] in shortlist,
+                            "status": status(item, folder, in_collection, thought_hosts)})
+    collections = [{"kind": kind, "host": f.name, "files": _files(f, editorial)}
+                   for kind in ("anecdotes", "thoughts") for f in sorted((editorial / kind).glob("*/"))
+                   if (f / "story.en.md").is_file()]
+    progress = (editorial / "progress.md")
+    texts = {name: (editorial / name).read_text(encoding="utf-8") if (editorial / name).is_file() else ""
+             for name in ("audio-checks.md", "review-summary.md", "shortlist.md")}
+    return {**info(work), "stages": stages(work), "run": run_state(work),
+            "progress": progress.read_text(encoding="utf-8").splitlines() if progress.is_file() else [],
+            "items": out_items, "shortlist": shortlist, "collections": collections, "texts": texts,
+            "listening": _json(editorial / "listening.json", {}) or {}}
+
+
+def status(item: dict, folder: Path | None, in_collection: dict, thought_hosts: set) -> dict:
+    """story (has a Medium story) | collection (in a host's collection) | possible (worth >= 3, not written yet) |
+    thin (worth <= 2: too short or slight for a story of its own)."""
+    if folder and (folder / "story.en.md").is_file():
+        return {"kind": "story"}
+    if item["id"] in in_collection:
+        return {"kind": "collection", "host": in_collection[item["id"]]}
+    if item.get("type") == "thought" and item.get("teller") in thought_hosts:
+        return {"kind": "collection", "host": item["teller"]}
+    return {"kind": "possible" if (item.get("worth") or 0) >= 3 else "thin"}
+
+
+def read_file(ident: str, rel: str) -> str:
+    """One file of the editorial bundle: claude/<safe parts>, .md/.txt/.json only."""
+    editorial = work_dir(ident) / "claude"
+    parts = Path(rel).parts
+    if not parts or len(parts) > 3 or any(not SAFE.match(p) or p.startswith(".") for p in parts):
+        raise ValueError("not a bundle file")
+    path = editorial.joinpath(*parts)
+    if path.suffix not in READABLE or not path.resolve().is_relative_to(editorial.resolve()) or not path.is_file():
+        raise KeyError(rel)
+    return path.read_text(encoding="utf-8")
+
+
+def search(query: str, limit: int = 100) -> list[dict]:
+    q = query.casefold().strip()
+    if not q:
+        return []
+    out = []
+    for episode in episodes():
+        work = root() / episode["id"]
+        folders = tt.find_folders(work / "claude") if (work / "claude" / "items").is_dir() else {}
+        for item in _inventory(work):
+            text = " ".join(str(item.get(k) or "") for k in ("title_en", "title_hi", "teller", "writer", "type",
+                                                             "gist_en", "id")).casefold()
+            if q in text:
+                folder = folders.get(item["id"])
+                out.append({"episode": episode["id"], "number": episode["number"], "id": item["id"],
+                            "type": item["type"], "teller": item.get("teller"), "writer": item.get("writer"),
+                            "title_en": item.get("title_en"), "title_hi": item.get("title_hi"),
+                            "worth": item.get("worth"), "folder": folder.name if folder else None})
+    out.sort(key=lambda r: -(r["worth"] or 0))
+    return out[:limit]
+
+
+ITEM_ID = re.compile(r"^e\d+-\d+$")
+
+
+def prompt(ident: str, stage: str, items: list[str] | None = None) -> dict:
+    """The agent prompt for a stage, or stage "write" = Medium stories for the chosen items."""
+    if stage == "write":
+        if not items or len(items) > 20 or not all(ITEM_ID.match(i) for i in items):
+            raise ValueError("choose 1-20 items")
+    elif stage not in AGENT:
+        raise ValueError(f"{stage} is not an agent stage")
+    work = work_dir(ident)
+    meta = info(work)
+    template = (PROMPTS / f"{stage}.md").read_text(encoding="utf-8")
+    model = "Opus" if stage == "write" else next(s[3] for s in STAGES if s[0] == stage)
+    return {"stage": stage, "model": model, "text": template.format(
+        folder=str(work.resolve()), repo=str(REPO), code=meta["code"] or f"e{meta['number'] or ''}",
+        number=meta["number"] or "?", url=meta["url"], items=", ".join(items or []), code_folder=work.name)}
+
+
+# ------------------------------------------------------------------ new episodes and local runs
+
+def youtube_id(url: str) -> str:
+    match = YOUTUBE_ID.search(url or "")
+    if not match:
+        raise ValueError("Paste a YouTube link to the episode")
+    return match.group(1)
+
+
+def create(url: str, number: int) -> str:
+    """A new episode folder with claude/episode.json; prepare (download etc.) runs as a background stage."""
+    if not isinstance(number, int) or not 1 <= number <= 9999:
+        raise ValueError("episode number 1-9999")
+    ident = youtube_id(url)
+    work = root() / ident
+    (work / "claude").mkdir(parents=True, exist_ok=True)
+    saved = _json(work / "claude" / "episode.json", {}) or {}
+    audio.write_text(work / "claude" / "episode.json", json.dumps(
+        {**saved, "url": f"https://www.youtube.com/watch?v={ident}", "number": number, "code": f"e{number}"}) + "\n")
+    return ident
+
+
+def _record(work: Path, **fields) -> dict:
+    state = {**(run_state(work) or {}), **fields, "at": time.time()}
+    audio.write_text(work / "claude" / "run.json", json.dumps(state, ensure_ascii=False))
+    return state
+
+
+def queued(ident: str, stage: str) -> dict:
+    if stage not in LOCAL:
+        raise ValueError(f"{stage} is not a local stage")
+    work = work_dir(ident)
+    if (run_state(work) or {}).get("state") in ("queued", "running"):
+        raise RuntimeError("a stage is already queued or running for this episode")
+    return _record(work, stage=stage, state="queued", log=[], error=None)
+
+
+def stopped(ident: str) -> None:
+    _record(work_dir(ident), state="stopped")
+
+
+def run(ident: str, stage: str) -> None:
+    """Run one local stage (in the background queue; the caller holds GPU_LOCK for GPU stages)."""
+    work = work_dir(ident)
+    log: list[str] = []
+
+    def sink(message: str) -> None:
+        log.append(str(message))
+        _record(work, log=log[-60:])
+
+    token = audio.SINK.set(sink)
+    _record(work, state="running", log=[])
+    try:
+        meta = info(work)
+        hosts = root() / "hosts.json"
+        if stage == "prepare":
+            audio.prepare(work, meta["url"], hosts)
+            audio.second_pass(work)
+            audio.prepare(work, None, hosts, rebuild=True)
+        elif stage == "second-pass":
+            audio.second_pass(work)
+            audio.prepare(work, None, hosts, rebuild=True)
+        elif stage == "repair":
+            items = [i for i in _inventory(work) if i.get("untranscribed") or i.get("garbled")]
+            audio.repair(work, items, 5.0, False)
+        elif stage == "slices":
+            count, _ = tt.output_slices(work, None)
+            sink(f"{count} raw.txt written")
+        elif stage == "short":
+            sink(f"selected {tt.load_json(tt.output_short_selection(work))}")
+        elif stage == "finish":
+            sink(f"archived {tt.output_archives(work)} items")
+            tt.output_index(work)
+            tt.output_catalog(root())
+            gaps = tt.bundle_gaps(work)
+            sink("bundle complete" if not gaps else "still missing: " + "; ".join(gaps[:10]))
+        else:
+            raise ValueError(stage)
+        _record(work, state="done", log=log[-60:])
+    except Exception as e:  # recorded for the screen; the queue keeps going
+        _record(work, state="failed", error=str(e)[:500], log=log[-60:])
+        raise
+    finally:
+        audio.SINK.reset(token)
+
+
+def clip_path(ident: str, start: int, end: int) -> Path:
+    """A wav of the episode between start and end (≤ MAX_CLIP s), cached in claude/audio-clips/."""
+    if start < 0 or end <= start or end - start > MAX_CLIP:
+        raise ValueError(f"a range of up to {MAX_CLIP} s")
+    work = work_dir(ident)
+    out = work / "claude" / "audio-clips" / f"{start}-{end}.wav"
+    if not out.is_file():
+        audio.clip(audio.find_audio(work), start, end, out)
+    return out
+
+
+def set_listening(ident: str, key: str, done: bool, note: str = "") -> dict:
+    """Your ear checks: claude/listening.json {key: {done, note, at}}."""
+    if not key or len(key) > 200 or len(note) > 1000:
+        raise ValueError("key ≤ 200 and note ≤ 1000 characters")
+    path = work_dir(ident) / "claude" / "listening.json"
+    data = _json(path, {}) or {}
+    data[key] = {"done": bool(done), "note": note, "at": time.time()}
+    audio.write_text(path, json.dumps(data, ensure_ascii=False, indent=1))
+    return data

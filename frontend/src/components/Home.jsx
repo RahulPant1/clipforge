@@ -4,7 +4,7 @@ import History from './History.jsx'
 import JobList from './JobList.jsx'
 import { isBusy } from '../util.js'
 import {
-  CHARACTERS, EXPLAINER, IDEA, KIND_PART, LEARN_VIDEO, PART_INFO, RELEASE_WATCH, REVOICE, SCRIPT_SHORT, SHOWCASE,
+  CHARACTERS, EXPLAINER, IDEA, KIND_PART, LEARN_VIDEO, PART_INFO, RELEASE_WATCH, REVOICE, SCRIPT_SHORT, TEEN_TAAL,
   SPEECH, STORY, VIDEO_SHORTS,
 } from '../parts.js'
 
@@ -152,8 +152,9 @@ export function PartHome({ part, jobs, onChoose, onDelete, onDraft, onStory }) {
       <div className="create-paths">
         <Card title="Release Watch" onClick={() => onChoose(RELEASE_WATCH)}
           text="GPU Uncle reacts to one AI release a day: a one-pager from official sources, plus a Medium article you write." />
-        <Card title="Daily tool post" onClick={() => onChoose(SHOWCASE)}
-          text="A character introduces one ClipForge tool a day: six Instagram slides and a caption." />
+        {/* Daily tool post (SHOWCASE) is hidden until the user wants posts about ClipForge itself */}
+        <Card title="Teen Taal" onClick={() => onChoose(TEEN_TAAL)}
+          text="Episodes → stories, letters and anecdotes in Hindi and English, with Medium drafts." />
         <Card title="Characters" onClick={() => onChoose(CHARACTERS)} text="The hosts of your series." />
       </div>
     </>}

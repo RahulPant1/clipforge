@@ -4,7 +4,7 @@ Recurring posts with a design-character host. Barely touches the GPU (one LivePo
 
 Code: backend/app/social/ (this folder; moved from app/pipeline/ on 2026-12-08), data files release_sources.json and
 showcase_starter.json beside it, API areas app/api/showcase.py + app/api/release_watch.py, UI ReleaseWatch.jsx +
-Showcase.jsx. CLI: `python -m app.social.release_watch …`. BOUNDARY (tests/test_boundaries.py): this part may import
+Showcase.jsx. Teen Taal: api/teen_taal.py, TeenTaal.jsx. CLI: `python -m app.social.release_watch …`. BOUNDARY (tests/test_boundaries.py): this part may import
 the core and only the shared pipeline modules listed in PARTS["social"]["uses"] (audience, brand, carousel, cast,
 composite, content, emoji, expressions, face_id, history, voice); nothing outside imports it except its two API
 areas. A new dependency = add it there on purpose.
@@ -69,4 +69,24 @@ Module notes (keep them current when you change a module):
                         apart); copied() = 8-word run from ai_text(); repeats() = take vs earlier takes (3-gram Jaccard >
                         0.35). posts/<id>/medium.json; GET/PUT /api/release-watch/{id}/medium, medium.md; HTML for the
                         clipboard (picture added by hand: Medium can't fetch localhost). MediumArticle in ReleaseWatch.jsx
+    teen_taal.py        Teen Taal episodes (docs/teen-taal.md; agents do extraction/writing in Claude Code or Codex, the
+                        app never calls a cloud model). One folder per episode (YouTube id) under data_root() =
+                        TEEN_TAAL_DIR or data/experiments/teen-taal; claude/ = the editorial bundle, progress.md = the
+                        handoff log. File stages: status, slices (raw.txt per item + uncovered.txt: only the extractor
+                        reads the whole transcript), short (30 s-3 min anecdotes, worth >= 3, >= 2 per host), archive,
+                        index, check, catalog. CLI: `python -m app.social.teen_taal` or scripts/teen_taal.py (wrapper)
+    teen_taal_audio.py  the local audio stages: prepare (yt-dlp, Whisper turbo, voice hints from hosts.json via
+                        voice.speakers), second_pass (whole episode again with VAD off, merged only into holes and
+                        thin lines (< 6 chars/s over > 12 s), marked "+"; E185: 186 lines in 53 windows, ~20 min),
+                        repair (item spans, VAD off). Heavy imports inside the functions. say() writes to SINK (a
+                        ContextVar) when the app runs a stage, else prints
+    teen_taal_library.py the screen (Social → Teen Taal, TeenTaal.jsx, api/teen_taal.py): episodes(), detail(), STAGES
+                        with done-detection from FILES (a stage done in Claude Code / Codex reads the same; an undone stage
+                        before a done one = "skipped": E20 predates some), read_file() (claude/ only, SAFE parts, .md/.txt/
+                        .json), search(), prompt() = docs/teen-taal/prompts/<stage>.md filled by str.format (literal braces
+                        doubled), create() (YouTube link → folder + claude/episode.json), queued/run (claude/run.json with
+                        the log; one stage per episode at a time → 409; GPU stages inside gpu_work(wait=True)),
+                        clip_path() (≤ 300 s wav cached in claude/audio-clips), set_listening() (claude/listening.json).
+                        status() per item: story | collection (anecdotes/selection.json, thoughts/<host>) | possible
+                        (worth >= 3) | thin; prompt(stage="write", items) = prompts/write.md for chosen items (Opus)
 ```

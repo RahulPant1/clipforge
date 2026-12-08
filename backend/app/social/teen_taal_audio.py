@@ -1,19 +1,28 @@
-"""Local audio tools for the Teen Taal editorial workflow."""
+"""Teen Taal: the local audio stages (download, transcription, second pass, voice hints, repair) for one episode
+folder. Heavy imports (faster_whisper, the voice worker) stay inside the functions."""
 
 from __future__ import annotations
 
 import json
-import os
 import subprocess
 import sys
 import tempfile
-from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
-BACKEND = Path(__file__).resolve().parents[1] / "backend"
 MODEL = "large-v3-turbo"
 GAP = 8  # seconds with no first-pass text = a hole the second pass may fill
+SINK: ContextVar = ContextVar("teen_taal_sink", default=None)  # the app's run log; None = print (command line)
 THIN_SECONDS, THIN_RATE = 12, 6  # a first-pass line this long with fewer chars/s lost text inside it (median ~14)
+
+
+def say(message: str) -> None:
+    """Progress from a stage: printed on the command line, written to the episode's run log in the app."""
+    sink = SINK.get()
+    if sink is None:
+        print(message, flush=True)
+    else:
+        sink(message)
 
 
 def seconds(value: str) -> int:
@@ -72,29 +81,16 @@ def clip(audio: Path, start: float, end: float, output: Path) -> None:
         wav.replace(output)
 
 
-@contextmanager
-def backend_runtime():
-    """Use the same working directory and .env as ClipForge's backend commands."""
-    original = Path.cwd()
-    sys.path.insert(0, str(BACKEND))
-    os.chdir(BACKEND)
-    try:
-        yield
-    finally:
-        os.chdir(original)
-        sys.path.remove(str(BACKEND))
-
-
 def speaker_cache(work: Path, audio: Path, segments: list[dict]) -> None:
     """Build voice windows once for a future episode when the local voice worker is available."""
     embeddings_file = work / "speaker_embeddings.npy"
     chunks_file = work / "speakers.json"
     if embeddings_file.is_file() and chunks_file.is_file():
         return
-    from app.voice import speakers
+    from ..voice import speakers
 
     if not speakers.available():
-        print("Local speaker worker unavailable. Transcript turns will carry '?' hints.")
+        say("Local speaker worker unavailable. Transcript turns will carry '?' hints.")
         return
 
     import numpy as np
@@ -217,9 +213,9 @@ def second_pass(work: Path) -> Path:
     first = load_json(work / f"tx-{MODEL}" / "transcript.json")
     novad = work / f"tx-{MODEL}-novad" / "transcript.json"
     if not novad.is_file():
-        with backend_runtime(), tempfile.TemporaryDirectory() as temp:
-            from app.clips import transcribe
-            from app.config import settings
+        with tempfile.TemporaryDirectory() as temp:
+            from ..clips import transcribe
+            from ..config import settings
 
             if settings.whisper_device == "cuda":
                 transcribe.preload_cuda_wheels()
@@ -236,12 +232,12 @@ def second_pass(work: Path) -> Path:
                 out.append({"start": round(segment.start, 2), "end": round(segment.end, 2),
                             "text": segment.text.strip()})
                 if len(out) % 200 == 0:
-                    print(f"second pass at {stamp(segment.end)}", flush=True)
+                    say(f"second pass at {stamp(segment.end)}")
         write_text(novad, json.dumps(out, ensure_ascii=False))
     merged = merge_passes(first, load_json(novad))
     path = work / "tx-merged" / "transcript.json"
     write_text(path, json.dumps(merged, ensure_ascii=False))
-    print(f"{path} · {sum(s.get('second', False) for s in merged)} second-pass lines added in "
+    say(f"{path} · {sum(s.get('second', False) for s in merged)} second-pass lines added in "
           f"{len(weak_windows(first))} weak windows")
     return path
 
@@ -263,23 +259,21 @@ def prepare(work: Path, url: str | None, hosts_file: Path | None, rebuild: bool 
         write_text(work / "episode.info.json", json.dumps({"webpage_url": url}) + "\n")
     labelled = work / "transcript.labeled.txt"
     if labelled.is_file() and not rebuild:
-        print(f"Reusing {labelled}")
+        say(f"Reusing {labelled}")
         return
     transcript = work / f"tx-{MODEL}" / "transcript.json"
     if not transcript.is_file():
-        with backend_runtime():
-            from app.clips import transcribe
-            from app.config import settings
+        from ..clips import transcribe
+        from ..config import settings
 
-            settings.whisper_language = "hi"
-            transcript.parent.mkdir(parents=True, exist_ok=True)
-            transcribe.transcribe(audio, transcript.parent, whisper_model=MODEL)
+        settings.whisper_language = "hi"
+        transcript.parent.mkdir(parents=True, exist_ok=True)
+        transcribe.transcribe(audio, transcript.parent, whisper_model=MODEL)
     segments = load_json(transcript)
     if not segments:
         raise ValueError(f"Empty transcript: {transcript}")
     if hosts_file and hosts_file.is_file():
-        with backend_runtime():
-            speaker_cache(work, audio, segments)  # chunks come from the first pass's word timings
+        speaker_cache(work, audio, segments)  # chunks come from the first pass's word timings
     merged = work / "tx-merged" / "transcript.json"
     if merged.is_file():  # second_pass() ran: label and print the merged lines instead
         segments = load_json(merged)
@@ -304,7 +298,7 @@ def prepare(work: Path, url: str | None, hosts_file: Path | None, rebuild: bool 
         lines.append(f"[{stamp(start)}]{mark} {label}: {segment['text'].strip()}")
         last_end = max(last_end, end)
     write_text(labelled, "\n".join(lines) + "\n")
-    print(f"{labelled} · {len(segments)} segments")
+    say(f"{labelled} · {len(segments)} segments")
 
 
 def repair(work: Path, items: list[dict], padding: float, force: bool) -> None:
@@ -313,11 +307,11 @@ def repair(work: Path, items: list[dict], padding: float, force: bool) -> None:
     if not force:
         items = [item for item in items if not (repair_dir / f"{item['id']}.txt").is_file()]
     if not items:
-        print("No new item repairs requested.")
+        say("No new item repairs requested.")
         return
-    with backend_runtime(), tempfile.TemporaryDirectory() as temp:
-        from app.clips import transcribe
-        from app.config import settings
+    with tempfile.TemporaryDirectory() as temp:
+        from ..clips import transcribe
+        from ..config import settings
 
         if settings.whisper_device == "cuda":
             transcribe.preload_cuda_wheels()
@@ -342,4 +336,4 @@ def repair(work: Path, items: list[dict], padding: float, force: bool) -> None:
                 )
                 lines.extend(f"[{stamp(start + segment.start)}] {segment.text.strip()}" for segment in segments)
             write_text(repair_dir / f"{item_id}.txt", "\n".join(lines) + "\n")
-            print(repair_dir / f"{item_id}.txt", flush=True)
+            say(str(repair_dir / f"{item_id}.txt"))

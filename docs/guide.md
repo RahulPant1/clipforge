@@ -591,7 +591,7 @@ Setup and recording tips: [setup.md](setup.md#voice-cloning-voice-library).
 
 ## Daily tool post
 
-**Social → Daily tool post**: a design character (Series settings → Host; Zara by default) introduces one ClipForge
+*Hidden for now (2026-12-08): no menu entry or home tile; the code and API stay.* **Social → Daily tool post**: a design character (Series settings → Host; Zara by default) introduces one ClipForge
 tool a day in six Instagram slides (1080x1350) plus a caption to paste.
 
 - **Make today's post** picks the next tool: app features first, then the models ClipForge runs. Each day it picks a
@@ -665,6 +665,29 @@ reads top to bottom:
   - **Copy for Medium** (once the title and your take are there) copies the story with headings, quotes and links:
     paste it into a new Medium story, then add the downloaded picture above its caption. Also **Download .md**,
     **Copy picture caption** and the five tags to use. Saved per item; the Instagram post is not changed.
+
+## Teen Taal episodes
+
+Social → Teen Taal turns an episode of the *Teen Taal* podcast into complete stories, letters, anecdotes and host
+collections, each in Hindi and English, with Medium drafts. The full workflow is in docs/teen-taal.md.
+
+- **New episode:** paste the YouTube link and the episode number, then click *Add and prepare*. The app downloads
+  the episode and transcribes it twice (the second pass fills the gaps). This uses the GPU for about 20-40 minutes.
+- **Reading an episode:** sections for Tales (क़िस्से), From the hosts' lives (आपबीती), Hosts' ideas (विचार), Letters
+  (comments read on air are listed with them) and Host collections (each host's short anecdotes in one piece). Each
+  item's badge says why it has a story or not: *Story*, *In <host>'s collection*, *Story possible* (worth one, not
+  written yet: only 3-5 are written per episode; *Copy prompt to write this story* gives the Opus prompt) or *Too
+  short*. Open an item to read its Medium story in Hindi and English side by side.
+  Folded below it: what was said on the show (the faithful text), the editor's notes (what the story adds, the
+  review) and the audio of that part of the episode.
+- **⚙ Workflow (for making episodes):** every stage, worked out from the files. *Run* starts a local stage (repair,
+  slices, short-anecdote selection, archive/index/check). *Copy prompt* gives the prompt for a reading or writing
+  stage, to paste into Claude Code or Codex with the model shown; the app never calls a cloud model. Also the handoff
+  log, the audio checks and the review summary.
+- **Search:** finds items across all episodes by title, teller or writer, in Hindi or English.
+
+The episode files live in data/experiments/teen-taal (or `TEEN_TAAL_DIR`). The show belongs to Aaj Tak: ask before
+republishing anything.
 
 ## Housekeeping
 - **Report a problem:** failed jobs, stories, edits, explainers, recordings and character steps show a **Report a

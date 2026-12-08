@@ -7,7 +7,7 @@ import pytest
 from PIL import Image
 
 from app.config import settings
-from app.pipeline import parallax, visuals
+from app.create import parallax, visuals
 
 pytestmark = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
 

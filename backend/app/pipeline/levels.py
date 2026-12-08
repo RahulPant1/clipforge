@@ -38,7 +38,7 @@ def gain_for(lufs: float | None, peak: float | None, target: float) -> float | N
 def level(path: Path, target: float | None = None) -> dict | None:
     """Bring `path` (an mp4 with audio) to the target loudness in place. Returns {"lufs", "peak", "gain"} as
     measured before, or None when nothing was measured. Never raises: a short keeps its audio when this fails."""
-    from . import shot_qa
+    from ..create import shot_qa
 
     target = settings.shorts_loudness_lufs if target is None else target
     if target is None:

@@ -112,7 +112,7 @@ def _settings() -> dict:
 
 def _features() -> dict:
     """What can run on this machine (each check is cheap; a failing check is reported, never raised)."""
-    from .pipeline import expressions, talking
+    from .create import expressions, talking
     from .voice import chatterbox, convert, speakers
 
     checks = {"chatterbox": chatterbox.available, "voice_conversion": lambda: convert.available() or True,
@@ -155,7 +155,7 @@ def _records(kind: str, ident: str) -> list[tuple[str, Path | bytes]]:
             raise KeyError(ident)
         return [("person.json", person)] + _tasks(ident)
     if kind == "character":
-        from .pipeline import cast
+        from .create import cast
 
         try:
             member = cast.get(ident).model_dump(mode="json")

@@ -91,9 +91,10 @@ def make(brief: str, cast_ids: list[str], out: Path, options: StoryOptions | Non
     """Run the chain; progress(stage, fraction 0..1, message). Raises RuntimeError on a failed stage.
     story.json keeps everything an edit needs (images, motion clips, final assets, narration take, score)."""
     from ..models import Shot
+    from ..pipeline import sfx
+    from ..pipeline.llm import OllamaClient
     from ..voice import kokoro
-    from . import cast, coverage, music, series, sfx, shots, story
-    from .llm import OllamaClient
+    from . import cast, coverage, music, series, shots, story
 
     options = options or StoryOptions()
     final = options  # coverage plans the FINAL motion's shot lengths, so the draft has the final shots
@@ -713,7 +714,7 @@ def _check_identity(planned: dict, plan, indices: list[int], meta: dict, options
     """Design characters only: each shot's clip vs its still (identity.drift). A shot under IDENTITY_MIN is rendered
     once more with a new seed and the better take kept; IDENTITY_CHECK flags the rest for a look. DINOv2's global
     score punishes pose (head turns) and misses fine style drift (freckles), so it is a guard against a changed
-    character, not a judge of small drift (calibration in docs/claude/create.md)."""
+    character, not a judge of small drift (calibration in app/create/CLAUDE.md)."""
     scores = planned.setdefault("identity", [None] * len(plan))
     for i in indices:
         scores[i] = _identity_scores(planned, i) or None

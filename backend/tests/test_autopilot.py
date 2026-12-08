@@ -6,8 +6,9 @@ import pytest
 
 from app.activity import attention
 from app.config import settings
+from app.create import caption_layout, shot_qa
 from app.models import Clip, ClipFix, ClipReview, Job, JobMode, JobStatus
-from app.pipeline import autopilot, caption_layout, shot_qa
+from app.pipeline import autopilot
 
 
 def _clip(index, score, verdict=None, fix=None, approved=False, start=0.0, end=30.0, **fields):

@@ -5,8 +5,9 @@ from threading import Lock
 from ..config import settings
 from ..files import atomic_output
 from ..models import ThemeAsset, ThemeMatchRequest
-from . import broll, music, sfx, visuals
-from .llm import LLM
+from ..pipeline import sfx
+from ..pipeline.llm import LLM
+from . import broll, music, visuals
 
 _lock = Lock()
 

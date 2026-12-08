@@ -4,7 +4,7 @@ import subprocess
 import numpy as np
 from PIL import Image, ImageDraw
 
-from app.pipeline import identity
+from app.create import identity
 
 
 def fake_embed(monkeypatch):

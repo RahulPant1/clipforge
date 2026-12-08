@@ -198,8 +198,8 @@ def test_multiple_pickups_keep_the_audio_between_them(tmp_path, fakes):
 
 
 def test_script_short_renders_ordered_broll_and_captions(tmp_path, monkeypatch, fakes):
+    from app.create import script_short
     from app.models import ScriptGraphic, ScriptShortRequest
-    from app.pipeline import script_short
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(settings, "data_dir", Path("data"))
@@ -223,7 +223,7 @@ def test_script_short_renders_ordered_broll_and_captions(tmp_path, monkeypatch, 
     assert script_short.preview_file(preview["id"]).is_file()
     assert [line["start"] for line in preview["lines"]] == [0, 0.8, 1.6]
     assert script_short.preview(request) == preview
-    from app.pipeline import broll_plan
+    from app.create import broll_plan
 
     class Planner:
         vision_calls = 0
@@ -413,8 +413,8 @@ def test_script_short_renders_ordered_broll_and_captions(tmp_path, monkeypatch, 
 def test_studio_revises_one_take_and_packages_existing_visuals(tmp_path, monkeypatch, fakes):
     from zipfile import ZipFile
 
+    from app.create import script_short
     from app.models import ScriptShortRequest, StudioPublishOptions
-    from app.pipeline import script_short
 
     monkeypatch.setattr(settings, "data_dir", tmp_path / "data")
     monkeypatch.setattr(settings, "broll_dir", tmp_path / "footage")

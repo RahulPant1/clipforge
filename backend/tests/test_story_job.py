@@ -6,8 +6,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.config import settings
+from app.create import story_job
 from app.models import Shot
-from app.pipeline import story_job
 
 REAL_MOTION = story_job._motion  # the story_folder fixture fakes it
 
@@ -109,7 +109,7 @@ def test_footage_length_and_speaker_gates():
 @pytest.fixture
 def story_folder(tmp_path, monkeypatch):
     """A finished 3-shot story on disk with every GPU stage faked; returns (folder, calls)."""
-    from app.pipeline import script_short, shots
+    from app.create import script_short, shots
 
     calls = {"stills": [], "motion": [], "talk": [], "narrate": []}
     plan = [{"kind": "two_shot", "cast": ["zara", "tiko"]},
@@ -300,7 +300,7 @@ def test_a_drifted_character_is_rendered_again_and_the_closer_take_kept(monkeypa
 def test_expression_edit_warps_the_same_still_and_remakes_its_motion(story_folder, monkeypatch, tmp_path):
     from PIL import Image
 
-    from app.pipeline import composite, expressions, visuals
+    from app.create import composite, expressions, visuals
 
     folder, calls = story_folder
     stills = tmp_path / "stills"
@@ -331,8 +331,8 @@ def test_expression_edit_warps_the_same_still_and_remakes_its_motion(story_folde
 
 
 def test_a_failing_liveportrait_keeps_the_design_faces(monkeypatch):
+    from app.create import expressions, visuals
     from app.models import Shot
-    from app.pipeline import expressions, visuals
 
     planned = {"images": ["a"], "boxes": [{"zara": [0, 0, 1, 1]}], "mouth_marks": [None]}
     plan = [Shot(kind="close_up", cast=["zara"], expressions={"zara": "happy"})]
@@ -351,8 +351,8 @@ def test_a_failing_liveportrait_keeps_the_design_faces(monkeypatch):
 
 
 def test_reaction_shots_with_a_face_get_a_camera_move_not_ai_motion(monkeypatch):
+    from app.create import animate, visuals
     from app.models import Shot
-    from app.pipeline import animate, visuals
 
     plan = [Shot(kind="reaction", cast=["tiko"], render="ltx", expressions={"tiko": "laugh"}),
             Shot(kind="reaction", cast=["tiko"], render="ltx"),
@@ -438,8 +438,8 @@ def test_a_draft_estimate_gives_the_draft_and_the_final_render(tmp_path, monkeyp
 
 
 def test_a_drafts_camera_moves_keep_their_file_for_the_painted_mouth(monkeypatch):
+    from app.create import visuals
     from app.models import Shot
-    from app.pipeline import visuals
 
     monkeypatch.setattr(visuals, "save", lambda ident, move: {"id": f"id-{ident}", "name": f"Generated/{ident}.mp4"})
     planned = {"images": ["a"], "motion": [None], "scene_starts": [0], "talking": "mouth", "revisions": [0]}
@@ -463,7 +463,7 @@ def test_a_shot_edit_follows_who_holds_what_and_accepts_looks(story_folder):
 def test_known_faces_go_through_the_cover_crop(monkeypatch, tmp_path):
     from PIL import Image
 
-    from app.pipeline import visuals
+    from app.create import visuals
 
     monkeypatch.setattr(visuals, "image_path", lambda ident: tmp_path / f"{ident}.png")
     Image.new("RGB", (768, 1024)).save(tmp_path / "s.png")  # 3:4 still → 9:16 cut loses its sides
@@ -477,7 +477,7 @@ def test_known_faces_go_through_the_cover_crop(monkeypatch, tmp_path):
 
 def test_a_failed_final_render_keeps_its_finished_shots_for_the_retry(story_folder, monkeypatch, tmp_path):
     """The final render dies after the S2V shots and one LTX shot: the retry renders only what was missing."""
-    from app.pipeline import animate, broll, script_short, talking
+    from app.create import animate, broll, script_short, talking
 
     folder, calls = story_folder
     library = tmp_path / "broll"
@@ -594,7 +594,7 @@ def test_key_lines_get_the_voice_driven_render_the_rest_painted_mouths(monkeypat
 
 
 def test_key_lines_cost_a_fraction_of_all_voice_driven(tmp_path, monkeypatch):
-    from app.pipeline import talking
+    from app.create import talking
 
     monkeypatch.setattr(talking, "setup", lambda: None)
     every = story_job.estimate(20, 2, "s2v", "ltx", root=tmp_path)

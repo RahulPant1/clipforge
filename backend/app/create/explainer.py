@@ -19,8 +19,9 @@ from tempfile import TemporaryDirectory
 from PIL import Image, ImageDraw
 
 from ..config import settings
-from . import diagrams, emoji
-from .fonts import pil_font
+from ..pipeline import emoji
+from ..pipeline.fonts import pil_font
+from . import diagrams
 
 FPS = 24
 BOARD = (250, 250, 247)
@@ -289,10 +290,10 @@ def make(text: str, voice: str, output: Path, llm, *, landscape: bool = True, re
 
 
 def main(argv=None) -> int:
-    """python -m app.pipeline.explainer script.txt --voice kokoro:af_heart --out data/explainers/x.mp4"""
+    """python -m app.create.explainer script.txt --voice kokoro:af_heart --out data/explainers/x.mp4"""
     import argparse
 
-    from .llm import OllamaClient
+    from ..pipeline.llm import OllamaClient
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("script", type=Path, help="narration text file (one beat per sentence)")

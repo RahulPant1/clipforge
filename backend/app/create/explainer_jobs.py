@@ -190,8 +190,8 @@ def _default_make(text: str, voice: str, output: Path, landscape: bool, progress
     voice.wav (the narration) and segments/ (one drawn video per section)."""
     import shutil
 
+    from ..pipeline.llm import OllamaClient
     from . import whiteboard
-    from .llm import OllamaClient
 
     llm = OllamaClient(model=settings.story_model or None)
     folder = output.parent

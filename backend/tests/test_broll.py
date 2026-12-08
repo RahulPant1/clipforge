@@ -5,8 +5,9 @@ from io import BytesIO
 import numpy as np
 import pytest
 
+from app.create import broll
 from app.models import BrollPlacement, Clip, RenderOptions
-from app.pipeline import broll, render
+from app.pipeline import render
 from tests.conftest import api_routes
 
 pytestmark = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")

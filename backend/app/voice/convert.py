@@ -95,7 +95,7 @@ def _run(job: dict, work: Path) -> dict:
 
 
 def _loudness(path: Path) -> float | None:
-    from ..pipeline import shot_qa
+    from ..create import shot_qa
 
     try:
         return shot_qa.loudness(path)[0]

@@ -8,10 +8,10 @@ from fastapi import APIRouter, Body, HTTPException, Query
 from .. import parts
 from ..activity import activity, attention
 from ..config import settings
-from ..create import recommend as recommend_format
+from ..create import cast
+from ..create.idea import recommend as recommend_format
 from ..files import atomic_output
 from ..jobs import GPU_LOCK
-from ..pipeline import cast
 from .deps import Services
 
 

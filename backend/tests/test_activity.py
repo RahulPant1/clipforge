@@ -53,7 +53,7 @@ def test_activity_api_lists_a_queued_story(monkeypatch, tmp_path):
     from fastapi.testclient import TestClient
 
     from app import main
-    from app.pipeline import story_job
+    from app.create import story_job
 
     monkeypatch.setattr(settings, "data_dir", tmp_path)
     gate = threading.Event()

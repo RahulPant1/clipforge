@@ -7,8 +7,8 @@ import pytest
 from PIL import Image
 
 from app.config import settings
+from app.create import cast, characters, composite, visuals
 from app.models import CastMember
-from app.pipeline import cast, characters, composite, visuals
 
 
 def photo_bytes(colour=(200, 160, 120), size=(600, 800)) -> bytes:
@@ -194,7 +194,7 @@ def test_talking_test_clip_carries_the_spoken_line(monkeypatch, tmp_path):
     """S2V clips are video only: the studio's test clip gets the line muxed in, so it can be judged by ear too."""
     import subprocess
 
-    from app.pipeline import broll, character_studio, composite, talking
+    from app.create import broll, character_studio, composite, talking
 
     monkeypatch.setattr(settings, "data_dir", tmp_path)
     member = CastMember(id="zed", name="Zed", kind="animated", description="x", design=True, voice="kokoro:af_heart",
@@ -238,7 +238,7 @@ def toon(top):
 def test_likeness_reads_skin_hair_and_top_colours(monkeypatch):
     from PIL import ImageDraw
 
-    from app.pipeline import identity
+    from app.create import identity
 
     monkeypatch.setattr(characters, "_faces", lambda image: [])  # cartoon face not found: the head square is used
     monkeypatch.setattr(identity, "similarity", lambda a, b: 0.5)

@@ -130,7 +130,8 @@ def _models() -> list[dict]:
 
 
 def _story() -> list[dict]:
-    from .pipeline import animate, comfy, expressions, parallax, talking
+    from .create import animate, expressions, parallax, talking
+    from .pipeline import comfy
 
     out = []
     images = comfy.status()["setup"]

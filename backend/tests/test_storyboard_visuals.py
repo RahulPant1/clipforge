@@ -7,8 +7,8 @@ import pytest
 from PIL import Image
 
 from app.config import settings
+from app.create import broll, storyboard, visuals
 from app.models import VisualPrompt
-from app.pipeline import broll, storyboard, visuals
 
 
 @pytest.mark.parametrize("starts", [[0, 2], [1, 2], [0, 0], [0, 3]])
@@ -90,9 +90,9 @@ def test_background_storyboard_persists_progress_and_retries_only_failures(monke
     import time
     from threading import Event
 
+    from app.create import script_short
+    from app.create.storyboard_jobs import StoryboardJobs
     from app.models import ScriptShortDraft
-    from app.pipeline import script_short
-    from app.pipeline.storyboard_jobs import StoryboardJobs
 
     monkeypatch.setattr(settings, "data_dir", tmp_path)
     draft = script_short.save_draft(ScriptShortDraft(
@@ -142,8 +142,8 @@ def test_background_storyboard_persists_progress_and_retries_only_failures(monke
 
 
 def test_theme_matching_reuses_assets_and_leaves_misses(monkeypatch, tmp_path):
+    from app.create import themes
     from app.models import ThemeAsset, ThemeMatchRequest
-    from app.pipeline import themes
 
     monkeypatch.setattr(settings, "data_dir", tmp_path)
     monkeypatch.setattr(settings, "broll_dir", None)
@@ -285,8 +285,8 @@ def test_face_pass_repaints_each_face_from_its_own_portrait(monkeypatch, tmp_pat
 
     from PIL import Image
 
+    from app.create import face_id
     from app.models import FaceRef
-    from app.pipeline import face_id
 
     monkeypatch.setattr(settings, "data_dir", tmp_path)
     visuals._root().mkdir(parents=True)
@@ -316,7 +316,7 @@ def test_face_pass_repaints_each_face_from_its_own_portrait(monkeypatch, tmp_pat
 def test_faces_are_matched_to_characters_by_clothing_not_screen_side(tmp_path):
     from PIL import Image, ImageDraw
 
-    from app.pipeline import face_id
+    from app.create import face_id
 
     scene = Image.new("RGB", (768, 1024), (200, 200, 200))
     draw = ImageDraw.Draw(scene)

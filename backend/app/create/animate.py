@@ -27,7 +27,8 @@ from PIL import Image
 
 from ..config import settings
 from ..files import atomic_output
-from . import broll, comfy, visuals
+from ..pipeline import comfy
+from . import broll, visuals
 
 log = logging.getLogger(__name__)
 

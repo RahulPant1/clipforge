@@ -730,7 +730,7 @@ def test_source_comparison_audio_uses_source_timestamps(tmp_path):
 
 
 def test_narration_comparison_flags_numbers_and_omissions():
-    from app.pipeline import narration_review
+    from app.create import narration_review
 
     assert narration_review.compare("Three small clips.", "3 small clips") == []
     assert narration_review.compare("Use sequel for these examples.", "Use sequel for these examples") == []

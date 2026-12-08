@@ -15,7 +15,7 @@ end-guided ones 0.83-0.93; motion 0.1 read as a still image and 4.6 as drift; a 
 scdet change inside its scene. A check that cannot run (no reference, no face, no landmarks) reports
 `passed: None` and never fails the shot.
 
-    python -m app.pipeline.shot_qa cut.mp4 --boundaries 0,4.83,7.67 --kinds wide,speaking,reaction
+    python -m app.create.shot_qa cut.mp4 --boundaries 0,4.83,7.67 --kinds wide,speaking,reaction
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ import tempfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from . import presets
+from ..pipeline import presets
 
 log = logging.getLogger(__name__)
 
@@ -190,7 +190,7 @@ EDGE_GUARD = 0.06  # seconds sampled inside each end of a shot: a seek to 91/24 
 
 
 def _faces(video: Path, start: float, end: float):
-    from .reframe import get_detector, sample_faces
+    from ..pipeline.reframe import get_detector, sample_faces
 
     if end - start > 3 * EDGE_GUARD:
         start, end = start + EDGE_GUARD, end - EDGE_GUARD

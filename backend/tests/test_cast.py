@@ -4,8 +4,8 @@ import uuid
 import pytest
 from PIL import Image
 
+from app.create import cast, visuals
 from app.models import CastMember
-from app.pipeline import cast, visuals
 
 
 @pytest.fixture

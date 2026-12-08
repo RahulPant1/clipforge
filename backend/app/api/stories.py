@@ -6,6 +6,9 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse
 
 from ..config import settings
+from ..create import cast, expressions, series, shots, story, storyboard
+from ..create.story_job import StoryOptions
+from ..create.story_job import preset as story_preset
 from ..models import (
     CastMember,
     SeriesRequest,
@@ -16,10 +19,7 @@ from ..models import (
     StoryRequest,
     StoryScheduleRequest,
 )
-from ..pipeline import cast, expressions, series, shots, story, storyboard
 from ..pipeline.llm import OllamaClient
-from ..pipeline.story_job import StoryOptions
-from ..pipeline.story_job import preset as story_preset
 from .deps import Services
 
 
@@ -89,8 +89,8 @@ def router(s: Services) -> APIRouter:
                        music: bool = True, expressive: bool = False, draft: bool = False,
                        quality: str | None = None) -> dict:
         """How long a story will take on this machine (story_job.estimate, from past stories' timings)."""
-        from ..pipeline import story as story_mod
-        from ..pipeline import story_job
+        from ..create import story as story_mod
+        from ..create import story_job
 
         if quality:
             try:
@@ -105,7 +105,7 @@ def router(s: Services) -> APIRouter:
 
     @router.get("/api/story-templates")
     def story_templates() -> dict:
-        from ..pipeline import talking
+        from ..create import talking
 
         return {"items": series.templates(), "s2v": talking.setup()}  # s2v: None = voice-driven shots available
 
@@ -132,7 +132,7 @@ def router(s: Services) -> APIRouter:
 
     @router.get("/api/stories")
     def list_stories() -> dict:
-        from ..pipeline import foley, looks
+        from ..create import foley, looks
 
         return {"items": story_jobs.list(), "sounds": foley.CHOOSABLE if foley.available() else [],
                 "expressions": [] if expressions.available() else expressions.presets(),

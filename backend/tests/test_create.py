@@ -1,8 +1,8 @@
 """Start from an idea: format recommendation (create.py) and story quality presets."""
 import pytest
 
-from app.create import recommend
-from app.pipeline import story_job
+from app.create import story_job
+from app.create.idea import recommend
 
 CAST = [{"id": "zara", "name": "Zara"}, {"id": "tiko", "name": "Tiko"}, {"id": "asha", "name": "Asha Rao"}]
 

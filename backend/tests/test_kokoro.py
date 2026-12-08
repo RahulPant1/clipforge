@@ -50,7 +50,7 @@ class Translator:
 
 
 def test_only_hindi_voiced_lines_are_put_into_hindi_one_sentence_each():
-    from app.pipeline import story
+    from app.create import story
 
     members = [_member("dadi", "kokoro:hf_beta"), _member("zara", "kokoro:af_heart")]
     result = {"text": "I never forget a pill.\nThen who reminds you?\nMy son.", "speakers": ["dadi", "zara", "dadi"],
@@ -78,13 +78,13 @@ def test_hinglish_captions_spell_english_words_the_english_way():
         " phone", " app,", " beta.", ' "customer?"', " OK"]
     assert hinglish.caption_word(" डाडीकेयर!", {"डाडीकेयर": "DadiCare"}) == " DadiCare!"
     assert hinglish.caption_word(" पास") == " paas"  # also a Hindi word ("near"): never turned into "pass"
-    from app.pipeline import story
+    from app.create import story
 
     assert story._one_sentence("मुन्ना (दादी से): आप कभी नहीं भूलतीं।") == "आप कभी नहीं भूलतीं।"
 
 
 def test_no_hindi_voice_means_no_translation_call():
-    from app.pipeline import story
+    from app.create import story
 
     llm = Translator({"lines": []})
     result = {"text": "Hi.", "speakers": ["zara"], "pauses": {}, "seconds": 1.0, "words": 1}
@@ -97,7 +97,7 @@ def test_story_captions_hindi_lines_in_hinglish_unless_asked(story_folder):  # n
 
     import pytest
 
-    from app.pipeline import story_job
+    from app.create import story_job
 
     assert story_job.caption_script({"text": "Hi."}) == "as_written"  # nothing Hindi: the cut key is unchanged
     assert story_job.caption_script({"text": "अरे बेटा।"}) == "latin"
@@ -111,8 +111,8 @@ def test_story_captions_hindi_lines_in_hinglish_unless_asked(story_folder):  # n
 
 
 def test_a_shot_written_as_the_same_place_stays_on_the_set_before():
+    from app.create import story
     from app.models import Shot
-    from app.pipeline import story
 
     plan = [Shot(kind="wide", location="a kitchen"), Shot(kind="close_up", location="same"),
             Shot(kind="close_up", location="Same as before."), Shot(kind="close_up", location=""),

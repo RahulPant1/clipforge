@@ -24,7 +24,7 @@ _lock = Lock()
 
 
 def templates() -> list[dict]:
-    path = Path(__file__).resolve().parents[1] / "story_templates.json"
+    path = Path(__file__).resolve().parent / "story_templates.json"
     return json.loads(path.read_text(encoding="utf-8"))["templates"]
 
 

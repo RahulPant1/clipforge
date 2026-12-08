@@ -17,10 +17,11 @@ from typing import Any
 from fastapi import HTTPException
 
 from ..activity import Queue
+from ..create import narration_review
 from ..jobs import GPU_LOCK, JobStore, Worker
 from ..library import Library
 from ..models import Clip, DubScript, Job, JobStatus, Segment
-from ..pipeline import inserts, narration_review, source_archive
+from ..pipeline import inserts, source_archive
 from ..voice import dub, tts
 from ..watch import Watcher
 

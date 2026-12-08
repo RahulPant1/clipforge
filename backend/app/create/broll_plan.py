@@ -6,8 +6,9 @@ from pathlib import Path
 
 from ..config import settings
 from ..files import atomic_output
-from . import broll, scenes, script_short
-from .llm import LLM
+from ..pipeline import scenes
+from ..pipeline.llm import LLM
+from . import broll, script_short
 
 
 def _describe(key: str, path: Path, llm: LLM) -> str:

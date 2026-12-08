@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path.cwd()))
-from app.pipeline.story_job import StoryOptions, make  # noqa: E402
+from app.create.story_job import StoryOptions, make  # noqa: E402
 
 
 def main():

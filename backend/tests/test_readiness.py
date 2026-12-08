@@ -3,7 +3,8 @@ from fastapi.testclient import TestClient
 
 from app import readiness
 from app.config import settings
-from app.pipeline import comfy, talking
+from app.create import talking
+from app.pipeline import comfy
 from app.voice import kokoro
 
 

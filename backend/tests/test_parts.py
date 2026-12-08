@@ -53,7 +53,7 @@ def test_api_switches_parts_and_filters_needs_you_and_ready(monkeypatch):
 
 
 def test_clocks_pause_while_their_part_is_off(tmp_path):
-    from app.pipeline.story_job import StoryJobs
+    from app.create.story_job import StoryJobs
     from app.watch import Watcher
 
     folder = tmp_path / "watched"

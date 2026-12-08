@@ -3,8 +3,8 @@
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 
+from ..create.explainer_jobs import draft_script
 from ..models import ExplainerEditRequest, ExplainerRequest, ExplainerScriptRequest
-from ..pipeline.explainer_jobs import draft_script
 from .deps import Services
 
 

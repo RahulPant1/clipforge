@@ -10,6 +10,7 @@ from typing import BinaryIO
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 
+from ..create import broll
 from ..jobs import GPU_LOCK
 from ..models import (
     BrollPlacement,
@@ -25,7 +26,7 @@ from ..models import (
     NarrationOptions,
     NarrationQueue,
 )
-from ..pipeline import broll, scenes
+from ..pipeline import scenes
 from ..pipeline.content import clip_text
 from ..pipeline.reframe import visible_speaker_turns
 from ..pipeline.render import render_clip

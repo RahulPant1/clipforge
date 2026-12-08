@@ -717,7 +717,7 @@ Gemma (cast --describe), and the whole design-character pipeline (composite.py, 
   (explainer.plan + a keyword per heading + the last line a takeaway), 9 (narration only), 10 (no per-section edits).
   Hand: FLUX take 2 of 4 (seed 901, chosen by eye: wrist from the bottom right, tip clear), cut out from its white
   board, grey drop shadow kept as a soft see-through shadow, arm extruded past the image edge, tip = the marker's far
-  end along its own axis (`python -m app.pipeline.whiteboard --build-hand`; registry: whiteboard-hand). Strokes: any
+  end along its own axis (`python -m app.create.whiteboard --build-hand`; registry: whiteboard-hand). Strokes: any
   ink mask → skimage skeleton → ordered pen paths → each ink pixel revealed when the pen passes its nearest centre-line
   point, so thick glyphs and outlines draw AS the marker moves. Handwriting = Patrick Hand (OFL, data/fonts). Icons:
   outline traced from the emoji's silhouette + its own colour edges, colour fades in under it. Measured: a 24 s, 7-beat

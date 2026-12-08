@@ -33,9 +33,9 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from ..config import settings
+from ..create import narration_review
 from ..files import atomic_output
 from ..models import Clip, DubLine, DubScript, PronunciationDictionary, Segment, Word
-from ..pipeline import narration_review
 from ..pipeline.jumpcut import clip_words
 from . import tts
 

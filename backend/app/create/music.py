@@ -8,8 +8,8 @@ from tempfile import TemporaryDirectory
 
 from ..config import settings
 from ..files import atomic_output
-from . import sfx
-from .llm import LLM
+from ..pipeline import sfx
+from ..pipeline.llm import LLM
 
 MAX_DURATION = 30
 

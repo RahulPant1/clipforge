@@ -6,10 +6,11 @@ from dataclasses import replace
 from pathlib import Path
 
 from ..config import settings
+from ..create import broll
 from ..files import atomic_output
 from ..models import BrandKit, Clip, RenderOptions, Segment
 from ..voice import ambience, dub
-from . import brand, broll, emoji, insert_render, inserts, levels, sfx
+from . import brand, emoji, insert_render, inserts, levels, sfx
 from .captions import _text as caption_text
 from .captions import build_ass, build_hook_ass, build_srt, chunk_words, text_scale
 from .fonts import font_for, fontsdir_option

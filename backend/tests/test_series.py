@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.config import settings
-from app.pipeline import series, story
+from app.create import series, story
 
 SOLO = {"title": "POV: your robot friend", "lines": [{"speaker": "bolt", "text": f"Line number {i} for you."}
                                                       for i in range(8)],
@@ -67,8 +67,8 @@ def test_series_remembers_episodes_sets_and_theme(monkeypatch, tmp_path):
 
 
 def test_api_formats_series_and_cast_rules(monkeypatch, tmp_path):
+    from app.create import story_job
     from app.main import create_app
-    from app.pipeline import story_job
 
     monkeypatch.setattr(settings, "data_dir", tmp_path)
     monkeypatch.setattr(story_job, "make", lambda *a, **k: {"title": "x"})

@@ -6,8 +6,8 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from pydantic import ValidationError
 
+from app.create import cast, shots, visuals
 from app.models import Shot, StoryboardScene
-from app.pipeline import cast, shots, visuals
 
 
 def image() -> str:
@@ -100,9 +100,9 @@ def test_api_lists_cast_and_checks_a_plan(monkeypatch):
 def test_storyboard_job_uses_the_shot_and_the_cast_portrait(monkeypatch):
     import time
 
+    from app.create import script_short
+    from app.create.storyboard_jobs import StoryboardJobs
     from app.models import ScriptShortDraft
-    from app.pipeline import script_short
-    from app.pipeline.storyboard_jobs import StoryboardJobs
 
     portrait = image()
     monkeypatch.setattr(cast, "reference", lambda ids: portrait if ids else None)
@@ -153,7 +153,7 @@ def test_portraits_cover_human_cast_with_references(monkeypatch):
 
 
 def test_judge_combines_cast_face_and_eyeline(monkeypatch):
-    from app.pipeline import face_id
+    from app.create import face_id
 
     still = image()
     portrait = image()
@@ -191,7 +191,7 @@ def test_two_shot_sends_one_face_reference_per_person_in_screen_order(monkeypatc
 
 
 def test_ai_motion_shots_get_their_own_motion_bands():
-    from app.pipeline import shot_qa
+    from app.create import shot_qa
 
     talking = Shot(kind="close_up", cast=["asha"], speaker="asha", render="ltx")
     assert shots.qa_kind(talking) == "ai_speaking"
@@ -213,9 +213,9 @@ def test_storyboard_scenes_with_design_characters_are_composed_on_a_shared_set(m
     generations of the same draft; other scenes keep text-to-image."""
     import time
 
+    from app.create import composite, script_short
+    from app.create.storyboard_jobs import StoryboardJobs
     from app.models import ScriptShortDraft
-    from app.pipeline import composite, script_short
-    from app.pipeline.storyboard_jobs import StoryboardJobs
 
     draft = script_short.save_draft(ScriptShortDraft(storyboard=[
         {"line": 0, "prompt": "Zara in her workshop",

@@ -1,6 +1,6 @@
 """Shot coverage: long scenes are split at line starts and covered like an editor would (pure)."""
+from app.create import coverage
 from app.models import Shot
-from app.pipeline import coverage
 
 
 def spans(lengths, gap=0.5):
@@ -67,7 +67,7 @@ def test_an_opening_wide_keeps_the_lead_in_and_the_first_speaker_talks_on_screen
 
 
 def test_script_short_cuts_to_the_speaker_when_line_0_starts():
-    from app.pipeline import script_short
+    from app.create import script_short
 
     narration = {"lines": [{"start": 1.5, "end": 2.5}, {"start": 3.0, "end": 4.0}], "duration": 4.2}
     assert script_short._scene_frames(narration, 3, [0, 0, 1]) == [0, 36, 72, 101]

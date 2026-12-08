@@ -24,8 +24,8 @@ from pydantic import BaseModel, Field, ValidationError
 
 from ..config import settings
 from ..models import Shot
+from ..pipeline.llm import LLM
 from . import cast, shots
-from .llm import LLM
 from .script_short import script_lines
 
 log = logging.getLogger(__name__)

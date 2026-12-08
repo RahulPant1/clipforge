@@ -1,7 +1,8 @@
 """Every short at one loudness (levels.py): fixed gain + limiter on the audio, video untouched."""
 import subprocess
 
-from app.pipeline import levels, shot_qa
+from app.create import shot_qa
+from app.pipeline import levels
 
 
 def test_gain_rules():

@@ -18,7 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path.cwd()))
 from app.config import settings  # noqa: E402
-from app.pipeline import explainer, story_job  # noqa: E402
+from app.create import explainer, story_job  # noqa: E402
 from app.pipeline.llm import OllamaClient  # noqa: E402
 
 BRIEFS = Path(__file__).with_name("briefs.json")

@@ -4,7 +4,7 @@ import subprocess
 import numpy as np
 from PIL import Image, ImageDraw
 
-from app.pipeline import textcheck
+from app.create import textcheck
 
 
 def fake_detector(monkeypatch):

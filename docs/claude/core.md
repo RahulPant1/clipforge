@@ -36,11 +36,6 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         in that module; two or more → deps. New area = new module + add it to main.AREAS
                         (test_api_layout: every module mounted, no route shadowed by an earlier router). FastAPI
                         0.165 keeps included routers as objects in app.routes: tests use conftest.api_routes(app)
-  app/create.py         "Start from an idea": recommend(brief, members) = rules, no model → story (names a cast member
-                        or STORY words) | explainer (EXPLAIN words) | studio, + why + named cast. GET /api/create/
-                        recommend → IdeaStart.jsx → the screen opens with seed {brief, cast} (App clears it on navigate).
-                        Story Quality = story_job.PRESETS fast|balanced|best (StoryJobRequest.quality overrides motion/
-                        talking/draft; Custom in the form shows them). docs/configuration.md: 17 common + Advanced
   app/parts.py          the four PARTS clips | create | voice | social (+ shared core). data/parts.json {"off": [...]}, no
                         file = all on, ≥ 1 stays on. Off = hidden in the UI; GET /api/activity drops its attention items
                         (KIND_PART) and scheduled edits, GET /api/system/check its readiness checks (AREA_PART; "machine"

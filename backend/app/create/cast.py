@@ -7,9 +7,9 @@ a head-and-shoulders portrait and a full-body view on a plain background, from a
 the same person. shot_prompt() puts the style and each featured character's description into a shot prompt;
 reference() hands the portrait to visuals as the img2img reference for that shot.
 
-    python -m app.pipeline.cast --build            # references for every cast member that has none
-    python -m app.pipeline.cast --build asha bolt  # (re)build these
-    python -m app.pipeline.cast --sheet cast.jpg   # labelled contact sheet of the portraits
+    python -m app.create.cast --build            # references for every cast member that has none
+    python -m app.create.cast --build asha bolt  # (re)build these
+    python -m app.create.cast --sheet cast.jpg   # labelled contact sheet of the portraits
 """
 import argparse
 import json
@@ -21,7 +21,7 @@ from ..files import atomic_output
 from ..models import CastMember, VisualPrompt
 from . import visuals
 
-STARTER = Path(__file__).resolve().parents[1] / "cast_starter.json"
+STARTER = Path(__file__).resolve().parent / "cast_starter.json"
 VIEWS = (
     ("portrait", "character reference portrait, head and shoulders, three-quarter view, looking at the camera, "
                  "neutral expression"),
@@ -189,7 +189,8 @@ def outfit_reference(member: CastMember) -> str | None:
     import cv2
     from PIL import Image
 
-    from . import cutout, face_id
+    from ..pipeline import cutout
+    from . import face_id
 
     if not member.images:
         return None
@@ -275,7 +276,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.build is not None:
         build(args.build or None, progress=lambda m: print(f"built {m.id}: {m.images}", flush=True))
     if args.describe is not None:
-        from .llm import OllamaClient
+        from ..pipeline.llm import OllamaClient
 
         llm = OllamaClient()
         try:

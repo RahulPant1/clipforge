@@ -1,8 +1,9 @@
 """Captions move off faces per scene (caption_layout + build_ass placements + per-shot QA bands)."""
 import pytest
 
+from app.create import caption_layout, shot_qa
 from app.models import Word
-from app.pipeline import caption_layout, captions, shot_qa
+from app.pipeline import captions
 
 CLOSE_UP = (0.35, 0.15, 0.65, 0.75)  # Spare Key close-up: face down to 75 % of the frame height
 HIGH_FACE = (0.4, 0.1, 0.6, 0.4)

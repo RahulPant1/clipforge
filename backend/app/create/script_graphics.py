@@ -2,9 +2,9 @@
 from dataclasses import replace
 
 from ..models import ScriptGraphic
-from . import brand, captions
-from .fonts import font_for, strip_emoji
-from .presets import get_preset
+from ..pipeline import brand, captions
+from ..pipeline.fonts import font_for, strip_emoji
+from ..pipeline.presets import get_preset
 
 _X = {"left": 230, "center": 540, "right": 850}
 _Y = {"top": 380, "middle": 890, "bottom": 1320}

@@ -12,7 +12,8 @@ from PIL import Image, ImageOps
 from ..config import settings
 from ..files import atomic_output
 from ..models import SceneMotion, StudioAspect, VisualPrompt
-from . import broll, comfy
+from ..pipeline import comfy
+from . import broll
 
 WIDTH, HEIGHT = 768, 1024
 _ID = re.compile(r"[0-9a-f]{32}")

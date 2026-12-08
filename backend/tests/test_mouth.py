@@ -1,7 +1,7 @@
 """Talking mouths: loudness gated to the speaker's lines, jaw drop below the mouth line only, tracking guards."""
 import numpy as np
 
-from app.pipeline import mouth
+from app.create import mouth
 
 
 def test_envelope_opens_only_inside_the_speakers_lines():

@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from ..config import settings
 from ..models import StoryboardScene
-from .llm import LLM
+from ..pipeline.llm import LLM
 from .script_short import script_lines
 
 

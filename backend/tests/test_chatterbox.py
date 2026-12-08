@@ -5,7 +5,7 @@ import subprocess
 import pytest
 
 from app.config import settings
-from app.pipeline import script_short
+from app.create import script_short
 from app.voice import chatterbox
 
 

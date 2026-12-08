@@ -7,7 +7,7 @@ import pytest
 from PIL import Image, ImageDraw
 
 from app.config import settings
-from app.pipeline import explainer, explainer_jobs, whiteboard
+from app.create import explainer, explainer_jobs, whiteboard
 
 
 def hand_photo() -> Image.Image:
@@ -161,7 +161,7 @@ def test_explainer_api_runs_a_job(monkeypatch, tmp_path):
 
 
 def test_diagrams_are_validated_and_never_show_unsaid_numbers():
-    from app.pipeline import diagrams
+    from app.create import diagrams
 
     said = "Indexes find one row among 3 million in 2 steps."
     assert diagrams.validate({"type": "flow", "items": ["Only one"]}, said) is None  # a flow needs 2+ steps
@@ -196,7 +196,7 @@ def test_every_diagram_draws_inside_the_board_with_few_pieces():
 
 
 def test_flow_labels_share_one_size():
-    from app.pipeline import diagrams
+    from app.create import diagrams
 
     short, long = "Ask", "DBMS checks every access rule"
     size = diagrams.group_size([short, long], 180, 64)

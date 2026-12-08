@@ -11,8 +11,8 @@ import numpy as np
 import pytest
 
 from app.config import settings
+from app.create import caption_layout, script_short, shot_qa
 from app.models import ScriptNarrationRequest, ScriptShortRequest, Shot
-from app.pipeline import caption_layout, script_short, shot_qa
 from app.voice import dub, kokoro, tts
 
 pytestmark = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")

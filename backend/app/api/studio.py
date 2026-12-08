@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, Response
 
 from ..config import settings
+from ..create import animate, broll_plan, music, narration_review, script_short, storyboard, studio, themes, visuals
 from ..models import (
     Job,
     RestoreScriptTake,
@@ -33,19 +34,7 @@ from ..models import (
     ToShortsRequest,
     VisualBatch,
 )
-from ..pipeline import (
-    animate,
-    broll_plan,
-    comfy,
-    music,
-    narration_review,
-    script_short,
-    sfx,
-    storyboard,
-    studio,
-    themes,
-    visuals,
-)
+from ..pipeline import comfy, sfx
 from ..voice import chatterbox, kokoro
 from .deps import Services
 

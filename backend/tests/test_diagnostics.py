@@ -29,7 +29,7 @@ def test_a_story_report_has_its_json_and_log_lines_but_no_media(tmp_path, monkey
     (folder / "transcript.json").write_text("{}")
     (folder / "short.mp4").write_bytes(b"video")
     (folder / "shot-1.png").write_bytes(b"still")
-    log = logging.getLogger("app.pipeline.story_job")
+    log = logging.getLogger("app.create.story_job")
     log.info("Other story zz9 started")
     try:
         raise RuntimeError("ComfyUI went away")

@@ -69,7 +69,7 @@ def _caption_setup(clip: Clip) -> tuple[str, str] | None:
 
 def check_short(job_dir: Path, clip: Clip) -> dict:
     """{"loudness"?, "true_peak"?, "captions"?: {value, passed, ...}, "passed"}; unmeasurable checks are left out."""
-    from . import caption_layout, shot_qa
+    from ..create import caption_layout, shot_qa
 
     video = job_dir / (clip.file or "")
     checks: dict = {}

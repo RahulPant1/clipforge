@@ -2,8 +2,8 @@
 import numpy as np
 from PIL import Image, ImageDraw
 
+from app.create import looks
 from app.models import Shot
-from app.pipeline import looks
 
 NAMES = {"zara": "Zara", "tiko": "Tiko"}
 

@@ -1,8 +1,8 @@
 """Story planner: Gemma's dialogue + shot list repaired by rule (fake model, no Ollama)."""
 import pytest
 
+from app.create import cast, story
 from app.models import Shot
-from app.pipeline import cast, story
 
 RAW = {
     "title": "The sticky note",
@@ -205,7 +205,7 @@ def test_the_brief_ending_object_is_shown_and_held_in_the_last_shot():
     last = result["shots"][-1]
     assert last["props"] == ["the cake"]  # the story's own phrase for it
     assert last["action"].endswith("Tiko holds the cake")
-    from app.pipeline import looks
+    from app.create import looks
 
     assert looks.held(Shot.model_validate(last), {"zara": "Zara", "tiko": "Tiko"}) == {"tiko": "the cake"}
     again = story.ensure_ending(result, ending, brief, ["zara", "tiko"])  # already held: not said twice
@@ -216,7 +216,7 @@ def test_the_brief_ending_object_is_shown_and_held_in_the_last_shot():
 
 
 def test_moods_follow_the_split_lines_and_become_shot_faces():
-    from app.pipeline import expressions
+    from app.create import expressions
 
     raw = {**RAW, "lines": [{"speaker": "asha", "text": "Wait. Is that your password?", "mood": "surprised"},
                             {"speaker": "kabir", "text": "Obviously.", "mood": "wink"},
@@ -256,7 +256,7 @@ def test_the_estimate_matches_the_measured_story():
 
 
 def test_a_draft_over_the_length_is_cut_with_a_line_count(monkeypatch):
-    from app.pipeline import visuals
+    from app.create import visuals
 
     # build() keeps two-shots (and their lead-in) only with the face adapter installed: pin it, as CI has none
     monkeypatch.setattr(visuals, "identity_setup", lambda: "not installed")
@@ -331,7 +331,7 @@ def test_the_ending_survives_coverage():
     ending = {"object": "the lopsided cake", "event": "Tiko proudly holds up the lopsided cake"}
     names = {"zara": "Zara", "tiko": "Tiko"}
     out = story.show_ending(plan, ending, brief, names)
-    from app.pipeline import looks
+    from app.create import looks
 
     assert out[0] is plan[0]  # outside the last two shots
     assert [looks.held(shot, names) for shot in out[1:]] == [{"tiko": cake}, {"tiko": cake}]
@@ -372,7 +372,7 @@ def test_the_ending_comes_from_the_brief_when_the_checker_gives_no_object():
              "laughs, and Tiko proudly holds up the lopsided cake.")
     names = {"zara": "Zara", "tiko": "Tiko"}  # Zara is named first: the holder is the one before the verb
     out = story.show_ending(plan, {"object": "", "event": "ending_object"}, brief, names)
-    from app.pipeline import looks
+    from app.create import looks
 
     assert looks.held(out[1], names) == {"tiko": cake} and out[0] is plan[0]
 
@@ -380,7 +380,7 @@ def test_the_ending_comes_from_the_brief_when_the_checker_gives_no_object():
 def test_a_short_draft_with_enough_lines_is_asked_for_fuller_lines(monkeypatch):
     """The cake drafts (2026-12-07): 9-10 lines of 3-4 words, estimated 16.5-18 s for 20, kept inside a ±3 s window
     and ran 14.8-17.3 s. Under the target by more than SHORT_SLACK → written again with N more (and fuller) lines."""
-    from app.pipeline import visuals
+    from app.create import visuals
 
     monkeypatch.setattr(visuals, "identity_setup", lambda: "not installed")
     terse = {**RAW, "lines": [{"speaker": "asha" if i % 2 else "kabir", "text": "You did it?"} for i in range(10)]}

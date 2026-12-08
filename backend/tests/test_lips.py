@@ -7,8 +7,8 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
+from app.create import broll, lips, mouth, script_short, story_job, visuals
 from app.models import Shot
-from app.pipeline import broll, lips, mouth, script_short, story_job, visuals
 
 
 def _still(path: Path) -> Image.Image:
@@ -201,7 +201,7 @@ def test_the_time_estimate_counts_quick_lips_only_when_they_run(tmp_path, monkey
     plain = story_job.estimate(20, 2, talking="mouth", motion="ltx", root=tmp_path, draft=True)
     monkeypatch.setattr(lips, "available", lambda: None)
     with_lips = story_job.estimate(20, 2, talking="mouth", motion="ltx", root=tmp_path, draft=True)
-    from app.pipeline import story
+    from app.create import story
 
     footage = (20 - story.ESTABLISH) * 0.8
     extra = (story_job.LIPS_START + story_job.LIPS_PER_SECOND * footage) / 60

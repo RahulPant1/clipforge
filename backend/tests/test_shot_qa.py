@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from app.pipeline import shot_qa
+from app.create import shot_qa
 
 pytestmark = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
 
@@ -97,7 +97,7 @@ def test_cli_reports_json_and_exit_code(clips, capsys):
 
 
 def test_cast_check_uses_face_identity(clips, monkeypatch):
-    from app.pipeline import face_id
+    from app.create import face_id
 
     monkeypatch.setattr(face_id, "cast_match", lambda video, start, end, cast: ({"asha": 0.62, "kabir": 0.21}, False))
     shot = checks(shot_qa.score_shot(clips["moving"], kind="any", cast={"asha": clips["reference"],

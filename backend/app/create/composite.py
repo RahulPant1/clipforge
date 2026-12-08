@@ -541,7 +541,7 @@ def _fit_head(piece: Image.Image, anchor: tuple, square: tuple | None, visible: 
 
 def people_share(picture: Image.Image) -> float:
     """Share of the picture rembg's human model calls a person (stylised characters count too)."""
-    from . import cutout
+    from ..pipeline import cutout
 
     small = picture.convert("RGB")
     small.thumbnail((512, 512))
@@ -680,7 +680,7 @@ def png_bytes(picture: Image.Image) -> bytes:
 
 
 def main(argv=None) -> int:
-    """python -m app.pipeline.composite --recrop-portraits [id ...]"""
+    """python -m app.create.composite --recrop-portraits [id ...]"""
     import argparse
     import json
 

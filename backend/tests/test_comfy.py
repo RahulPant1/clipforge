@@ -6,7 +6,8 @@ import json
 import pytest
 
 from app.config import settings
-from app.pipeline import animate, comfy, talking, visuals
+from app.create import animate, talking, visuals
+from app.pipeline import comfy
 
 NODES = comfy.load_nodes()
 

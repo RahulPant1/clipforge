@@ -783,7 +783,7 @@ ShotRender = Literal["still", "pan_zoom", "ltx", "footage", "lip_sync"]
 
 class Shot(BaseModel):
     """What one scene shows: framing, who is in it, who speaks, where they look, and what renders it.
-    Cast ids come from the cast bible (pipeline/cast.py); shots.py turns this into prompts and QA inputs."""
+    Cast ids come from the cast bible (app/create/cast.py); shots.py turns this into prompts and QA inputs."""
     kind: ShotKind = "insert"
     cast: list[str] = Field(default_factory=list, max_length=4)
     speaker: str | None = Field(None, max_length=40)

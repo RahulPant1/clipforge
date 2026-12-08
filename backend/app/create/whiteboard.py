@@ -28,7 +28,8 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from ..config import settings
-from . import emoji, explainer
+from ..pipeline import emoji
+from . import explainer
 
 log = logging.getLogger(__name__)
 
@@ -260,7 +261,7 @@ def _element(ink_rgba: np.ndarray, x: int, y: int, order: str, colour: np.ndarra
 
 
 def _font(size: int, mono: bool = False) -> ImageFont.FreeTypeFont:
-    from .fonts import pil_font
+    from ..pipeline.fonts import pil_font
 
     if mono:
         font = pil_font("DejaVu Sans Mono", size)
@@ -689,8 +690,8 @@ def make(text: str, voice: str, output: Path, llm, *, landscape: bool = True, pr
 
 
 def main(argv=None) -> int:
-    """python -m app.pipeline.whiteboard --build-hand [--image ID]
-       python -m app.pipeline.whiteboard script.txt --voice kokoro:af_heart --out data/explainers/x.mp4"""
+    """python -m app.create.whiteboard --build-hand [--image ID]
+       python -m app.create.whiteboard script.txt --voice kokoro:af_heart --out data/explainers/x.mp4"""
     import argparse
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -704,7 +705,7 @@ def main(argv=None) -> int:
     if args.build_hand:
         print(json.dumps(build_hand(args.image), indent=1))
     if args.script and args.out:
-        from .llm import OllamaClient
+        from ..pipeline.llm import OllamaClient
 
         llm = OllamaClient(model=settings.story_model or None)
         result = make(args.script.read_text(encoding="utf-8"), args.voice, args.out, llm, landscape=not args.portrait)

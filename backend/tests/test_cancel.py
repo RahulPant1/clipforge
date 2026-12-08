@@ -8,9 +8,10 @@ from fastapi.testclient import TestClient
 
 from app import activity, cancel
 from app.config import settings
+from app.create import story_job
 from app.jobs import JobStore, Worker
 from app.models import JobStatus, Stage
-from app.pipeline import comfy, story_job
+from app.pipeline import comfy
 
 
 def until(check, seconds=5.0):

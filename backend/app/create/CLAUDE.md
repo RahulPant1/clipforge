@@ -2,13 +2,26 @@
 
 Everything that GENERATES pictures, motion and talking shots (ComfyUI: FLUX, SDXL, LTX, Wan S2V; LivePortrait; design characters) plus the whiteboard explainer (CPU). Script → Short / Studio modules (script_short.py, studio.py, visuals.py, storyboard_jobs.py, broll.py) have no notes of their own yet: read their docstrings.
 
+Code: backend/app/create/ (this folder; moved from app/pipeline/ on 2026-12-08, idea.py was app/create.py), data
+files cast_starter.json and story_templates.json beside it, API areas app/api/stories.py, studio.py, explainers.py,
+characters.py; workers in backend/workers/ (expression, talk, depth) run in their own envs. BOUNDARY
+(tests/test_boundaries.py, PARTS["create"]): Create may import the core, Voice's public speech engines and the Clips
+modules listed in its "uses". Other parts may import only its public modules: cast, composite, expressions, face_id
+(Social's hosts), broll and caption_layout and shot_qa (Clips: B-roll in clips, Autopilot, levels), narration_review
+(Voice's dub). A new dependency = add it there on purpose.
+
 Module notes (moved from CLAUDE.md on 2026-12-07; keep them current when you change a module):
 
 ```
+    idea.py             "Start from an idea": recommend(brief, members) = rules, no model → story (names a cast member
+                        or STORY words) | explainer (EXPLAIN words) | studio, + why + named cast. GET /api/create/
+                        recommend → IdeaStart.jsx → the screen opens with seed {brief, cast} (App clears it on navigate).
+                        Story Quality = story_job.PRESETS fast|balanced|best (StoryJobRequest.quality overrides motion/
+                        talking/draft; Custom in the form shows them). docs/configuration.md: 17 common + Advanced
     shot_qa.py          automatic shot checks: identity (SSIM to the reference, last frame >= 0.8), motion band per
                         shot kind (frozen / chaotic), scdet jumps inside a shot, eyeline (median YuNet head turn, not
                         gaze), face share under the caption band (caption_band() mirrors presets.placement), loudness
-                        + true peak. score_cut(boundaries) → per-shot + overall JSON; `python -m app.pipeline.shot_qa`.
+                        + true peak. score_cut(boundaries) → per-shot + overall JSON; `python -m app.create.shot_qa`.
                         Unmeasurable checks report passed None and never fail. Thresholds from the Spare Key review
     caption_layout.py   Script → Short captions off faces: each rendered scene sampled at 2 fps (YuNet, faces ≥ 8 %
                         of the height) → first position in CANDIDATES (bottom → low (landscape only) → top → middle)
@@ -82,7 +95,7 @@ Module notes (moved from CLAUDE.md on 2026-12-07; keep them current when you cha
                         with a new seed (attempts); AI motion clips HOLD their last frame, never loop (_fill_mode)
     explainer.py        whiteboard explainer (the wa1 format, CPU only): story model plans a beat per narration line
                         (heading, 1-3 emoji icons, optional code) → Pillow frames (heading writes on, icons wipe in,
-                        code types, drawn marker pen) → MP4 with the levelled narration. python -m app.pipeline.explainer
+                        code types, drawn marker pen) → MP4 with the levelled narration. python -m app.create.explainer
                         Measured: 33 s DNS explainer in 30 s end to end, -15.9 LUFS
     whiteboard.py       hand-drawn explainer: a generated hand (data/whiteboard/hand.png, tip anchor) draws every beat
                         stroke by stroke (skeleton paths + order_map reveal), handwriting in Patrick Hand, emoji icons
@@ -235,7 +248,7 @@ Module notes (moved from CLAUDE.md on 2026-12-07; keep them current when you cha
                         visuals.upscale_existing: Real-ESRGAN x4 → half, no redraw; build_hires(), also at the end of
                         build_designs). Portraits (images[1], thumbnails + mouth marks) are crops of that sheet too: the
                         old img2img 0.3 portrait made close-ups less cute ("Rhyme Time") and aged/roughened photo-made
-                        characters (2026-12-04; `python -m app.pipeline.composite --recrop-portraits` re-crops old ones,
+                        characters (2026-12-04; `python -m app.create.composite --recrop-portraits` re-crops old ones,
                         old files kept). Mattes cached per sheet (_matte_of). story_job routes all-design
                         shots here, and so does Content Studio: storyboard_jobs sends scenes whose shot cast is all
                         design characters to shot_images (sets kept in the draft's image-job record across generations);

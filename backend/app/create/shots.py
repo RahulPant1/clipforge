@@ -167,7 +167,7 @@ def head_turn(image: Path) -> float | None:
     """Head turn of the largest face (+ = toward image-right, reframe.head_turn); None without landmarks."""
     import cv2
 
-    from .reframe import get_detector
+    from ..pipeline.reframe import get_detector
 
     frame = cv2.imread(str(image))
     if frame is None:

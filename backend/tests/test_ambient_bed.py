@@ -4,7 +4,7 @@ import wave
 import numpy as np
 import pytest
 
-from app.pipeline import ambient_bed
+from app.create import ambient_bed
 
 
 def read(path):

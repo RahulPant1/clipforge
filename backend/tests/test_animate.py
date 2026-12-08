@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from app.config import settings
-from app.pipeline import animate, broll, visuals
+from app.create import animate, broll, visuals
 
 
 def test_frame_counts_follow_each_engine():

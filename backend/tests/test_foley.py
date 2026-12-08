@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from app.config import settings
-from app.pipeline import foley, story_job
+from app.create import foley, story_job
 from tests.test_story_job import story_folder  # noqa: F401  (fixture)
 
 
@@ -68,8 +68,8 @@ def test_mix_adds_sounds_and_keeps_the_peak(tmp_path):
 
 
 def test_room_tone_carries_cues_without_shot_specs(monkeypatch, tmp_path):
+    from app.create import script_short
     from app.models import ScriptShortRequest, SoundCue
-    from app.pipeline import script_short
 
     request = ScriptShortRequest(text="One line here.", voice="kokoro:af_heart", assets=["a"],
                                  sound_cues=[SoundCue(t=0.3, cue="whir")])

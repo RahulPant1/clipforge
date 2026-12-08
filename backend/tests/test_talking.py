@@ -5,8 +5,8 @@ import numpy as np
 import pytest
 
 from app.config import settings
+from app.create import story_job, talking
 from app.models import Shot
-from app.pipeline import story_job, talking
 
 
 def test_graph_uses_the_distill_lora_at_cfg_1_and_the_voice():
@@ -75,7 +75,7 @@ def test_story_mode_falls_back_to_the_painted_mouth(monkeypatch):
 
 
 def test_speaking_shots_go_to_s2v_and_a_failed_one_falls_back(monkeypatch, tmp_path):
-    from app.pipeline import animate, script_short
+    from app.create import animate, script_short
 
     plan = [Shot(kind="two_shot", cast=["zara", "tiko"]), Shot(kind="close_up", cast=["zara"], speaker="zara"),
             Shot(kind="close_up", cast=["tiko"], speaker="tiko")]
@@ -117,7 +117,7 @@ def test_the_smaller_text_encoder_is_used_when_present(monkeypatch, tmp_path):
 
 def test_a_take_with_invented_text_is_rendered_again(monkeypatch, tmp_path, fake_comfy):
     """S2V drew fake subtitles under Tiko in Cake Chaos: a second take is made and the cleaner one kept."""
-    from app.pipeline import animate, visuals
+    from app.create import animate, visuals
 
     monkeypatch.setattr(talking, "setup", lambda: None)
     monkeypatch.setattr(visuals, "image_path", lambda ident: tmp_path / "still.png")

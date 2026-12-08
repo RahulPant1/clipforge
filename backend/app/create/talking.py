@@ -26,7 +26,8 @@ import numpy as np
 from PIL import Image
 
 from ..config import settings
-from . import animate, comfy, visuals
+from ..pipeline import comfy
+from . import animate, visuals
 
 log = logging.getLogger(__name__)
 

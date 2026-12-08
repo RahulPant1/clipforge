@@ -240,7 +240,7 @@ def sheet_source(person: dict) -> str | None:
     a still — the img2img source for the variants. None when only head shots exist (the body is then generated)."""
     import cv2
 
-    from . import cutout
+    from ..pipeline import cutout
 
     entry = body_photo(person)
     if entry is None:
@@ -336,7 +336,7 @@ def clean_sheet(image_id: str) -> str:
     they widened the cut-out and threw the portrait's head crop off-centre). Falls back to the take itself."""
     import cv2
 
-    from . import cutout
+    from ..pipeline import cutout
 
     with Image.open(visuals.image_path(image_id)) as picture:
         image = picture.convert("RGB")
@@ -459,7 +459,7 @@ def _face_square(picture: Image.Image, face: tuple[int, int, int, int], pad: flo
 def likeness(photo: Image.Image, photo_face: tuple[int, int, int, int], take: Image.Image) -> dict:
     """How much of the person a take keeps: "look" (DINOv2 similarity of the two face crops), "face" (SFace, None
     when a face is not found in both — cartoon faces often are not), and colour distances (ΔE, Lab) of skin, hair and
-    top. Measures, not a verdict: see characters.py in docs/claude/create.md for what the stand-in trial showed."""
+    top. Measures, not a verdict: see characters.py in app/create/CLAUDE.md for what the stand-in trial showed."""
     from . import face_id, identity
 
     found = take_face(take)

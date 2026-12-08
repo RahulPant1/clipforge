@@ -67,7 +67,7 @@ def _offline_defaults(monkeypatch, tmp_path):
     # covers / face pickers call the detector directly: never download YuNet in tests (Haar is built in)
     monkeypatch.setattr(reframe.FaceDetector, "_ensure_model", staticmethod(lambda model_dir: None))
     monkeypatch.setattr(reframe, "_detector", None)
-    from app.pipeline import face_id  # never download SFace in tests: the cast check reports "unmeasured"
+    from app.create import face_id  # never download SFace in tests: the cast check reports "unmeasured"
 
     monkeypatch.setattr(face_id, "_models", lambda: None)
     reframe._samples_cache.clear()
@@ -107,7 +107,7 @@ def _offline_defaults(monkeypatch, tmp_path):
     # never run the Chatterbox env's voice workers in tests (installed on the dev machine, absent in CI)
     monkeypatch.setattr(speakers, "available", lambda: False)
     monkeypatch.setattr(convert, "available", lambda: "Voice conversion is off in tests")
-    from app.pipeline import identity
+    from app.create import identity
 
     def _no_dinov2():  # never download DINOv2 in tests (test_identity fakes the session)
         raise RuntimeError("no DINOv2 in tests")

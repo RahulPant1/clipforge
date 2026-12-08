@@ -7,8 +7,8 @@ import pytest
 from PIL import Image
 
 from app.config import settings
+from app.create import character_studio, expressions, face_id, visuals
 from app.models import CastMember
-from app.pipeline import character_studio, expressions, face_id, visuals
 
 MEMBER = CastMember(id="zed", name="Zed", kind="animated", description="x", design=True, images=["a" * 32, "b" * 32],
                     mouth=[0.5, 0.6, 0.2])
@@ -99,8 +99,8 @@ def test_make_saves_each_expression_and_records_it(studio):
 def test_expressions_api(studio, monkeypatch):
     from fastapi.testclient import TestClient
 
+    from app.create import cast
     from app.main import create_app
-    from app.pipeline import cast
     from tests.test_characters import wait_task
 
     monkeypatch.setattr(cast, "get", lambda ident: MEMBER if ident == "zed" else (_ for _ in ()).throw(KeyError(ident)))

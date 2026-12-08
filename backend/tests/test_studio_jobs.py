@@ -5,8 +5,8 @@ import time
 from fastapi.testclient import TestClient
 
 from app.config import settings
+from app.create import script_short
 from app.main import create_app
-from app.pipeline import script_short
 
 
 class DraftModel:

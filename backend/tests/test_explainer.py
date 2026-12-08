@@ -5,7 +5,7 @@ import subprocess
 import numpy as np
 import pytest
 
-from app.pipeline import explainer
+from app.create import explainer
 
 
 class Planner:

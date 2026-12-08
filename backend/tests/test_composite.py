@@ -5,8 +5,8 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from app.config import settings
+from app.create import cast, composite, visuals
 from app.models import CastMember, Shot
-from app.pipeline import cast, composite, visuals
 
 
 def sheet(colour=(200, 80, 40)) -> Image.Image:

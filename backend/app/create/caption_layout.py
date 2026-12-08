@@ -30,7 +30,7 @@ def scene_faces(video: Path, sample_fps: float = SAMPLE_FPS) -> list[tuple[float
     """Face boxes (x0, y0, x1, y1 fractions) seen in the video, sampled every 1/sample_fps seconds."""
     import cv2
 
-    from .reframe import DETECT_WIDTH, get_detector
+    from ..pipeline.reframe import DETECT_WIDTH, get_detector
 
     detector = get_detector()
     capture = cv2.VideoCapture(str(video))

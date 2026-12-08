@@ -7,8 +7,8 @@ from pydantic import BaseModel, Field, ValidationError
 
 from ..config import settings
 from ..models import StudioPublishOptions, StudioPublishRequest
-from . import cover
-from .llm import LLM
+from ..pipeline import cover
+from ..pipeline.llm import LLM
 
 
 class PublishCopy(BaseModel):
@@ -58,7 +58,7 @@ def _frame_at(video_path: Path, seconds: float):
 def _face_x(frame) -> float | None:
     import cv2
 
-    from .reframe import DETECT_WIDTH, get_detector
+    from ..pipeline.reframe import DETECT_WIDTH, get_detector
 
     h, w = frame.shape[:2]
     try:

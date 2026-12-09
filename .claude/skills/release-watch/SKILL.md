@@ -7,7 +7,9 @@ Follow `docs/release-watch-research.md` exactly. It is the one procedure Codex u
 
 1. In `backend/`, run `python -m app.social.release_watch --status`. If `next:` is `post_waiting` or `done_today`,
    stop and tell the user why, unless they already said to go ahead. Then run `--covered`, `--backlog` and `--sources`.
-2. Sweep EVERY lane in step 2 of the doc (LLMs, agents, image & video, voice & music, embeddings & vision, local
+2. If the Gmail connector is available, first do the doc's "Newsletter tips" (label "AI News & Info", last 7
+   days, read only): note each launch named + its buzz, write data/release_watch/tips/<date>.md. Tips are leads,
+   never sources. Then sweep EVERY lane in step 2 of the doc (LLMs, agents, image & video, voice & music, embeddings & vision, local
    AI tools, prices & platform updates) for the last 7 days with WebSearch, plus the big makers' news pages. Read
    each official page you will cite. Use the
    web-fetch agent or WebFetch. Approved prefixes are in `backend/app/social/release_sources.json`. A search snippet is

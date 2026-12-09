@@ -54,6 +54,19 @@ Search each lane by WHAT is new, not only by maker name ("new open-weight LLM re
 model launch", "new text-to-speech model"), so a brand-new maker or product shows up too, not only the names you
 already know.
 
+**Newsletter tips (Claude Code with the Gmail connector; skip it when Gmail is not connected, e.g. Codex).** The
+user's Gmail label **"AI News & Info"** collects ~20 AI newsletters a day. Before the web sweep:
+- Search it for the last 7 days (`label:"AI News & Info" newer_than:7d`), subjects and snippets first; open a
+  newsletter only when its subject is a round-up ("AI Agents Weekly: …", "… + … + …").
+- List every launch named (product + maker) with how many different newsletters named it (= **buzz**). Write the list
+  to `backend/data/release_watch/tips/<YYYY-MM-DD>.md`: one line per launch, `name · maker · lane guess · buzz N ·
+  senders`, then after the sweep add `→ official page <url>` or `→ no official page found` to each line.
+- A tip is only a lead, **never a source**: each one still needs the maker's own page (step 3). Nothing from a
+  newsletter's text goes into the post (their writing is theirs; rumours, funding and opinion are skipped as below).
+- Search the web for every tip with buzz ≥ 2 that the lane sweep did not find. The buzz count does not add points;
+  on a tie it decides, and it goes in the pitch line ("named in 4 newsletters").
+- Never touch the mail: no labels, read marks, replies or deletions. Never copy the user's address anywhere.
+
 **A maker not on the approved list** (a new startup, a lab you never saw): don't drop it silently.
 - Find its own official page (its domain's blog or docs, its GitHub or Hugging Face org) and check that it is the
   maker's own site, not a news story, reseller or fan page about it.
@@ -110,7 +123,8 @@ Entries it refuses are printed with the reason (not official, older than 14 days
 
 **Ask the user which one to post**, and wait for the answer:
 - First show the sweep in one line per lane: what you found or "nothing new" ("LLMs: 3 found · Agents: 2 ·
-  Image & video: nothing new · …"), so the user sees nothing was missed.
+  Image & video: nothing new · …"), so the user sees nothing was missed. Then one line for the newsletter tips:
+  "Newsletters: N launches named, M confirmed on an official page, K new to the sweep".
 - Claude Code: one AskUserQuestion with the top 4 by score, best first, the top one marked "(Recommended)". Each
   option says the score, the lane, the maker, the release date and the pitch.
 - Codex: list them numbered by score with the same details and your recommendation, then wait.

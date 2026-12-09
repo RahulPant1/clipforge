@@ -253,6 +253,41 @@ function ItemEditor({ entry, reactions, props, onChanged }) {
   </div>
 }
 
+function Weekly() {
+  const [items, setItems] = useState(null)
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
+  const load = () => api.releaseWatchWeekly().then(({ items: found }) => setItems(found)).catch((e) => setError(e.message))
+  useEffect(() => { load() }, [])
+  if (!items) return null
+  const act = async (id, promise) => {
+    setBusy(id); setError('')
+    try { await promise } catch (e) { setError(e.message) }
+    setBusy(''); load()
+  }
+  return <details className="card" open={items.some((item) => item.status !== 'published')}>
+    <summary>Weekly hype meter · {items.length}</summary>
+    <p className="small muted">"What N newsletters said this week": made by Claude Code from your newsletter label
+      (/newsletter-week). Every claim marked backed has the maker's own page and quote; the hype share is counted, not
+      guessed. No newsletter text is used.</p>
+    {error && <div className="banner error">{error}</div>}
+    {items.length === 0 && <p className="muted">None yet. Run /newsletter-week in Claude Code once a week.</p>}
+    {items.map((entry) => <div key={entry.id} className="form">
+      <div className="row-btns"><strong>{entry.item?.headline || entry.id}</strong>
+        <span className="muted">{entry.id.slice(5)} · {entry.status}{entry.ok ? ` · ${entry.inflation}% not backed` : ''}</span></div>
+      {!entry.ok && <div className="banner error">{entry.problems.join(' · ')}</div>}
+      {entry.files.length > 0 && <img className="rw-page" alt="" src={api.weeklyFile(entry.id, entry.files[0], entry.version)} />}
+      {entry.caption && <textarea readOnly rows={6} value={entry.caption} />}
+      <div className="row-btns">
+        <button className="btn primary" disabled={!entry.ok || !!busy}
+          onClick={() => act(entry.id, api.drawWeekly(entry.id))}>{busy === entry.id ? 'Drawing…' : entry.files.length ? 'Draw again' : 'Draw'}</button>
+        {entry.files.length > 0 && <a className="btn ghost" download href={api.weeklyFile(entry.id, entry.files[0], entry.version)}>Download page</a>}
+        {entry.status === 'rendered' && <button className="btn ghost" onClick={() => act(entry.id, api.setWeeklyStatus(entry.id, 'published'))}>Mark posted</button>}
+      </div>
+    </div>)}
+  </details>
+}
+
 export default function ReleaseWatch() {
   const [data, setData] = useState(null)
   const [openId, setOpenId] = useState(null)
@@ -317,6 +352,7 @@ export default function ReleaseWatch() {
       </tbody></table>
     </details>
     <Backlog candidates={data.candidates} onChanged={load} />
+    <Weekly />
     <History history={data.history} />
     <SeriesSettings series={data.series} hosts={data.hosts} onSaved={load} />
   </div>

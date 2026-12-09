@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
-from ..social import medium_article, release_watch, showcase
+from ..social import medium_article, newsletter_week, release_watch, showcase
 from .deps import SAFE_NAME, Services
 
 
@@ -80,6 +80,41 @@ def router(s: Services) -> APIRouter:
             raise HTTPException(404, "No such character") from None
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
+
+    # --- Newsletter Week: the weekly one-pager (newsletter_week.py, docs/newsletter-week.md) ---
+    def week_of(ident: str) -> dict:
+        try:
+            return newsletter_week.get(ident)
+        except KeyError:
+            raise HTTPException(404, "weekly file not found") from None
+
+    @router.get("/api/release-watch/weekly")
+    def weekly() -> dict:
+        return {"items": newsletter_week.items(), "folder": str(newsletter_week.folder())}
+
+    @router.post("/api/release-watch/weekly/{ident}/render")
+    def render_week(ident: str) -> dict:
+        week_of(ident)
+        try:
+            return s.gpu_work(lambda: newsletter_week.render(ident))
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+
+    @router.patch("/api/release-watch/weekly/{ident}")
+    def week_status(ident: str, body: dict) -> dict:
+        week_of(ident)
+        try:
+            return newsletter_week.set_status(ident, str(body.get("status", "")))
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+
+    @router.get("/api/release-watch/weekly/{ident}/files/{name}")
+    def week_file(ident: str, name: str):
+        week_of(ident)
+        path = newsletter_week.out_dir(ident) / name
+        if not SAFE_NAME.match(name) or not path.is_file():
+            raise HTTPException(404, "not found")
+        return FileResponse(path, headers={"Cache-Control": "no-cache"})
 
     @router.post("/api/release-watch/{ident}/render")
     def render(ident: str) -> dict:

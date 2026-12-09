@@ -3,6 +3,7 @@
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 
+from ..create import explainer_ideas
 from ..create.explainer_jobs import draft_script
 from ..models import ExplainerEditRequest, ExplainerRequest, ExplainerScriptRequest
 from .deps import Services
@@ -30,6 +31,20 @@ def router(s: Services) -> APIRouter:
     @router.get("/api/explainers")
     def list_explainers() -> dict:
         return {"items": explainer_jobs.list()}
+
+    @router.get("/api/explainers/ideas")
+    def explainer_topic_ideas() -> dict:
+        """Topic ideas Claude Code found in the user's newsletters (only the topic; the script is written here)."""
+        return {"items": explainer_ideas.ideas()}
+
+    @router.patch("/api/explainers/ideas/{ident}")
+    def explainer_idea_status(ident: str, body: dict) -> dict:
+        try:
+            return explainer_ideas.set_status(ident, str(body.get("status", "")))
+        except KeyError:
+            raise HTTPException(404, "idea not found") from None
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from None
 
     @router.get("/api/explainers/{ident}")
     def get_explainer(ident: str) -> dict:

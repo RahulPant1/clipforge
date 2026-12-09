@@ -712,3 +712,15 @@ republishing anything.
   python -m app.cli "https://www.youtube.com/watch?v=VIDEO" --clips 5
   python -m app.cli "https://www.youtube.com/watch?v=VIDEO" --clips 3 --topic "salary negotiation"
   ```
+
+## Weekly hype meter and Explainer topic ideas (from your newsletters)
+
+Both are researched in Claude Code (it reads your Gmail label "AI News & Info", read only) and never copy newsletter
+text.
+
+- **/newsletter-week** (once a week): GPU Uncle's "What N newsletters said this week". The 3-5 stories most
+  newsletters named, how many named each, and each claim marked **backed** (the maker's own page and quote) or **not
+  backed**. The hype share is counted by the app. Draw it in **Social → Release Watch → Weekly hype meter**, download
+  the page, then **Mark posted**.
+- **/explainer-ideas**: topic ideas from technical issues appear in **Create → Explainer → Topic ideas from your
+  newsletters**. **Use** puts the topic in the form (then **Draft a script** writes our own script); **Drop** hides it.

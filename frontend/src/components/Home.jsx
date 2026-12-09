@@ -90,6 +90,26 @@ export function Home({ enabled, jobs, activity, onPart, onOpen }) {
   </div>
 }
 
+/** A story with its first shot as the picture; ▶ plays the finished short in place. */
+function StoryCard({ story, onOpen }) {
+  const [play, setPlay] = useState(false)
+  const [still, setStill] = useState(true)
+  const done = story.status === 'done' && story.result
+  const v = story.result?.version || story.finished || ''
+  return <div className="card story-card">
+    {play ? <video className="story-thumb" controls autoPlay src={`${api.storyFile(story.id, 'short.mp4')}?v=${v}`} />
+      : still ? <img className="story-thumb" alt="" loading="lazy" src={`${api.storyFile(story.id, 'shot-1.png')}?v=${v}`}
+        onError={() => setStill(false)} onClick={() => done && setPlay(true)} />
+        : <div className="story-thumb story-blank" />}
+    <strong>{storyName(story)}</strong>
+    <span className="small muted">{story.status}{story.result ? ` · ${story.result.seconds} s` : ''}</span>
+    <div className="row-btns">
+      {done && !play && <button className="btn sm" onClick={() => setPlay(true)}>▶ Play</button>}
+      <button className="btn ghost sm" onClick={() => onOpen(story.id)}>Open</button>
+    </div>
+  </div>
+}
+
 function Card({ title, text, onClick, className = '' }) {
   return <button className={`card create-path ${className}`} onClick={onClick}><strong>{title}</strong><span>{text}</span></button>
 }
@@ -126,9 +146,7 @@ export function PartHome({ part, jobs, onChoose, onDelete, onDraft, onStory }) {
           text="Design an animated character from a description, or from photos of someone who agreed." />
       </div>
       <details className="card project-list" open={data.stories.length > 0}><summary>Stories · {data.stories.length}</summary>
-        <div className="form">{data.stories.map((story) => <button key={story.id} className="btn ghost" onClick={() => onStory(story.id)}>
-          {storyName(story)} · {story.status}{story.result ? ` · ${story.result.seconds} s` : ''}
-        </button>)}</div>
+        <div className="story-grid">{data.stories.map((story) => <StoryCard key={story.id} story={story} onOpen={onStory} />)}</div>
         {!data.stories.length && <p className="muted">Animated stories appear here.</p>}
       </details>
       <details className="card project-list"><summary>Script drafts · {data.drafts.length}</summary>

@@ -333,4 +333,8 @@ Module notes (moved from CLAUDE.md on 2026-12-07; keep them current when you cha
                         "pan_zoom" so Check shots uses the reaction band; the face stays exactly the warped one (same
                         edit: 34 s, no GPU, vs 103 s). Speaking shots keep S2V/LTX. STORY_EXPRESSIONS,
                         STORY_REACTION_CAMERA
+    explainer_ideas.py  topic ideas for the Explainer (docs/explainer-ideas.md, skill explainer-ideas): agent reads the
+                        Gmail label, `--add FILE` [{topic, angle, sender, subject}] → data/explainers/ideas.json (same
+                        topic refused); GET/PATCH /api/explainers/ideas (new|used|dropped); ExplainerStudio "Use" fills
+                        the topic, the script is drafted by draft_script
 ```

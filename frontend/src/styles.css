@@ -994,3 +994,7 @@ main.rail-collapsed > aside { display: none; }
 .recent-list li:last-child { border-bottom: 0; }
 .match-thumb { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; }
 .sheet-row figure { display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.rw-page { max-width: 420px; width: 100%; border-radius: 8px; }
+.story-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+.story-card { display: flex; flex-direction: column; gap: 6px; padding: 10px; }
+.story-thumb { width: 100%; aspect-ratio: 9 / 16; object-fit: cover; border-radius: 8px; background: #0d1117; cursor: pointer; }

@@ -103,6 +103,13 @@ export default function ExplainerStudio({ seed = null }) {
   const [items, setItems] = useState([])
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const [ideas, setIdeas] = useState([])
+  const loadIdeas = () => api.explainerIdeas().then(({ items: found }) => setIdeas(found)).catch(() => {})
+  useEffect(() => { loadIdeas() }, [])
+  const pickIdea = (idea) => {
+    setTopic(`${idea.topic}. ${idea.angle}`.slice(0, 300)); setTitle(idea.topic.slice(0, 80))
+    api.setExplainerIdea(idea.id, 'used').then(loadIdeas).catch(() => {})
+  }
   const timer = useRef(null)
   const load = useCallback(() => api.explainers().then(({ items: found }) => setItems(found)).catch((e) => setError(e.message)), [])
   useEffect(() => {
@@ -137,6 +144,16 @@ export default function ExplainerStudio({ seed = null }) {
       coloured, code written out. One beat per sentence, about 45-75 seconds.</p>
     {error && <div className="banner error">{error}</div>}
     <ReadyNotice areas={['machine', 'video', 'voice']} />
+    {ideas.length > 0 && <details className="card" open><summary>Topic ideas from your newsletters · {ideas.length}</summary>
+      <p className="small muted">Only the topic comes from the newsletter; the script is drafted here from scratch. Check
+        every fact before you make the video.</p>
+      <ul className="recent-list">{ideas.map((idea) => <li key={idea.id}>
+        <span><strong>{idea.topic}</strong><br /><span className="small">{idea.angle}</span><br />
+          <span className="small muted">Seen in {idea.sender}: “{idea.subject}” · {idea.added}</span></span>
+        <button className="btn sm" onClick={() => pickIdea(idea)}>Use</button>
+        <button className="btn ghost sm" onClick={() => api.setExplainerIdea(idea.id, 'dropped').then(loadIdeas)}>Drop</button>
+      </li>)}</ul>
+    </details>}
     <section className="card form">
       <label>Topic<div className="row-btns"><input value={topic} maxLength={300} placeholder="What is a database management system?"
         onChange={(event) => setTopic(event.target.value)} />

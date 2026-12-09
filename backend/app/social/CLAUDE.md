@@ -89,4 +89,10 @@ Module notes (keep them current when you change a module):
                         clip_path() (≤ 300 s wav cached in claude/audio-clips), set_listening() (claude/listening.json).
                         status() per item: story | collection (anecdotes/selection.json, thoughts/<host>) | possible
                         (worth >= 3) | thin; prompt(stage="write", items) = prompts/write.md for chosen items (Opus)
+    newsletter_week.py  weekly "What N newsletters said this week" (docs/newsletter-week.md, skill newsletter-week):
+                        agent reads Gmail label "AI News & Info", writes data/release_watch/weekly/week-<date>.json =
+                        3-5 stories {title, maker, mentions, senders (names), claims[{claim (own words), official +
+                        approved source + verbatim maker evidence | no_source}]}; inflation() = no_source share
+                        (computed); one_pager() on release_watch's drawing helpers; state weekly/state.json; API
+                        /api/release-watch/weekly…; ReleaseWatch.jsx Weekly. Never newsletter text, never a source
 ```

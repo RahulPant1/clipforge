@@ -26,7 +26,7 @@ export const PART_ORDER = ['clips', 'create', 'voice', 'social']
 export const PART_INFO = {
   clips: { icon: '🎬', label: 'Clips', blurb: 'Long video → Shorts and posts' },
   create: { icon: '🎨', label: 'Create', blurb: 'Stories, explainers, Script → Short, characters' },
-  voice: { icon: '🎙', label: 'Voice', blurb: 'Voice Library, dubbing, re-voice' },
+  voice: { icon: '🎙', label: 'Voice', blurb: 'Voice Library, re-voice a recording' },
   social: { icon: '📣', label: 'Social', blurb: 'Release Watch, Teen Taal, Medium' },
 }
 
@@ -36,14 +36,14 @@ export const PART_SCREENS = {
   create: [{ id: IDEA, label: 'From an idea' }, { id: STORY, label: 'Stories' }, { id: EXPLAINER, label: 'Explainers' },
     { id: SCRIPT_SHORT, label: 'Script → Short' }, { id: CHARACTERS, label: 'Characters' }],
   voice: [{ id: SPEECH, label: 'Voice Library' }, { id: REVOICE, label: 'Re-voice a recording' }],
-  social: [{ id: RELEASE_WATCH, label: 'Release Watch' }, { id: TEEN_TAAL, label: 'Teen Taal' }, { id: CHARACTERS, label: 'Characters' }],
+  social: [{ id: RELEASE_WATCH, label: 'Release Watch' }, { id: TEEN_TAAL, label: 'Teen Taal' }],
 }
 
 // Activity / "Needs you" kinds → part (backend parts.KIND_PART)
 export const KIND_PART = { video: 'clips', story: 'create', story_edit: 'create', explainer: 'create',
   explainer_edit: 'create', studio: 'create', storyboard: 'create', character: 'create' }
 
-/** The part a screen belongs to: the current part when it lists the screen (Characters is in two), else the first
+/** The part a screen belongs to: the current part when it lists the screen, else the first
  * part that does, Clips for a video project, undefined for shared screens (they keep the current part). */
 export function partFor(id, current, jobs = []) {
   if (id === null || id === undefined) return undefined

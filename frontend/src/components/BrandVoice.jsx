@@ -49,7 +49,7 @@ export default function BrandVoice() {
     <div className="voice-wrap">
       <div className="step-head">
         <div>
-          <h2>Brand voice</h2>
+          <h2>Writing style</h2>
           <p className="muted">
             Paste 3–5 of your best posts per platform. Gemma copies how you write — tone, rhythm, casing, emoji and
             hashtag habits — never their topics or facts; those still come only from the clip. Used for every new

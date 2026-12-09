@@ -15,8 +15,8 @@ from .files import atomic_output
 PARTS = {
     "clips": {"label": "Clips", "blurb": "Long video → Shorts and posts"},
     "create": {"label": "Create", "blurb": "Stories, explainers, Script → Short, characters"},
-    "voice": {"label": "Voice", "blurb": "Voice Library, dubbing, re-voice"},
-    "social": {"label": "Social", "blurb": "Release Watch, daily tool post, Medium"},
+    "voice": {"label": "Voice", "blurb": "Voice Library, re-voice a recording"},
+    "social": {"label": "Social", "blurb": "Release Watch, Teen Taal, Medium"},
 }
 # Activity queue kinds (activity.KINDS) and attention kinds → their part
 KIND_PART = {"video": "clips", "story": "create", "story_edit": "create", "explainer": "create",

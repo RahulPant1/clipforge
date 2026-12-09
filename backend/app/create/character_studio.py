@@ -30,7 +30,9 @@ log = logging.getLogger(__name__)
 
 TEST_LINE = "Hi! I'm {name}. It's so nice to finally meet you!"
 TEST_SET = "a simple bright photo studio with a soft pastel backdrop"
-STUDIO_TASKS = ("describe", "variants", "choose", "from_description", "test_clip", "expressions")
+STUDIO_TASKS = ("describe", "variants", "choose", "from_description", "takes", "choose_take", "test_clip",
+                "expressions")
+TAKES = 3  # designs from one description to pick from (the photo route makes three too)
 
 
 def _root() -> Path:
@@ -66,6 +68,102 @@ def forget(ident: str) -> None:
         visuals.discard(record["test_still"])
     test_file(ident).unlink(missing_ok=True)
     _sheet_path(ident).unlink(missing_ok=True)
+
+
+# --- three takes from a description, then pick one ------------------------------------------------------------------
+def _takes_path() -> Path:
+    return _root() / "takes.json"
+
+
+def pending_takes() -> list[dict]:
+    """Description takes waiting for a pick: [{key, name, description, voice, height, style, takes: [{id, seed}]}]."""
+    path = _takes_path()
+    try:
+        return list(json.loads(path.read_text(encoding="utf-8")).values()) if path.is_file() else []
+    except (OSError, ValueError):
+        return []
+
+
+def _save_takes(records: dict) -> None:
+    _root().mkdir(parents=True, exist_ok=True)
+    with atomic_output(_takes_path()) as staged:
+        staged.write_text(json.dumps(records, indent=1, ensure_ascii=False), encoding="utf-8")
+
+
+def _takes_by_key() -> dict:
+    return {record["key"]: record for record in pending_takes()}
+
+
+def takes_key(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:30] or "character"
+
+
+def make_takes(name: str, description: str, voice: str = "kokoro:af_heart", height: float = 1.0,
+               seed: int | None = None) -> dict:
+    """TAKES design sheets of one description (seeds next to each other) to pick from; nothing joins the cast yet.
+    A second run for the same name replaces the first (its images are discarded)."""
+    from .characters import STYLE
+
+    if not name.strip() or len(description.strip()) < 10:
+        raise ValueError("Name the character and describe them")
+    key = takes_key(name)
+    seed = seed if seed is not None else int(time.time()) % 100000
+    members = [cast.CastMember(id=key, name=name.strip()[:40], kind="animated", style=STYLE,
+                               description=description.strip()[:350], voice=voice, design=True, height=height,
+                               seed=seed + i) for i in range(TAKES)]
+    made = visuals.generate([composite.design_prompt(member) for member in members])
+    failed = [item["error"] for item in made if "error" in item]
+    if failed:
+        for item in made:
+            if "id" in item:
+                visuals.discard(item["id"])
+        raise RuntimeError(f"Design failed: {failed[0]}")
+    records = _takes_by_key()
+    for old in records.get(key, {}).get("takes", []):
+        visuals.discard(old["id"])
+    records[key] = {"key": key, "name": name.strip()[:40], "description": description.strip()[:350], "voice": voice,
+                    "height": height, "takes": [{"id": item["id"], "seed": member.seed}
+                                                for item, member in zip(made, members, strict=True)]}
+    _save_takes(records)
+    return records[key]
+
+
+def choose_take(key: str, index: int) -> cast.CastMember:
+    """The picked take becomes the character (2x sheet, portrait, mouth mark); the other takes are discarded."""
+    from .characters import STYLE, _slug
+
+    records = _takes_by_key()
+    record = records.get(key)
+    if record is None:
+        raise KeyError(key)
+    if not 0 <= index < len(record["takes"]):
+        raise ValueError("Pick one of the takes")
+    chosen = record["takes"][index]
+    member = cast.CastMember(id=_slug(record["name"]), name=record["name"], kind="animated", style=STYLE,
+                             description=record["description"], voice=record["voice"], design=True,
+                             height=record["height"], seed=chosen["seed"])
+    built = composite.finish_designs([(member, chosen["id"])])[0]
+    for other in record["takes"]:
+        if other["id"] != chosen["id"]:
+            visuals.discard(other["id"])
+    del records[key]
+    _save_takes(records)
+    return built
+
+
+def drop_takes(key: str) -> None:
+    records = _takes_by_key()
+    for take in records.pop(key, {}).get("takes", []):
+        visuals.discard(take["id"])
+    _save_takes(records)
+
+
+def edit(ident: str, name: str | None = None, voice: str | None = None, height: float | None = None) -> cast.CastMember:
+    """Change a character's name, voice or height in place: no redraw, the id (used by stories) stays."""
+    member = cast.get(ident)
+    patch = {key: value for key, value in (("name", (name or "").strip()[:40] or None), ("voice", voice),
+                                           ("height", height)) if value is not None}
+    return cast.save(member.model_copy(update=patch))
 
 
 def _design(ident: str):

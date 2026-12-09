@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { FINISHED, useRecent, when } from '../recent.js'
 import { api } from '../api.js'
 
 // Everything ClipForge is doing, in one place (backend activity.py): video jobs and the one shared background queue
@@ -116,7 +117,21 @@ function NeedsYou({ items, onOpen, onDismissed }) {
   )
 }
 
-export default function Activity({ data, onOpen, onDismissed, onChanged }) {
+function Finished({ enabled, jobs, onOpen }) {
+  const day = Date.now() - 24 * 3600 * 1000
+  const done = useRecent(enabled, jobs, 50).filter((item) => item.at > day && FINISHED.includes(item.status))
+  return <section className="card activity">
+    <h3>Finished in the last 24 hours</h3>
+    {done.length === 0 ? <p className="muted">Nothing finished yet today. Home → Recent lists older work.</p>
+      : <ul className="recent-list">{done.map((item) => <li key={item.key}>
+        <span><span className="badge muted">{item.kind}</span> {item.title}</span>
+        <span className="small muted">{item.status} · {when(item.at)}</span>
+        <button className="btn ghost sm" onClick={() => onOpen(item.open)}>Open</button>
+      </li>)}</ul>}
+  </section>
+}
+
+export default function Activity({ data, enabled = [], jobs = [], onOpen, onDismissed, onChanged }) {
   if (!data) return <p className="muted">Loading…</p>
   const items = data.items || []
   return (
@@ -169,6 +184,7 @@ export default function Activity({ data, onOpen, onDismissed, onChanged }) {
         </ol>
       </>}
     </section>
+    <Finished enabled={enabled} jobs={jobs} onOpen={onOpen} />
     </>
   )
 }

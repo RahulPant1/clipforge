@@ -8,7 +8,7 @@ const BUSY = ['queued', 'running']
 const TASK_NAMES = {
   describe: 'Describing the photos', variants: 'Making three takes', choose: 'Building the character',
   from_description: 'Designing the character', test_clip: 'Making the talking test clip',
-  expressions: 'Making expressions',
+  expressions: 'Making expressions', takes: 'Making three designs', choose_take: 'Building the character',
 }
 const PHOTO_SET = [
   ['Front face, eyes to the camera, glasses as usually worn', 'Required (1)', 'Face and features'],
@@ -29,22 +29,70 @@ function Height({ value, onChange }) {
       onChange={(event) => onChange(Number(event.target.value))} /></label>
 }
 
-function NewFromDescription({ voices, start }) {
-  const [name, setName] = useState('')
-  const [description, setDescription] = useState('')
-  const [voice, setVoice] = useState('kokoro:af_heart')
-  const [height, setHeight] = useState(1)
+// Words added to the description: the design style itself is fixed (one look for every design character)
+const LOOKS = ['cute and round', 'tall and slim', 'small child', 'grown-up', 'elderly', 'animal', 'robot']
+
+function NewFromDescription({ voices, start, seed, matches }) {
+  const [name, setName] = useState(seed?.name || '')
+  const [description, setDescription] = useState(seed?.description || '')
+  const [outfit, setOutfit] = useState('')
+  const [looks, setLooks] = useState([])
+  const [voice, setVoice] = useState(seed?.voice || 'kokoro:af_heart')
+  const [height, setHeight] = useState(seed?.height || 1)
+  const full = [looks.join(', '), description.trim(), outfit.trim() && `wearing ${outfit.trim()}`]
+    .filter(Boolean).join(', ').slice(0, 350)
   const ready = name.trim() && description.trim().length >= 10
+  const toggle = (look) => setLooks((all) => all.includes(look) ? all.filter((x) => x !== look) : [...all, look])
   return <div className="form">
+    {seed && <p className="muted">A variation of {seed.from}: change the words, then make new designs.</p>}
     <label>Name<input value={name} maxLength={40} onChange={(event) => setName(event.target.value)} /></label>
-    <label>What they look like
-      <textarea rows={3} maxLength={350} value={description} placeholder="a small round green frog with big glossy eyes, a yellow raincoat and red boots"
+    <div className="row-btns">{LOOKS.map((look) => <button key={look} type="button" className="btn ghost sm"
+      aria-pressed={looks.includes(look)} onClick={() => toggle(look)}>{look}</button>)}</div>
+    <label>What they look like (face, hair, body)
+      <textarea rows={3} maxLength={300} value={description} placeholder="a small round green frog with big glossy eyes"
         onChange={(event) => setDescription(event.target.value)} /></label>
+    <label>Outfit and colours <span className="muted">(optional)</span>
+      <input value={outfit} maxLength={120} placeholder="a yellow raincoat and red boots"
+        onChange={(event) => setOutfit(event.target.value)} /></label>
+    {matches.length > 0 && <div className="small muted">Your characters, to keep the same feel:
+      <div className="row-btns">{matches.slice(0, 6).map((member) => <img key={member.id} className="match-thumb"
+        title={member.name} alt={member.name} src={api.scriptImage(member.images[1] || member.images[0])} />)}</div></div>}
     <div className="row-btns"><VoicePicker voices={voices} value={voice} onChange={setVoice} />
       <Height value={height} onChange={setHeight} /></div>
-    <button className="btn primary" disabled={!ready}
-      onClick={() => start(api.createCharacter({ name, description, voice, height }))}>Design the character (~1-2 min)</button>
+    <p className="small muted">Sent as: {full || '…'}</p>
+    <div className="row-btns">
+      <button className="btn primary" disabled={!ready}
+        onClick={() => start(api.characterTakes({ name, description: full, voice, height }))}>Make 3 designs to pick from (~3-5 min)</button>
+      <button className="btn ghost" disabled={!ready}
+        onClick={() => start(api.createCharacter({ name, description: full, voice, height }))}>Just one (~1-2 min)</button>
+    </div>
   </div>
+}
+
+function Takes({ record, start, busy }) {
+  return <section className="card form">
+    <div className="row-btns"><h3>Pick a design for {record.name}</h3>
+      <button className="btn ghost sm" disabled={busy} onClick={() => start(api.dropCharacterTakes(record.key))}>Discard all</button></div>
+    <p className="muted">{record.description}</p>
+    <div className="row-btns sheet-row">{record.takes.map((take, i) => <figure key={take.id}>
+      <img src={api.scriptImage(take.id)} alt={`Design ${i + 1}`} />
+      <button className="btn primary sm" disabled={busy}
+        onClick={() => start(api.chooseCharacterTake(record.key, i))}>Use this one</button>
+    </figure>)}</div>
+  </section>
+}
+
+function Edit({ member, voices, onSaved, setError }) {
+  const [name, setName] = useState(member.name)
+  const [voice, setVoice] = useState(member.voice || 'kokoro:af_heart')
+  const [height, setHeight] = useState(member.height || 1)
+  return <details><summary>Edit name, voice, height</summary><div className="form">
+    <label>Name<input value={name} maxLength={40} onChange={(event) => setName(event.target.value)} /></label>
+    <div className="row-btns"><VoicePicker voices={voices} value={voice} onChange={setVoice} />
+      <Height value={height} onChange={setHeight} /></div>
+    <button className="btn" disabled={!name.trim()} onClick={() => api.editCharacter(member.id, { name, voice, height })
+      .then(onSaved).catch((error) => setError(error.message))}>Save (no redraw)</button>
+  </div></details>
 }
 
 function NewFromPhotos({ maxPhotos, onCreated, setError }) {
@@ -175,7 +223,7 @@ function Expressions({ member, presets, problem, start, busy }) {
   </div>
 }
 
-function Character({ member, presets, problem, start, busy, onDeleted, setError }) {
+function Character({ member, voices, usedIn, presets, problem, start, busy, onDeleted, onVary, onSaved, setError }) {
   const [line, setLine] = useState('')
   const studio = member.studio || {}
   const designed = member.design && member.images.length >= 2
@@ -186,6 +234,11 @@ function Character({ member, presets, problem, start, busy, onDeleted, setError 
         await api.deleteCharacter(member.id).catch((error) => setError(error.message)); onDeleted()
       }}>Delete</button>}</div>
     <p className="muted">{member.description}</p>
+    <p className="small">Used in: {usedIn.length ? usedIn.join(' · ') : <span className="muted">nothing yet</span>}</p>
+    <div className="row-btns">
+      {!member.starter && <Edit member={member} voices={voices} onSaved={onSaved} setError={setError} />}
+      <button className="btn ghost sm" onClick={onVary}>Make a variation</button>
+    </div>
     {!designed ? <p className="muted">Drawn from text in every shot (not a design character): no sheet or test clip.</p> : <>
       <div className="row-btns sheet-row">
         <figure><img src={api.scriptImage(member.images[2] || member.images[0])} alt="" /><figcaption>Design sheet</figcaption></figure>
@@ -208,6 +261,12 @@ export default function CharacterStudio() {
   const [error, setError] = useState('')
   const [mode, setMode] = useState('describe')
   const [openId, setOpenId] = useState(null)
+  const [vary, setVary] = useState(null)
+  const [usage, setUsage] = useState({ stories: [], host: null })
+  useEffect(() => {
+    api.stories().then(({ items }) => setUsage((u) => ({ ...u, stories: items || [] }))).catch(() => {})
+    api.releaseWatch().then((r) => setUsage((u) => ({ ...u, host: r.series?.host }))).catch(() => {})
+  }, [])
   const timer = useRef(null)
   const load = useCallback(() => api.characters().then(setData).catch((e) => setError(e.message)), [])
   useEffect(() => { load() }, [load])
@@ -229,6 +288,10 @@ export default function CharacterStudio() {
     later.kind === task.kind && later.target === task.target && later.status === 'done')).slice(0, 3)
   const people = data.people.filter((person) => !person.character)
   const open = data.items.find((member) => member.id === openId)
+  const usedIn = (id) => [...(usage.host === id ? ['Release Watch host'] : []),
+    ...usage.stories.filter((story) => (story.cast || []).includes(id))
+      .map((story) => `Story: ${story.result?.title || (story.brief || '').slice(0, 40)}`)]
+  const designs = data.items.filter((member) => member.design && member.images?.length >= 2)
   return <div className="character-studio form">
     <h2>Characters</h2>
     <p className="muted">Animated characters you can reuse in Stories, series and Content Studio scenes. Every design
@@ -244,9 +307,11 @@ export default function CharacterStudio() {
         <button className="btn ghost" aria-pressed={mode === 'describe'} onClick={() => setMode('describe')}>From a description</button>
         <button className="btn ghost" aria-pressed={mode === 'photos'} onClick={() => setMode('photos')}>From photos of a person</button>
       </div>
-      {mode === 'describe' ? <NewFromDescription voices={data.voices} start={start} />
+      {mode === 'describe' ? <NewFromDescription key={vary?.from || 'new'} voices={data.voices} start={start} seed={vary} matches={designs} />
         : <NewFromPhotos maxPhotos={data.max_photos} onCreated={load} setError={setError} />}
     </section>
+
+    {(data.takes || []).map((record) => <Takes key={record.key} record={record} start={start} busy={busyFor(record.key)} />)}
 
     {people.map((person) => <Person key={person.id} person={person} voices={data.voices} start={start}
       busy={busyFor(person.id)} onDeleted={load} setError={setError} />)}
@@ -260,7 +325,9 @@ export default function CharacterStudio() {
         <span>{member.name}{member.design ? '' : ' · text only'}</span>
       </button>)}</div>
     </section>
-    {open && <Character key={open.id} member={open} presets={data.expressions || []}
+    {open && <Character key={open.id} member={open} voices={data.voices} usedIn={usedIn(open.id)} onSaved={load}
+      onVary={() => { setMode('describe'); setVary({ from: open.name, name: `${open.name} 2`, description: open.description,
+        voice: open.voice, height: open.height }); window.scrollTo(0, 0) }} presets={data.expressions || []}
       problem={data.expressions_problem} start={start} busy={busyFor(open.id)}
       onDeleted={() => { setOpenId(null); load() }} setError={setError} />}
   </div>

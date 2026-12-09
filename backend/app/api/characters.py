@@ -4,7 +4,14 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
 from ..create import broll, cast, character_studio, characters, expressions
-from ..models import CharacterChoice, CharacterDescription, CharacterExpressions, CharacterTestClip
+from ..models import (
+    CharacterChoice,
+    CharacterDescription,
+    CharacterEdit,
+    CharacterExpressions,
+    CharacterTakePick,
+    CharacterTestClip,
+)
 from ..voice import chatterbox, kokoro
 from .deps import Services
 
@@ -40,7 +47,32 @@ def router(s: Services) -> APIRouter:
         return {"items": items, "people": characters.people(), "tasks": character_tasks.list()[:30],
                 "styles": cast.styles(), "max_photos": characters.MAX_PHOTOS,
                 "voices": kokoro.voices() + chatterbox.voices(),
-                "expressions": expressions.presets(), "expressions_problem": expressions.available()}
+                "expressions": expressions.presets(), "expressions_problem": expressions.available(),
+                "takes": character_studio.pending_takes()}
+
+    @router.post("/api/characters/takes", status_code=202)
+    def character_takes(body: CharacterDescription) -> dict:
+        """Three designs from one description to pick from (~3x a single design)."""
+        if not body.name.strip():
+            raise HTTPException(400, "Name the character")
+        return character_task("takes", character_studio.takes_key(body.name), lambda: character_studio.make_takes(
+            body.name, body.description, body.voice, body.height))
+
+    @router.post("/api/characters/takes/{key}/choose", status_code=202)
+    def choose_character_take(key: str, body: CharacterTakePick) -> dict:
+        if key not in {record["key"] for record in character_studio.pending_takes()}:
+            raise HTTPException(404, "takes not found")
+        return character_task("choose_take", key, lambda: character_studio.choose_take(key, body.take).model_dump())
+
+    @router.delete("/api/characters/takes/{key}")
+    def drop_character_takes(key: str) -> dict:
+        character_studio.drop_takes(key)
+        return {"dropped": key}
+
+    @router.patch("/api/characters/{ident}")
+    def edit_character(ident: str, body: CharacterEdit) -> dict:
+        design_or_404(ident)
+        return character_studio.edit(ident, body.name, body.voice, body.height).model_dump()
 
     @router.get("/api/characters/tasks/{tid}")
     def character_task_status(tid: str) -> dict:

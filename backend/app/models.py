@@ -847,6 +847,17 @@ class CharacterChoice(BaseModel):
     height: float = Field(1.0, gt=0.1, le=1.5)
 
 
+class CharacterEdit(BaseModel):
+    """Change a character in place (Character Studio): no redraw."""
+    name: str | None = Field(None, max_length=40)
+    voice: str | None = Field(None, max_length=40)
+    height: float | None = Field(None, gt=0.1, le=1.5)
+
+
+class CharacterTakePick(BaseModel):
+    take: int = Field(ge=0, le=5)
+
+
 class CharacterTestClip(BaseModel):
     line: str = Field("", max_length=160)  # what the character says in the talking test clip
 

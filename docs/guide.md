@@ -13,19 +13,20 @@ This guide follows the app. ClipForge has four parts, each with a tile on **Home
   else), says why, and opens it with your brief filled in. The characters your brief names are already selected.
   Pick another kind if you prefer; each one can also be opened directly.
 - **🎙 Voice:** the Voice Library and re-voicing a recording.
-- **📣 Social:** Release Watch and the daily tool post.
+- **📣 Social:** Release Watch and Teen Taal.
 
 Each tile says where things stand ("2 to review", "a post is waiting") and shows a badge when something needs you.
 Open a part and the rail on the left shows only that part's screens (Clips also lists your video projects).
-**Home**, **Activity**, **Brand** (visual identity, writing style, audiences), **Ready to run?** and **Settings** are
-always there. **Characters** appears in Create and in Social (the series hosts).
+**Home**, **Activity** and **Settings** are always there; the four parts are opened from the Home tiles. **Settings**
+has tabs: Parts, Visual identity, Writing style, Audiences and Ready to run? (the model pill at the top right opens
+Ready to run? too). **Characters** lives in Create. « hides the menu.
 
 **Settings → Parts** switches a part off: its tile and screens disappear, its checks leave **Ready to run?**, its
 "Needs you" items leave **Activity**, and its background clock pauses (the watched folder for Clips, planned story
 edits for Create). Nothing is deleted; switch it back on and everything is there. Work already running still
 finishes and stays in Activity. All parts are on to start with.
 
-**Continue working** on Home lists anything in progress.
+**Recent** on Home lists the last 20 things you made or changed in any part (video projects, stories, explainers, script drafts, re-voiced recordings, Release Watch posts, Teen Taal episodes), newest first, each with **Open**. Activity also shows **Finished in the last 24 hours** under the queue. History.xlsx is now in the Clips header.
 
 **Story quality:** one choice on the story form. **Best** = quick draft first, then AI motion and voice-driven
 talking shots (an hour or more; quick lips from the voice if this machine can't run them). **Balanced** = quick
@@ -48,7 +49,7 @@ are kept. Stopped work does not appear under **Needs you**.
 Afterwards, work that ran for more than a minute shows a desktop notification when it finishes or needs you, while
 you are in another tab or app. Click it to open the item.
 
-**Ready to run?** in the rail checks this machine. It reports free GPU memory, WSL memory and swap, disk space and
+**Settings → Ready to run?** (or the model pill at the top) checks this machine. It reports free GPU memory, WSL memory and swap, disk space and
 FFmpeg. It checks that Ollama answers and has the language model and story writer. It checks the voices and
 ComfyUI images, AI motion, voice-driven talking shots (including WSL memory), depth camera moves and expressions.
 Each line is ✓ ready, ! runs with a fallback or may be slow, ✕ cannot run, or – optional and not set up, with what
@@ -362,7 +363,7 @@ Script → short with your voice and local footage or generated images.
   ClipForge data. In **Listen by script line**, **Retake** regenerates just that line with the same wording.
   Later captions and line-based cuts follow the new timing. Save again to keep the new take with your draft.
 - Generating storyboard images saves the draft and starts a background job. You can close the browser tab and
-  reopen the draft from **Home → Continue working**. Each scene shows its status, and **Retry failed scenes**
+  reopen the draft from **Home → Recent**. Each scene shows its status, and **Retry failed scenes**
   keeps completed images. ClipForge must stay running for the job to finish. On a GPU-memory error it also tries a
   lower-memory mode. The current workspace is recovered when reopening Content Creation Studio in the same browser,
   including your script, selected voice, storyboard images and narration preview. Use **Save draft** to keep a
@@ -528,6 +529,13 @@ Needs the Images and animation install. Also under **Create → Characters**.
 
 - **🧑‍🎨 Character Studio** (**Create → Characters**):
   - **From a description:** a new design character in about 1–2 minutes.
+    **Make 3 designs to pick from** (about 3–5 minutes) draws three takes of the same words; **Use this one** turns the
+    pick into the character and discards the others (**Just one** keeps the old single design). Look chips (cute and
+    round, small child, robot…) and an **Outfit and colours** field are added to the description; the line "Sent as"
+    shows the exact words. Your existing characters show as thumbnails so a new one can match them.
+  - **Edit name, voice, height** on a character saves in place with no redraw (stories keep using it).
+    **Make a variation** opens the description form pre-filled. **Used in** lists the stories that cast the character
+    and marks the Release Watch host.
   - **From photos:** 1–5 photos of a real person who agreed (a consent tick is required). The photos are
     checked, a vision model writes an editable description, and you pick one of three takes, from more
     cartoon to closer to the photo. Each take shows how close its face looks to the photo (as a percentage, for

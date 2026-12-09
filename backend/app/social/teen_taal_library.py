@@ -154,7 +154,9 @@ def episodes() -> list[dict]:
                     "drafts": len(_review_folders(work / "claude")),
                     "done": sum(s["state"] in ("done", "skipped") for s in st), "stages": len(st),
                     "next": next((s["label"] for s in st if s["state"] == "next"), None),
-                    "running": (run_state(work) or {}).get("state") in ("queued", "running")})
+                    "running": (run_state(work) or {}).get("state") in ("queued", "running"),
+                    "updated": max((f.stat().st_mtime for f in (work / "progress.md", work / "claude")
+                                    if f.exists()), default=None)})
     return sorted(out, key=lambda e: (e["number"] is None, e["number"] or 0))
 
 

@@ -13,7 +13,7 @@
   font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
   color: var(--text);
   background: var(--bg);
-  font-size: 14px;
+  font-size: 15px;
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
@@ -985,3 +985,12 @@ main.rail-collapsed > aside { display: none; }
 .tt-badge.info { background: #3b5ba9; }
 .tt-badge.warn { background: #a86b12; }
 .tt-badge.muted { background: #555; }
+
+.health-link { background: none; border: 0; padding: 0; cursor: pointer; }
+
+.recent-list { list-style: none; padding: 0; margin: 0; }
+.recent-list li { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center;
+  padding: 6px 0; border-bottom: 1px solid var(--border, #2a2f3a); }
+.recent-list li:last-child { border-bottom: 0; }
+.match-thumb { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; }
+.sheet-row figure { display: flex; flex-direction: column; gap: 6px; align-items: center; }

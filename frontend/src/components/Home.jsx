@@ -3,6 +3,7 @@ import { api } from '../api.js'
 import History from './History.jsx'
 import JobList from './JobList.jsx'
 import { isBusy } from '../util.js'
+import { useRecent, when } from '../recent.js'
 import {
   CHARACTERS, EXPLAINER, IDEA, KIND_PART, LEARN_VIDEO, PART_INFO, RELEASE_WATCH, REVOICE, SCRIPT_SHORT, TEEN_TAAL,
   SPEECH, STORY, VIDEO_SHORTS,
@@ -14,17 +15,19 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 /** What each part has (fetched only for parts that are on). */
 function useOverview(enabled) {
-  const [data, setData] = useState({ stories: [], drafts: [], voices: [], cadence: null })
+  const [data, setData] = useState({ stories: [], drafts: [], explainers: [], voices: [], cadence: null, episodes: [] })
   const on = enabled.join(',')
   useEffect(() => {
     const parts = on.split(',')
     if (parts.includes('create')) {
       api.stories().then(({ items }) => setData((d) => ({ ...d, stories: items }))).catch(() => {})
       api.scriptDrafts().then(({ items }) => setData((d) => ({ ...d, drafts: items }))).catch(() => {})
+      api.explainers().then((r) => setData((d) => ({ ...d, explainers: r.items || r.explainers || [] }))).catch(() => {})
     }
     if (parts.includes('voice')) api.voices().then(({ voices }) => setData((d) => ({ ...d, voices }))).catch(() => {})
     if (parts.includes('social')) {
       api.releaseWatch().then(({ cadence }) => setData((d) => ({ ...d, cadence }))).catch(() => {})
+      api.teenTaal().then(({ episodes }) => setData((d) => ({ ...d, episodes }))).catch(() => {})
     }
   }, [on])
   return data
@@ -44,26 +47,25 @@ function status(part, jobs, data) {
   if (part === 'create') {
     const making = data.stories.filter((story) => STORY_BUSY.includes(story.status)).length
     return [making ? `${making} story being made` : '', plural(data.stories.length, 'story', 'stories'),
-      plural(data.drafts.length, 'script draft')].filter(Boolean).join(' · ')
+      plural(data.explainers.length, 'explainer'), plural(data.drafts.length, 'script draft')].filter(Boolean).join(' · ')
   }
   if (part === 'voice') return plural(data.voices.length, 'saved voice')
   const next = data.cadence?.next
-  return next === 'post_waiting' ? 'Release Watch: a post is waiting'
+  const watch = next === 'post_waiting' ? 'Release Watch: a post is waiting'
     : next === 'done_today' ? 'Release Watch: posted today'
-      : next ? 'Release Watch: ready for the next one' : 'Release Watch and the daily tool post'
+      : next ? 'Release Watch: ready for the next one' : 'Release Watch'
+  return [watch, data.episodes.length ? `Teen Taal: ${plural(data.episodes.length, 'episode')}` : ''].filter(Boolean).join(' · ')
 }
 
 /** The first screen: one tile per part that is on, then what you were working on. */
-export function Home({ enabled, jobs, activity, onPart, onChoose, onDraft, onStory }) {
+export function Home({ enabled, jobs, activity, onPart, onOpen }) {
   const data = useOverview(enabled)
+  const recent = useRecent(enabled, jobs)
   const needs = {}
   for (const item of activity?.attention || []) {
     const part = KIND_PART[item.kind]
     if (part) needs[part] = (needs[part] || 0) + 1
   }
-  const active = enabled.includes('clips') ? jobs.filter((job) => isBusy(job) || ['review', 'failed'].includes(job.status)) : []
-  const making = data.stories.filter((story) => STORY_BUSY.includes(story.status))
-  const latestDraft = enabled.includes('create') ? data.drafts[0] : null
   return <div className="projects-home form">
     <h2>Home</h2>
     <div className="part-tiles">
@@ -74,18 +76,15 @@ export function Home({ enabled, jobs, activity, onPart, onChoose, onDraft, onSto
         <span className="part-status">{status(part, jobs, data)}</span>
       </button>)}
     </div>
-    {(latestDraft || active.length > 0 || making.length > 0) && <section className="card">
-      <h3>Continue working</h3>
-      <div className="row-btns">
-        {latestDraft && <button className="btn ghost" onClick={() => onDraft(latestDraft.id)}>
-          Resume {latestDraft.title || 'latest draft'}</button>}
-        {active.slice(0, 5).map((job) => <button key={job.id} className="btn ghost" onClick={() => onChoose(job.id)}>
-          {job.title || job.source} · {job.status === 'review' ? 'Needs review' : job.status}
-        </button>)}
-        {making.map((story) => <button key={story.id} className="btn ghost" onClick={() => onStory(story.id)}>
-          Story: {storyName(story)} · {story.status === 'editing' ? 'editing' : `${Math.round((story.progress || 0) * 100)}%`}
-        </button>)}
-      </div>
+    {recent.length > 0 && <section className="card">
+      <h3>Recent</h3>
+      <ul className="recent-list">
+        {recent.map((item) => <li key={item.key}>
+          <span><span className="badge muted">{item.kind}</span> {item.title}</span>
+          <span className="small muted">{item.status ? `${item.status} · ` : ''}{when(item.at)}</span>
+          <button className="btn ghost sm" onClick={() => onOpen(item.open)}>Open</button>
+        </li>)}
+      </ul>
     </section>}
     <p className="small muted">Switch parts you don't use off in Settings: they are hidden, nothing is deleted.</p>
   </div>
@@ -101,9 +100,7 @@ export function PartHome({ part, jobs, onChoose, onDelete, onDraft, onStory }) {
   const info = PART_INFO[part]
   return <div className="projects-home form">
     <div className="row-btns"><h2>{info.icon} {info.label}</h2>
-      {part === 'clips' && <details className="project-tools"><summary>Project tools</summary>
-        <History revision={jobs.filter((job) => !isBusy(job)).map((job) => job.id).join(',')} />
-      </details>}
+      {part === 'clips' && <History revision={jobs.filter((job) => !isBusy(job)).map((job) => job.id).join(',')} />}
     </div>
     <p className="muted">{info.blurb}</p>
     {part === 'clips' && <>
@@ -155,7 +152,6 @@ export function PartHome({ part, jobs, onChoose, onDelete, onDraft, onStory }) {
         {/* Daily tool post (SHOWCASE) is hidden until the user wants posts about ClipForge itself */}
         <Card title="Teen Taal" onClick={() => onChoose(TEEN_TAAL)}
           text="Episodes → stories, letters and anecdotes in Hindi and English, with Medium drafts." />
-        <Card title="Characters" onClick={() => onChoose(CHARACTERS)} text="The hosts of your series." />
       </div>
     </>}
   </div>

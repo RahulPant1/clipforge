@@ -290,7 +290,9 @@ Module notes (moved from CLAUDE.md on 2026-12-07; keep them current when you cha
     characters.py       Character Studio, from photos (consent REQUIRED, data/people/<id>/): check_photo, white_balance,
                         describe (vision Gemma), variants = FLUX design_draft → SDXL img2img at DIAL + face/outfit
                         adapters, choose → clean_sheet (rembg) → composite.finish_designs; from_description; delete
-                        removes photos, takes and the character. character_studio.py: talking test clip (S2V) +
+                        removes photos, takes and the character. character_studio.py: make_takes()/choose_take() = TAKES 3 description designs
+                        (seeds next to each other, data/characters/takes.json until picked; finish_designs on the pick,
+                        the rest discarded), edit() = name/voice/height in place (PATCH /api/characters/{id}); talking test clip (S2V) +
                         likeness(photo, face_box, take) per take (variants → variant["likeness"]; CharacterStudio shows
                         "face N% · hair differ"): "look" = DINOv2 of the two face crops (take: matte on grey, YuNet face
                         else the head square's face part), "face" = SFace (often None on cartoons), colours = ΔE (Lab

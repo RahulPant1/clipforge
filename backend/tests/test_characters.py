@@ -7,7 +7,7 @@ import pytest
 from PIL import Image
 
 from app.config import settings
-from app.create import cast, characters, composite, visuals
+from app.create import cast, character_studio, characters, composite, visuals
 from app.models import CastMember
 
 
@@ -300,3 +300,32 @@ def test_takes_get_a_likeness_and_a_failed_measure_never_fails_them(monkeypatch,
     assert [take["likeness"]["look"] for take in takes] == [0.6, 0.6, 0.6]
     monkeypatch.setattr(characters, "likeness", lambda *args: (_ for _ in ()).throw(RuntimeError("no model")))
     assert all(take["likeness"] is None for take in characters.variants(person["id"], seed=2)["variants"])
+
+
+def test_description_takes_then_pick_one_and_edit_in_place(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    made, discarded = [], []
+    monkeypatch.setattr(visuals, "generate", lambda prompts: made.extend(prompts) or [
+        {"id": f"{i + 1:032x}"} for i in range(len(prompts))])
+    monkeypatch.setattr(visuals, "discard", discarded.append)
+    monkeypatch.setattr(composite, "finish_designs", lambda pairs: [cast.save(member.model_copy(
+        update={"images": [sheet]})) for member, sheet in pairs])
+    client = TestClient(create_app(start_worker=False))
+    body = {"name": "Mira Bot", "description": "a small round robot with big blue eyes and a red scarf"}
+    task = wait_task(client, client.post("/api/characters/takes", json=body).json()["id"])
+    assert task["status"] == "done" and len(task["result"]["takes"]) == character_studio.TAKES
+    seeds = {take["seed"] for take in task["result"]["takes"]}
+    assert len(seeds) == character_studio.TAKES  # different seeds, one description
+    key = task["result"]["key"]
+    assert client.get("/api/characters").json()["takes"][0]["key"] == key
+    picked = wait_task(client, client.post(f"/api/characters/takes/{key}/choose", json={"take": 1}).json()["id"])
+    assert picked["status"] == "done" and picked["result"]["seed"] == task["result"]["takes"][1]["seed"]
+    assert len(discarded) == character_studio.TAKES - 1 and not character_studio.pending_takes()
+    ident = picked["result"]["id"]
+    edited = client.patch(f"/api/characters/{ident}", json={"name": "Mira", "height": 0.8}).json()
+    assert edited["id"] == ident and edited["name"] == "Mira" and edited["height"] == 0.8
+    assert client.patch("/api/characters/nobody", json={"name": "x"}).status_code == 404

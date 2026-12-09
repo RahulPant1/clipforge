@@ -26,10 +26,13 @@ import {
 } from './parts.js'
 import { isBusy } from './util.js'
 
+// One Settings screen with tabs (the rail has a single Settings button)
+const SETTINGS_TABS = [[SETTINGS, 'Parts'], [KIT, 'Visual identity'], [VOICE, 'Writing style'], [AUDIENCE, 'Audiences'],
+  [READY, 'Ready to run?']]
+
 export default function App() {
   const [activity, reloadActivity] = useActivity()
   const busyCount = activity ? activity.items.length : 0
-  const needCount = activity?.attention?.length || 0
   const [jobs, setJobs] = useState([])
   const [menuOpen, setMenuOpen] = useState(false)
   const [railCollapsed, setRailCollapsed] = useState(false)
@@ -116,6 +119,9 @@ export default function App() {
     else if (target.screen === 'explainer') navigate(EXPLAINER)
     else if (target.screen === 'characters') navigate(CHARACTERS)
     else if (target.screen === 'draft') { navigate(SCRIPT_SHORT); setOpenDraftId(target.id) }
+    else if (target.screen === 'revoice') navigate(REVOICE)
+    else if (target.screen === 'release-watch') navigate(RELEASE_WATCH)
+    else if (target.screen === 'teen-taal') navigate(TEEN_TAAL)
   }
 
   useFinishNotifications(activity, openActivity)
@@ -145,7 +151,7 @@ export default function App() {
           </div>
         </div>
         <div className="header-actions">
-          <HealthBadge />
+          <button type="button" className="health-link" title="Ready to run? — check models and tools" onClick={() => navigate(READY)}><HealthBadge /></button>
           <button type="button" className="btn mobile-menu" aria-expanded={menuOpen} aria-controls="workspace-navigation"
             onClick={() => setMenuOpen((open) => !open)}>{menuOpen ? 'Close menu' : 'Menu'}</button>
         </div>
@@ -156,11 +162,10 @@ export default function App() {
       <main className={railCollapsed ? "rail-collapsed" : ""}>
         <aside id="workspace-navigation" className={menuOpen ? 'menu-open' : ''}
           onKeyDown={(event) => { if (event.key === 'Escape') setMenuOpen(false) }}>
-          <button className="btn ghost rail-toggle" onClick={() => setRailCollapsed(true)}>Hide project rail</button>
+          <button className="btn sm ghost rail-toggle" title="Hide the menu" aria-label="Hide the menu" onClick={() => setRailCollapsed(true)}>«</button>
           <button className={`voicebtn ${part === null && selectedId === null ? 'on' : ''}`} onClick={goHome}>Home</button>
           <button className={`voicebtn ${selectedId === ACTIVITY ? 'on' : ''}`} onClick={() => navigate(ACTIVITY)}>
-            Activity{busyCount ? <span className="badge">{busyCount}</span> : ''}
-            {needCount ? <span className="badge attention" title="Needs you">{needCount}</span> : ''}</button>
+            Activity{busyCount ? <span className="badge">{busyCount}</span> : ''}</button>
           {part ? <nav className="rail-part" aria-label={PART_INFO[part].label}>
             <button className={`voicebtn rail-part-home ${selectedId === null ? 'on' : ''}`} onClick={() => partHome(part)}>
               {PART_INFO[part].icon} {PART_INFO[part].label}</button>
@@ -168,20 +173,17 @@ export default function App() {
               className={`voicebtn rail-sub ${selectedId === screen.id ? 'on' : ''}`} onClick={() => navigate(screen.id)}>
               {screen.label}</button>)}
             {part === 'clips' && <JobList jobs={jobs} selectedId={selectedId} onSelect={navigate} onDelete={onDelete} />}
-          </nav> : enabled.map((p) => <button key={p} className="voicebtn" onClick={() => partHome(p)}>
-            {PART_INFO[p].icon} {PART_INFO[p].label}</button>)}
+          </nav> : null}
           <div className="rail-shared">
-            <button className={`voicebtn ${[VOICE, KIT, AUDIENCE].includes(selectedId) ? 'on' : ''}`} onClick={() => navigate(KIT)}>Brand</button>
-            <button className={`voicebtn ${selectedId === READY ? 'on' : ''}`} onClick={() => navigate(READY)}>Ready to run?</button>
-            <button className={`voicebtn ${selectedId === SETTINGS ? 'on' : ''}`} onClick={() => navigate(SETTINGS)}>Settings</button>
+            <button className={`voicebtn ${SETTINGS_TABS.some(([id]) => id === selectedId) ? 'on' : ''}`}
+              onClick={() => navigate(SETTINGS)}>Settings</button>
           </div>
         </aside>
         <section className="detail">
-          {railCollapsed && <button className="btn ghost rail-toggle" onClick={() => setRailCollapsed(false)}>Show project rail</button>}
-          {[VOICE, KIT, AUDIENCE].includes(selectedId) && <nav className="row-btns brand-nav" aria-label="Brand settings">
-            <button className="btn ghost" aria-pressed={selectedId === KIT} onClick={() => navigate(KIT)}>Visual identity</button>
-            <button className="btn ghost" aria-pressed={selectedId === VOICE} onClick={() => navigate(VOICE)}>Writing style</button>
-            <button className="btn ghost" aria-pressed={selectedId === AUDIENCE} onClick={() => navigate(AUDIENCE)}>Audiences</button>
+          {railCollapsed && <button className="btn sm ghost rail-toggle" title="Show the menu" aria-label="Show the menu" onClick={() => setRailCollapsed(false)}>» Menu</button>}
+          {SETTINGS_TABS.some(([id]) => id === selectedId) && <nav className="row-btns brand-nav" aria-label="Settings">
+            {SETTINGS_TABS.map(([id, label]) => <button key={id} className="btn ghost" aria-pressed={selectedId === id}
+              onClick={() => navigate(id)}>{label}</button>)}
           </nav>}
           {inPartScreen && <button className="btn sm ghost create-back" onClick={() => partHome(part)}>
             ← {PART_INFO[part].label}</button>}
@@ -191,7 +193,7 @@ export default function App() {
               setSeed({ ...start, at: Date.now() })
             }} />
           ) : selectedId === ACTIVITY ? (
-            <Activity data={activity} onOpen={openActivity} onDismissed={reloadActivity} onChanged={reloadActivity} />
+            <Activity data={activity} enabled={enabled} jobs={jobs} onOpen={openActivity} onDismissed={reloadActivity} onChanged={reloadActivity} />
           ) : selectedId === READY ? (
             <Ready />
           ) : selectedId === SETTINGS ? (
@@ -233,9 +235,7 @@ export default function App() {
           ) : part ? <PartHome part={part} jobs={jobs} onChoose={navigate} onDelete={onDelete}
             onDraft={(id) => { navigate(SCRIPT_SHORT); setOpenDraftId(id) }}
             onStory={(id) => { navigate(STORY); setOpenStoryId(id) }} />
-            : <Home enabled={enabled} jobs={jobs} activity={activity} onPart={partHome} onChoose={navigate}
-              onDraft={(id) => { navigate(SCRIPT_SHORT); setOpenDraftId(id) }}
-              onStory={(id) => { navigate(STORY); setOpenStoryId(id) }} />}
+            : <Home enabled={enabled} jobs={jobs} activity={activity} onPart={partHome} onOpen={openActivity} />}
         </section>
       </main>
     </div>

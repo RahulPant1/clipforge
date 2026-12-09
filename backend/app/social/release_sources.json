@@ -25,7 +25,7 @@
     {"name": "Ollama", "prefixes": ["ollama.com/blog/", "github.com/ollama/"]},
     {"name": "ComfyUI", "prefixes": ["blog.comfy.org/", "docs.comfy.org/", "github.com/comfyanonymous/", "github.com/Comfy-Org/"]},
     {"name": "LangChain", "prefixes": ["blog.langchain.com/", "changelog.langchain.com/", "github.com/langchain-ai/"]},
-    {"name": "Amazon", "prefixes": ["aboutamazon.com/news/", "aws.amazon.com/blogs/", "docs.aws.amazon.com/nova/", "github.com/amazon-science/"]},
+    {"name": "Amazon", "prefixes": ["aboutamazon.com/", "aboutamazon.com/news/", "aws.amazon.com/blogs/", "docs.aws.amazon.com/nova/", "github.com/amazon-science/", "huggingface.co/Amazon-FMR/"]},
     {"name": "Tencent Hunyuan", "prefixes": ["hunyuan.tencent.com/", "github.com/Tencent-Hunyuan/", "huggingface.co/tencent/"]},
     {"name": "MiniMax", "prefixes": ["minimax.io/", "github.com/MiniMax-AI/", "huggingface.co/MiniMaxAI/"]},
     {"name": "ByteDance Seed", "prefixes": ["seed.bytedance.com/", "github.com/ByteDance-Seed/", "huggingface.co/ByteDance-Seed/"]},

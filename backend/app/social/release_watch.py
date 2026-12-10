@@ -54,7 +54,7 @@ PROPS = {"magnifier": ("🔍", "hand"), "calculator": ("🧮", "hand"), "money":
          "sleep": ("💤", "head"), "remote": ("🕹", "hand"), "shrink": ("🤏", "hand"), "fire": ("🔥", "hand"),
          "idea": ("💡", "head"), "warning": ("⚠", "hand"), "trophy": ("🏆", "hand"), "rocket": ("🚀", "hand")}
 LIMITS = {"title": 40, "maker": 40, "headline": 48, "quote": 90, "stat_value": 8, "stat_label": 16, "why": 90,
-          "hype": 90, "local_text": 45, "clever": 90, "page_title": 40, "point": 140, "aside": 90,
+          "hype": 90, "local_text": 45, "clever": 90, "page_title": 40, "point": 140, "aside": 90, "exchange": 110,
           "evidence": 400, "hook": 125, "body": 600}
 MAX_AGE_DAYS = 14  # an item / a backlog candidate older than this is no longer news
 SAME_MAKER_DAYS = 2  # a warning: the same maker posted this recently
@@ -108,6 +108,10 @@ def _write(path: Path, data) -> None:
         staged.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
+MAX_SIDEKICKS = 2
+EXCHANGE_LINES = (2, 4)
+
+
 def series() -> dict:
     return {**DEFAULT_SERIES, **_read(folder() / "series.json", {})}
 
@@ -119,6 +123,12 @@ def save_series(patch: dict) -> dict:
             current[key] = re.sub(r"\s+", " ", str(patch[key])).strip()[:60]
     if current.get("host"):
         showcase.host_member(current["host"])  # a design character, else KeyError / ValueError
+    if patch.get("sidekicks") is not None:  # ≤ 2 regulars beside the host (the exchange page)
+        kicks = [str(k) for k in patch["sidekicks"] if str(k) and str(k) != current.get("host", DEFAULT_SERIES["host"])]
+        kicks = list(dict.fromkeys(kicks))[:MAX_SIDEKICKS]
+        for kick in kicks:
+            showcase.host_member(kick)
+        current["sidekicks"] = kicks
     _write(folder() / "series.json", current)
     return series()
 
@@ -384,6 +394,24 @@ def check(item: dict, covered: dict[str, str] | None = None, history: list[dict]
             if isinstance(point, dict):
                 grounded(f"pages[{p}].points[{k}]", point,
                          text(f"pages[{p}].points[{k}].text", point.get("text"), LIMITS["point"]))
+    exchange = item.get("exchange")
+    if exchange is not None:  # a short back-and-forth with the series' regulars (extra last page)
+        if not isinstance(exchange, list) or not EXCHANGE_LINES[0] <= len(exchange) <= EXCHANGE_LINES[1]:
+            error("exchange", f"{EXCHANGE_LINES[0]}-{EXCHANGE_LINES[1]} lines")
+            exchange = []
+        kicks = series().get("sidekicks") or []
+        for k, turn in enumerate(exchange):
+            if not isinstance(turn, dict):
+                error(f"exchange[{k}]", "an object: who, line")
+                continue
+            if turn.get("who") != "host" and turn.get("who") not in kicks:
+                error(f"exchange[{k}].who", "host or one of the series' sidekicks: " + (", ".join(kicks) or
+                                                                                    "none set in Series settings"))
+            if turn.get("reaction") is not None and turn.get("reaction") not in REACTIONS:
+                error(f"exchange[{k}].reaction", f"one of {', '.join(REACTIONS)}")
+            asides.append((f"exchange[{k}].line", turn.get("line"), LIMITS["exchange"], True))
+        if exchange and not any(isinstance(t, dict) and t.get("who") != "host" for t in exchange):
+            error("exchange", "at least one line from a sidekick")
     hype = item.get("hype_check") if isinstance(item.get("hype_check"), dict) else {}
     if hype.get("level") not in HYPE:
         error("hype_check.level", f"one of {', '.join(HYPE)}")
@@ -686,6 +714,10 @@ def review(item: dict) -> list[dict]:
                          ("Why care?", item.get("why")), (f"Hype check ({hype.get('level', '?')})", hype.get("text")),
                          ("Caption hook", caption_words.get("hook")), ("Caption body", caption_words.get("body"))):
         rows.append({"field": field, "shown": str(shown or ""), "evidence": "", "url": "", "source": ""})
+    for k, turn in enumerate(item.get("exchange") or []):
+        if isinstance(turn, dict):
+            rows.append({"field": f"Exchange {k + 1} ({turn.get('who')})", "shown": str(turn.get("line") or ""),
+                         "evidence": "", "url": "", "source": ""})
     return rows
 
 
@@ -1195,13 +1227,53 @@ def _detail_page(item: dict, page: dict, host: Image.Image, episode: int, day: d
     return img
 
 
+def exchange_faces(item: dict, info: dict, host: Image.Image, make: bool = True) -> list[Image.Image]:
+    """One picture per exchange line: the host as drawn, a sidekick with the line's reaction face (cached)."""
+    faces = []
+    for turn in item.get("exchange") or []:
+        if turn["who"] == "host":
+            faces.append(host)
+        else:
+            mood = REACTIONS[turn.get("reaction") or "sly"]
+            faces.append(showcase.host_image(turn["who"], mood, make=make)[0])
+    return faces
+
+
+def _exchange_page(item: dict, talk: list[dict], faces: list[Image.Image], episode: int, day: date, info: dict,
+                   number: int, total: int) -> Image.Image:
+    """The regulars talk it over: one row per line, the speaker in a panel (host left, sidekicks right) + bubble."""
+    img = Image.new("RGB", (W, H), CREAM)
+    draw = ImageDraw.Draw(img)
+    y = _header(img, draw, info, episode, day, f"{number} / {total}", "Meanwhile, at the bench", item["title"]) + 30
+    floor = H - 66 - SHADOW
+    row = (floor - y) // len(talk)
+    for k, (turn, face) in enumerate(zip(talk, faces, strict=True)):
+        top, bottom = y + k * row + 8, y + (k + 1) * row - 12
+        width = min(round((bottom - top) * 0.82), 330)
+        left = turn["who"] == "host"
+        panel = (M, top, M + width, bottom) if left else (W - M - SHADOW - width, top, W - M - SHADOW, bottom)
+        figure = _host_panel(img, face, panel)
+        tip_y = figure[1] + (figure[3] - figure[1]) // 3
+        if left:
+            _bubble(img, turn["line"], (panel[2] + 56, top, W - M - SHADOW, bottom), (panel[2] - 30, tip_y),
+                    sizes=(36, 32, 28))
+        else:
+            _bubble(img, turn["line"], (M, top, panel[0] - 56, bottom), (panel[0] + 30, tip_y), sizes=(36, 32, 28))
+    _footer(draw, info, item)
+    return img
+
+
 def render_pages(item: dict, host: Image.Image, episode: int, day: date, out_dir: Path,
-                 info: dict | None = None) -> list[str]:
+                 info: dict | None = None, exchange: list[Image.Image] | None = None) -> list[str]:
     info = info or series()
     details = item.get("pages") or []
+    talk = item.get("exchange") if exchange else None
+    total = 1 + len(details) + (1 if talk else 0)
     pages = [_one_pager(item, host, episode, day, info)]
-    pages += [_detail_page(item, page, host, episode, day, info, k, 1 + len(details))
+    pages += [_detail_page(item, page, host, episode, day, info, k, total)
               for k, page in enumerate(details, 2)]
+    if talk:
+        pages.append(_exchange_page(item, talk, exchange, episode, day, info, total, total))
     out_dir.mkdir(parents=True, exist_ok=True)
     names = []
     for k, picture in enumerate(pages, 1):
@@ -1266,7 +1338,8 @@ def render(ident: str, make_faces: bool = True) -> dict:
         state = _state()["items"]
         episode = entry.get("episode") or 1 + max((s.get("episode") or 0 for s in state.values()), default=0)
     day = _date(entry.get("rendered_on")) or date.today()
-    files = render_pages(entry["item"], host, episode, day, post_dir(ident), info)
+    cast_faces = exchange_faces(entry["item"], info, host, make_faces)
+    files = render_pages(entry["item"], host, episode, day, post_dir(ident), info, cast_faces)
     words = caption(entry["item"], info)
     with atomic_output(post_dir(ident) / "caption.txt") as staged:
         staged.write_text(words + "\n", encoding="utf-8")
@@ -1348,6 +1421,8 @@ def main(argv: list[str] | None = None) -> int:
         for waiting in status["waiting"]:
             print(f"waiting: {waiting['id']} · {waiting['title']} · {waiting['status']}")
         print(f"backlog: {status['backlog']} candidate(s) (--backlog)")
+        kicks = series().get("sidekicks") or []
+        print(f"host: {series()['host']} · sidekicks: {', '.join(kicks) or 'none (no exchange)'}")
     if args.covered:
         print("\n".join(covered()) or "nothing yet")
     if args.backlog:

@@ -3,8 +3,10 @@
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
-from ..create import broll, cast, character_studio, characters, expressions, poses, visuals
+from ..create import broll, cast, cast_theme, character_studio, characters, expressions, poses, visuals
 from ..models import (
+    CastMake,
+    CastTheme,
     CharacterChoice,
     CharacterDescription,
     CharacterEdit,
@@ -76,6 +78,25 @@ def router(s: Services) -> APIRouter:
             raise HTTPException(400, "Name the character")
         return character_task("takes", character_studio.takes_key(body.name), lambda: character_studio.make_takes(
             body.name, body.description, body.voice, body.height, style=body.style))
+
+    @router.post("/api/characters/cast-ideas", status_code=202)
+    def cast_ideas(body: CastTheme) -> dict:
+        """The story model suggests body.count characters for a theme (result on the task), ~20 s."""
+        def run() -> list[dict]:
+            llm = llm_factory()
+            try:
+                return cast_theme.suggest(body.theme, body.count, llm, hindi=body.hindi)
+            finally:
+                llm.unload()
+        return character_task("cast_ideas", "cast-ideas", run)
+
+    @router.post("/api/characters/cast", status_code=202)
+    def make_cast(body: CastMake) -> dict:
+        """Takes for every character of the (edited) list, one after another; each waits for its pick."""
+        if body.style not in cast.styles():
+            raise HTTPException(400, f"style: one of {', '.join(cast.styles())}")
+        people = [person.model_dump() for person in body.people]
+        return character_task("cast", "cast", lambda: cast_theme.make(people, body.style))
 
     @router.post("/api/characters/takes/{key}/choose", status_code=202)
     def choose_character_take(key: str, body: CharacterTakePick) -> dict:

@@ -31,7 +31,7 @@ log = logging.getLogger(__name__)
 TEST_LINE = "Hi! I'm {name}. It's so nice to finally meet you!"
 TEST_SET = "a simple bright photo studio with a soft pastel backdrop"
 STUDIO_TASKS = ("poses", "describe", "variants", "choose", "from_description", "takes", "choose_take", "test_clip",
-                "expressions")
+                "expressions", "cast_ideas", "cast")
 TAKES = 3  # designs from one description to pick from (the photo route makes three too)
 
 

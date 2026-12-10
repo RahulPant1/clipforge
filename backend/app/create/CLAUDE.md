@@ -347,6 +347,15 @@ Module notes (moved from CLAUDE.md on 2026-12-07; keep them current when you cha
                         patch between raised arms (matte fills enclosed holes). "At a laptop" (seated + prop) drew him
                         standing → replaced by "relaxed" (hands in pockets). STYLES: cast_starter styles flat2d, clay,
                         comic, anime, pixel, papercut; from_description/make_takes style=; StoryStudio warns on mixed styles
+    cast_theme.py       "Make a cast from a theme" (Character Studio): suggest(theme, count 2-6, llm, hindi) = one story-model
+                        call (schema: name, role, look, voice_type, personality; names never real/franchise, not taken,
+                        dupes and looks < 10 chars dropped) → voice by voice_type (VOICES / HINDI Kokoro), height by
+                        type → the user edits → make(people, style) = character_studio.make_takes per character (each
+                        waits for its pick). Tasks "cast_ideas" (result = the list) and "cast"; API POST
+                        /api/characters/cast-ideas, /cast. CharacterStudio MakeCast; variations Similar / Family member
+                        / Younger / Older / Rival = the description form pre-filled with changed words, same style.
+                        Starters in the new styles (2026-12-10, FLUX): dash comic, hana anime, bumble clay, priya flat2d,
+                        gizmo pixel, rosa papercut: all clearly their style, clean mattes (faint floor shadow kept on 3)
     explainer_ideas.py  topic ideas for the Explainer (docs/explainer-ideas.md, skill explainer-ideas): agent reads the
                         Gmail label, `--add FILE` [{topic, angle, sender, subject}] → data/explainers/ideas.json (same
                         topic refused); GET/PATCH /api/explainers/ideas (new|used|dropped); ExplainerStudio "Use" fills

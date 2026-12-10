@@ -102,6 +102,15 @@ function SeriesSettings({ series, hosts, onSaved }) {
       {field('name', 'Series name')}
       <label>Host <select value={draft.host || ''} onChange={(e) => setDraft({ ...draft, host: e.target.value })}>
         {hosts.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</select></label>
+      <div><span className="muted small">Sidekicks (up to 2 regulars who talk it over on an extra last page, when the
+        research writes an exchange)</span>
+        <div className="row-btns">{hosts.filter((h) => h.id !== draft.host).map((h) => {
+          const on = (draft.sidekicks || []).includes(h.id)
+          return <button key={h.id} type="button" className="btn ghost sm" aria-pressed={on} onClick={() => {
+            const now = on ? (draft.sidekicks || []).filter((k) => k !== h.id) : [...(draft.sidekicks || []), h.id].slice(0, 2)
+            setDraft({ ...draft, sidekicks: now })
+          }}>{h.name}</button>
+        })}</div></div>
       {field('signature', 'Signature line (footer, right)')}
       {field('gpu_test', 'Name of the GPU box')}
       {field('tagline', 'Footer line')}

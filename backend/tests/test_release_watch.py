@@ -420,3 +420,26 @@ def test_gpu_check_numbers_are_grounded():
     assert "local.weights" in errors(old)
     # his lines may name the computed need and card sizes
     assert not errors(make_item(quote="Needs 21 GB. My 8 GB laptop cries."))
+
+
+def test_exchange_needs_sidekicks_and_draws_a_last_page(tmp_path, monkeypatch):
+    from datetime import date
+
+    from PIL import Image
+
+    from app.social import release_watch as rw
+
+    item = make_item()
+    item["exchange"] = [{"who": "zara", "line": "Everyone says it changes everything!"},
+                        {"who": "host", "line": "Show me the benchmark first."}]
+    assert any(p["field"].startswith("exchange[0].who") for p in rw.check(item))
+    monkeypatch.setattr(rw, "series", lambda: {**rw.DEFAULT_SERIES, "sidekicks": ["zara"]})
+    assert not [p for p in rw.check(item) if p["field"].startswith("exchange") and p["level"] == "error"]
+    item["exchange"][0]["line"] = "Everyone says it is 99 times faster!"
+    assert any(p["field"] == "exchange[0].line" for p in rw.check(item))
+    item["exchange"] = [{"who": "host", "line": "Hmm."}, {"who": "host", "line": "Hmm again."}]
+    assert any(p["field"] == "exchange" for p in rw.check(item))
+    item["exchange"] = [{"who": "zara", "line": "Is it good?"}, {"who": "host", "line": "We will see."}]
+    face = Image.new("RGBA", (200, 300), (200, 100, 50, 255))
+    names = rw.render_pages(item, face, 3, date(2026, 12, 10), tmp_path, rw.series(), [face, face])
+    assert names[-1] == f"page_{1 + len(item.get('pages') or []) + 1}.png"

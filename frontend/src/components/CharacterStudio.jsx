@@ -8,7 +8,8 @@ const BUSY = ['queued', 'running']
 const TASK_NAMES = {
   describe: 'Describing the photos', variants: 'Making three takes', choose: 'Building the character',
   from_description: 'Designing the character', test_clip: 'Making the talking test clip',
-  expressions: 'Making expressions', poses: 'Drawing poses', takes: 'Making three designs', choose_take: 'Building the character',
+  expressions: 'Making expressions', poses: 'Drawing poses', cast_ideas: 'Suggesting characters',
+  cast: 'Drawing the cast', takes: 'Making three designs', choose_take: 'Building the character',
 }
 const PHOTO_SET = [
   ['Front face, eyes to the camera, glasses as usually worn', 'Required (1)', 'Face and features'],
@@ -35,6 +36,72 @@ const LOOKS = ['cute and round', 'tall and slim', 'small child', 'grown-up', 'el
 const STYLE_LABELS = { animated3d: '3D animated', flat2d: 'Flat 2D', clay: 'Clay', comic: 'Comic ink', anime: 'Anime',
   pixel: 'Pixel art', papercut: 'Paper cut-out' }
 
+// "Make a variation": the description form pre-filled, the words changed for the kind (same style and palette)
+const VARIATIONS = {
+  same: { label: 'Similar', name: (n) => `${n} 2`, words: (d) => d },
+  family: { label: 'Family member', name: (n) => `${n}'s cousin`,
+    words: (d) => `a family member of this character, same skin tone and colour palette, different age, hair and clothes: ${d}` },
+  younger: { label: 'Younger', name: (n) => `Little ${n}`, height: 0.7,
+    words: (d) => `the same character as a small child, same face shape, colours and signature item, child-size clothes: ${d}` },
+  older: { label: 'Older', name: (n) => `Old ${n}`,
+    words: (d) => `the same character as an elderly person, grey hair, a few wrinkles, same colours and signature item: ${d}` },
+  rival: { label: 'Rival', name: (n) => `Anti-${n}`,
+    words: (d) => `a rival of this character: similar build, opposite colour scheme, sharper angular clothes, smug look: ${d}` },
+}
+const variation = (member, kind) => {
+  const v = VARIATIONS[kind] || VARIATIONS.same
+  return { from: member.name, name: v.name(member.name).slice(0, 40), description: v.words(member.description).slice(0, 350),
+    voice: member.voice, height: v.height || member.height, style: member.style, kind }
+}
+
+// "Make a cast": a theme → the story model suggests 2-6 different characters → you edit → three designs each
+function MakeCast({ voices, start, tasks }) {
+  const [theme, setTheme] = useState('')
+  const [count, setCount] = useState(4)
+  const [hindi, setHindi] = useState(false)
+  const [style, setStyle] = useState('animated3d')
+  const [people, setPeople] = useState(null)
+  const [asked, setAsked] = useState(null)
+  const idea = tasks.find((task) => task.kind === 'cast_ideas')
+  useEffect(() => {  // the newest suggestion task that finished after this form asked
+    if (asked && idea && idea.id === asked && idea.status === 'done' && Array.isArray(idea.result)) {
+      setPeople(idea.result); setAsked(null)
+    }
+  }, [asked, idea])
+  const set = (k, key, value) => setPeople((all) => all.map((p, i) => i === k ? { ...p, [key]: value } : p))
+  const ask = () => start(api.castIdeas({ theme, count, hindi }).then((task) => setAsked(task.id)))
+  const waiting = asked && idea?.id === asked && idea.status !== 'failed'
+  return <div className="form">
+    <p className="muted">One theme, several different characters that belong together (a boss, an intern, a granny, a
+      pet…). You can change every name and look before anything is drawn; each then gets three designs to pick from
+      (about 3–5 min a character, one after another in the background).</p>
+    <label>Theme<input value={theme} maxLength={120} placeholder="Indian office comedy · school kids · AI lab"
+      onChange={(e) => setTheme(e.target.value)} /></label>
+    <div className="row-btns"><span className="small muted">How many:</span>
+      {[2, 3, 4, 5, 6].map((n) => <button key={n} type="button" className="btn ghost sm" aria-pressed={count === n}
+        onClick={() => setCount(n)}>{n}</button>)}
+      <label className="small"><input type="checkbox" checked={hindi} onChange={(e) => setHindi(e.target.checked)} /> Hindi voices</label></div>
+    <div className="row-btns" aria-label="Style"><span className="small muted">Style:</span>
+      {Object.entries(STYLE_LABELS).map(([key, label]) => <button key={key} type="button" className="btn ghost sm"
+        aria-pressed={style === key} onClick={() => setStyle(key)}>{label}</button>)}</div>
+    <div className="row-btns"><button className="btn" disabled={theme.trim().length < 3 || waiting} onClick={ask}>
+      {waiting ? 'Suggesting…' : people ? 'Suggest again' : 'Suggest characters'}</button></div>
+    {people && <>
+      {people.map((p, k) => <div key={k} className="card form">
+        <div className="row-btns"><label>Name<input value={p.name} maxLength={40} onChange={(e) => set(k, 'name', e.target.value)} /></label>
+          <span className="muted small">{p.role}{p.personality ? ` · ${p.personality}` : ''}</span>
+          <button className="btn ghost sm" onClick={() => setPeople(people.filter((_, i) => i !== k))}>Leave out</button></div>
+        <label>Look<textarea rows={2} maxLength={350} value={p.description} onChange={(e) => set(k, 'description', e.target.value)} /></label>
+        <label>Voice <select value={p.voice} onChange={(e) => set(k, 'voice', e.target.value)}>
+          {voices.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></label>
+      </div>)}
+      <div className="row-btns"><button className="btn" disabled={!people.length || people.some((p) => !p.name.trim() || p.description.trim().length < 10)}
+        onClick={() => start(api.makeCast({ people, style }).then(() => setPeople(null)))}>
+        Draw {people.length} character{people.length === 1 ? '' : 's'} (three designs each)</button></div>
+    </>}
+  </div>
+}
+
 function NewFromDescription({ voices, start, seed, matches }) {
   const [name, setName] = useState(seed?.name || '')
   const [description, setDescription] = useState(seed?.description || '')
@@ -48,7 +115,8 @@ function NewFromDescription({ voices, start, seed, matches }) {
   const ready = name.trim() && description.trim().length >= 10
   const toggle = (look) => setLooks((all) => all.includes(look) ? all.filter((x) => x !== look) : [...all, look])
   return <div className="form">
-    {seed && <p className="muted">A variation of {seed.from}: change the words, then make new designs.</p>}
+    {seed && <p className="muted">A variation of {seed.from}{seed.kind && seed.kind !== 'same' ? ` (${VARIATIONS[seed.kind].label.toLowerCase()})` : ''}:
+      change the words, then make new designs. The style stays the same so they look like they belong together.</p>}
     <label>Name<input value={name} maxLength={40} onChange={(event) => setName(event.target.value)} /></label>
     <div className="row-btns" aria-label="Style"><span className="small muted">Style:</span>
       {Object.entries(STYLE_LABELS).map(([key, label]) => <button key={key} type="button" className="btn ghost sm"
@@ -282,7 +350,9 @@ function Character({ member, voices, usedIn, poseChoices, poseProblem, presets, 
     <p className="small">Used in: {usedIn.length ? usedIn.join(' · ') : <span className="muted">nothing yet</span>}</p>
     <div className="row-btns">
       {!member.starter && <Edit member={member} voices={voices} onSaved={onSaved} setError={setError} />}
-      <button className="btn ghost sm" onClick={onVary}>Make a variation</button>
+      <span className="small muted">Make a variation:</span>
+      {Object.entries(VARIATIONS).map(([kind, v]) => <button key={kind} className="btn ghost sm"
+        onClick={() => onVary(kind)}>{v.label}</button>)}
       {designed && !member.starter && <Outfit member={member} start={start} busy={busy} />}
     </div>
     {!designed ? <p className="muted">Drawn from text in every shot (not a design character): no sheet or test clip.</p> : <>
@@ -360,9 +430,10 @@ export default function CharacterStudio({ openId: initial = null }) {
       <h3>Create a character</h3>
       <div className="row-btns">
         <button className="btn ghost" aria-pressed={mode === 'describe'} onClick={() => setMode('describe')}>From a description</button>
+        <button className="btn ghost" aria-pressed={mode === 'cast'} onClick={() => setMode('cast')}>Make a cast from a theme</button>
         <button className="btn ghost" aria-pressed={mode === 'photos'} onClick={() => setMode('photos')}>From photos of a person</button>
       </div>
-      {mode === 'describe' ? <NewFromDescription key={vary?.from || 'new'} voices={data.voices} start={start} seed={vary} matches={designs} />
+      {mode === 'cast' ? <MakeCast voices={data.voices} start={start} tasks={data.tasks} /> : mode === 'describe' ? <NewFromDescription key={vary ? `${vary.from}-${vary.kind}` : 'new'} voices={data.voices} start={start} seed={vary} matches={designs} />
         : <NewFromPhotos maxPhotos={data.max_photos} onCreated={load} setError={setError} />}
     </section>
 
@@ -381,8 +452,7 @@ export default function CharacterStudio({ openId: initial = null }) {
       </button>)}</div>
     </section>
     {open && <Character key={open.id} member={open} voices={data.voices} poseChoices={data.poses} poseProblem={data.poses_problem} usedIn={usedIn(open.id)} onSaved={load}
-      onVary={() => { setMode('describe'); setVary({ from: open.name, name: `${open.name} 2`, description: open.description,
-        voice: open.voice, height: open.height, style: open.style }); window.scrollTo(0, 0) }} presets={data.expressions || []}
+      onVary={(kind) => { setMode('describe'); setVary(variation(open, kind)); window.scrollTo(0, 0) }} presets={data.expressions || []}
       problem={data.expressions_problem} start={start} busy={busyFor(open.id)}
       onDeleted={() => { setOpenId(null); load() }} setError={setError} />}
   </div>

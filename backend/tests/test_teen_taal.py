@@ -101,3 +101,19 @@ def test_item_status_and_the_write_prompt(root):
     assert "e7-01, e7-05" in text and "Episode 7" in text
     with pytest.raises(ValueError):
         lib.prompt("abcdefghijk", "write", ["../x"])
+
+
+def test_host_characters_are_design_characters_mapped_per_host(root, monkeypatch):
+    from app.create import cast
+
+    (root / "hosts.json").write_text(json.dumps({"hosts": {"Taau": [0.1], "Sardar": [0.2]}}), encoding="utf-8")
+    assert lib.host_names() == ["Taau", "Sardar"] and lib.host_cast() == {}
+    design = cast.CastMember(id="stand-in", name="Stand In", kind="animated", description="a cartoon man",
+                             design=True, images=["a" * 32])
+    text_only = design.model_copy(update={"id": "words", "design": False})
+    monkeypatch.setattr(cast, "get", lambda ident: {"stand-in": design, "words": text_only}[ident])
+    assert lib.set_host_cast({"Taau": "stand-in", "Sardar": ""}) == {"Taau": "stand-in"}
+    with pytest.raises(ValueError):
+        lib.set_host_cast({"Nobody": "stand-in"})
+    with pytest.raises(ValueError):
+        lib.set_host_cast({"Taau": "words"})

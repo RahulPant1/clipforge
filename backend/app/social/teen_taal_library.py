@@ -163,6 +163,37 @@ def run_state(work: Path) -> dict | None:
     return _json(work / "claude" / "run.json")
 
 
+def host_names() -> list[str]:
+    """The show's hosts, from hosts.json (the voice hints)."""
+    data = _json(tt.data_root() / "hosts.json", {}) or {}
+    return list((data.get("hosts") or {}) if isinstance(data, dict) else [])
+
+
+def host_cast() -> dict:
+    """{host: character id} for drawing the hosts (data_root/hosts_cast.json): ORIGINAL stand-in characters made
+    from a description in Character Studio, never a likeness of the real people (no photos)."""
+    saved = _json(tt.data_root() / "hosts_cast.json", {}) or {}
+    return {host: saved[host] for host in host_names() if isinstance(saved, dict) and saved.get(host)}
+
+
+def set_host_cast(mapping: dict) -> dict:
+    from ..create import cast
+
+    hosts = host_names()
+    clean = {}
+    for host, ident in (mapping or {}).items():
+        if host not in hosts:
+            raise ValueError(f"Unknown host: {host}")
+        if ident:
+            member = cast.get(str(ident))  # KeyError for an unknown character
+            if not member.design or not member.images:
+                raise ValueError(f"{member.name} is not a design character")
+            clean[host] = member.id
+    path = tt.data_root() / "hosts_cast.json"
+    path.write_text(json.dumps(clean, indent=1, ensure_ascii=False), encoding="utf-8")
+    return host_cast()
+
+
 def episodes() -> list[dict]:
     out = []
     if not root().is_dir():

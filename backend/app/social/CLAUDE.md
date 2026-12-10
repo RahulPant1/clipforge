@@ -47,7 +47,10 @@ Module notes (keep them current when you change a module):
                         worker's "eyes" control). POSES: pose(item) = item "pose" (none = standing) → price words → POSE_FOR[reaction]
                         (excited celebrating, suspicious arms_crossed, unimpressed shrug, sleepy relaxed …), only when the host has
                         that pose made; showcase.host_image(pose=) crops the posed cut-out's upper part; weekly page: arms_crossed
-                        when inflation ≥ 50 else thumbs_up. caption = hook/body + gpu_summary() line + sources + ≤ 5 tags. State
+                        when inflation ≥ 50 else thumbs_up. SIDEKICKS: series.json "sidekicks" (≤ MAX_SIDEKICKS 2 design characters, not the
+                        host); item "exchange" = 2-4 {who host|sidekick id, line ≤ 110, reaction?}, ≥ 1 sidekick line,
+                        numbers checked like asides → _exchange_page() = extra LAST page "Meanwhile, at the bench" (rows,
+                        host left / sidekicks right, _host_panel + _bubble; exchange_faces() = host_image per line). caption = hook/body + gpu_summary() line + sources + ≤ 5 tags. State
                         data/release_watch/state.json, series.json (name, host, tagline, signature, gpu_test)
                         RUN FLOW (user's rules, 2026-12-07): ≤ 1 post a day, ideally every 1-3 days; the user picks the
                         story and approves the facts. cadence() / --status → next research | post_waiting (an item
@@ -92,7 +95,9 @@ Module notes (keep them current when you change a module):
                         clip_path() (≤ 300 s wav cached in claude/audio-clips), set_listening() (claude/listening.json).
                         status() per item: story | collection (anecdotes/selection.json, thoughts/<host>) | possible
                         (worth >= 3) | thin; prompt(stage="write", items) = prompts/write.md for chosen items (Opus).
-                        thumbnail() = YouTube's hqdefault.jpg fetched once into claude/thumbnail.jpg (folder = video id)
+                        thumbnail() = YouTube's hqdefault.jpg fetched once into claude/thumbnail.jpg (folder = video id).
+                        host_names() (hosts.json) / host_cast() / set_host_cast() = data_root/hosts_cast.json {host: design
+                        character id}: ORIGINAL stand-ins, never likenesses; GET/PUT /api/teen-taal/hosts, TeenTaal HostCast
     newsletter_week.py  weekly "What N newsletters said this week" (docs/newsletter-week.md, skill newsletter-week):
                         agent reads Gmail label "AI News & Info", writes data/release_watch/weekly/week-<date>.json =
                         3-5 stories {title, maker, mentions, senders (names), claims[{claim (own words), official +

@@ -18,6 +18,7 @@ class SeriesBody(BaseModel):
     tagline: str | None = None
     signature: str | None = None
     gpu_test: str | None = None
+    sidekicks: list[str] | None = None
 
 
 class CandidatePatch(BaseModel):

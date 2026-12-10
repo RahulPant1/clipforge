@@ -51,6 +51,22 @@ def router(s: Services) -> APIRouter:
                             on_cancel=lambda: lib.stopped(ident))
         return state
 
+    @router.get("/api/teen-taal/hosts")
+    def hosts() -> dict:
+        from ..create import cast
+
+        return {"hosts": lib.host_names(), "cast": lib.host_cast(),
+                "characters": [{"id": m.id, "name": m.name} for m in cast.members() if m.design and m.images]}
+
+    @router.put("/api/teen-taal/hosts")
+    def set_hosts(body: dict) -> dict:
+        try:
+            return {"cast": lib.set_host_cast(body.get("cast") or {})}
+        except KeyError:
+            raise HTTPException(404, "No such character") from None
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from None
+
     @router.get("/api/teen-taal/episodes")
     def episodes() -> dict:
         return {"episodes": lib.episodes()}

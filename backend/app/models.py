@@ -842,6 +842,27 @@ class CharacterDescription(BaseModel):
     style: str = Field("animated3d", max_length=20)  # a cast_starter "styles" key (Character Studio style chips)
 
 
+class CastTheme(BaseModel):
+    """Make a cast: the theme the story model suggests characters for."""
+    theme: str = Field(min_length=3, max_length=120)
+    count: int = Field(4, ge=2, le=6)
+    hindi: bool = False  # Hindi Kokoro voices
+
+
+class CastPerson(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    description: str = Field(min_length=10, max_length=350)
+    voice: str = Field("kokoro:af_heart", max_length=40)
+    height: float = Field(1.0, gt=0.1, le=1.5)
+    role: str = Field("", max_length=60)
+
+
+class CastMake(BaseModel):
+    """The edited suggestions: takes for each, in one style."""
+    people: list[CastPerson] = Field(min_length=1, max_length=6)
+    style: str = Field("animated3d", max_length=20)
+
+
 class CharacterChoice(BaseModel):
     """The picked take on the likeness dial becomes the person's design character."""
     variant: int = Field(ge=0, le=2)

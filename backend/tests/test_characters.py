@@ -350,3 +350,42 @@ def test_new_outfit_takes_replace_the_sheet_and_keep_the_id(monkeypatch, tmp_pat
     assert record["replace"] == "mira" and "wearing a red scarf" in record["description"]
     built = character_studio.choose_take(record["key"], 2)
     assert built.id == "mira" and built.images == [record["takes"][2]["id"]] and len(discarded) == 2
+
+
+def test_make_a_cast_from_a_theme_suggests_then_draws_takes_for_each(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from app.create import cast_theme
+    from app.main import create_app
+
+    class CastLLM:
+        def chat_json(self, prompt, schema, temperature=None, think=None, images=None):
+            assert "Indian office comedy" in prompt and schema["properties"]["cast"]["minItems"] == 3
+            look = "a tall thin man in his fifties, grey moustache, white shirt, blue tie, round glasses"
+            return {"cast": [
+                {"name": "Bossji", "role": "boss", "look": look, "voice_type": "old man", "personality": "x"},
+                {"name": "Bossji", "role": "a duplicate", "look": look, "voice_type": "man", "personality": "x"},
+                {"name": "Pinky", "role": "the intern", "look": "short", "voice_type": "girl", "personality": "x"},
+                {"name": "Chai Bot", "role": "the tea robot", "look": "a small round silver robot with a teapot "
+                 "for a head and blue lights", "voice_type": "robot", "personality": "polite"}]}
+
+        def unload(self):
+            pass
+
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    people = cast_theme.suggest("Indian office comedy", 3, CastLLM())
+    assert [p["name"] for p in people] == ["Bossji", "Chai Bot"]  # duplicate and undrawable dropped
+    assert people[0]["voice"] == "kokoro:bm_george" and people[1]["height"] == 0.9
+    assert cast_theme.suggest("Indian office comedy", 3, CastLLM(), hindi=True)[0]["voice"] == "kokoro:hm_omega"
+    monkeypatch.setattr(visuals, "generate", lambda prompts: [{"id": f"{i + 1:032x}"} for i in range(len(prompts))])
+    monkeypatch.setattr(visuals, "discard", lambda ident: None)
+    client = TestClient(create_app(start_worker=False, llm_factory=CastLLM))
+    ideas = wait_task(client, client.post("/api/characters/cast-ideas",
+                                          json={"theme": "Indian office comedy", "count": 3}).json()["id"])
+    assert ideas["status"] == "done" and len(ideas["result"]) == 2
+    body = {"people": ideas["result"], "style": "comic"}
+    task = wait_task(client, client.post("/api/characters/cast", json=body).json()["id"])
+    assert task["status"] == "done" and len(task["result"]) == 2
+    pending = client.get("/api/characters").json()["takes"]
+    assert {p["name"] for p in pending} == {"Bossji", "Chai Bot"} and {p["style"] for p in pending} == {"comic"}
+    assert client.post("/api/characters/cast", json={**body, "style": "oil"}).status_code == 400

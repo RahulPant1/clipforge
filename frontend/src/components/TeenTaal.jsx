@@ -219,6 +219,26 @@ function Episode({ id, onBack }) {
   </div>
 }
 
+// a drawn character for each host: original stand-ins designed from a description in Characters (never photos)
+function HostCast() {
+  const [data, setData] = useState(null)
+  const [err, setErr] = useState('')
+  useEffect(() => { api.teenTaalHosts().then(setData, (e) => setErr(e.message)) }, [])
+  if (!data || !data.hosts.length) return null
+  const pick = (host, id) => api.teenTaalSetHosts({ ...data.cast, [host]: id })
+    .then((r) => setData({ ...data, cast: r.cast }), (e) => setErr(e.message))
+  return <details className="tt-fold"><summary>Host characters · {Object.keys(data.cast).length}/{data.hosts.length}</summary>
+    <div className="form">
+      <p className="small muted">A drawn character for each host, for posters and story pictures. Use original
+        stand-ins made from a description in Create → Characters, not likenesses of the real hosts.</p>
+      {err && <div className="banner error">{err}</div>}
+      {data.hosts.map((host) => <label key={host}>{host} <select value={data.cast[host] || ''}
+        onChange={(e) => pick(host, e.target.value)}>
+        <option value="">no character yet</option>
+        {data.characters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>)}
+    </div></details>
+}
+
 export default function TeenTaal({ openId = null }) {
   const [episodes, setEpisodes] = useState(null)
   const [open, setOpen] = useState(openId)
@@ -245,6 +265,7 @@ export default function TeenTaal({ openId = null }) {
       and English, with Medium drafts. Downloading and transcription run here; the reading and writing run in Claude
       Code or Codex from the prompts on each episode's Stages tab. Aaj Tak owns the show: ask before republishing.</p>
     {err && <div className="banner error">{err}</div>}
+    <HostCast />
     <details className="tt-fold"><summary>+ Add an episode</summary>
     <form className="form" onSubmit={add}>
       <div className="row-btns">

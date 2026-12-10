@@ -203,6 +203,7 @@ do rather than listing specs. The page is a comic: GPU Uncle tells the story, th
 | `hype_check.level` | `solid` (shown and measured), `mixed` (some claims only the maker's), `unproven` (claims, little shown): the box colour |
 | `local` | The **GPU check**: the minimum GPU memory and the common cards it fits. See below. `text` ≤ 45 says why in plain words ("All 35B must fit, not just the 3B working"). |
 | `pages` | 0-3 detail pages, each with 2-4 points of ≤ 140 characters. Add them only when the sources have that much. `aside` (optional, ≤ 90) = his speech bubble on that page; without it he says the series signature. |
+| `exchange` | Optional, only when Series settings has sidekicks (`python -m app.social.release_watch --status` shows them as `sidekicks:`): 2-4 lines `{"who": "host" or a sidekick id, "line": ≤ 110, "reaction": optional}`, at least one from a sidekick. Drawn as an extra last page, "Meanwhile, at the bench". Keep the roles: the host is the sceptic who checks; sidekicks bring the hype or the plain question a reader would ask. Numbers follow the same rule as asides. |
 | `sources` | 1-6. Each `source` field is an index into this list. |
 | `caption` | `hook` ≤ 125 characters, `body` ≤ 600, at most 5 hashtags. Sources and the GPU check line are added by ClipForge. |
 
@@ -227,7 +228,7 @@ common cards (8, 12, 16, 24, 48 GB) it fits:
 - Every number shown in a `value`, `label`, point, `clever.text` or `local` must appear in its own evidence quote.
   A rounded number with a unit counts when it is within 5 % of the quoted one: "1M" for "1,048,576", "35 billion"
   for "35B". Anything else is written as the page writes it ("$0.015", not "1.5¢"); "~3B" for "3.8B" is refused.
-- Numbers in `headline`, `quote`, `why`, `hype_check.text`, page `aside`s and the caption must appear in some
+- Numbers in `headline`, `quote`, `why`, `hype_check.text`, page `aside`s, `exchange` lines and the caption must appear in some
   evidence quote (same rounding rule).
 - The hype check is honest. Say what the maker only claims, what independent results exist (only if an official page
   links them), and what is missing (price, weights, availability).

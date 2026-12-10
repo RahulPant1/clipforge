@@ -252,6 +252,72 @@
     0.585,
     0.15
    ]
+  },
+  {
+   "id": "dash",
+   "name": "Dash",
+   "kind": "animated",
+   "style": "comic",
+   "voice": "kokoro:am_michael",
+   "seed": 3401,
+   "height": 0.85,
+   "design": true,
+   "description": "wiry teenage courier boy, spiky red hair, freckles, green bomber jacket, yellow scarf, black cargo shorts, white sneakers, a big brown satchel across the chest"
+  },
+  {
+   "id": "hana",
+   "name": "Hana",
+   "kind": "animated",
+   "style": "anime",
+   "voice": "kokoro:af_bella",
+   "seed": 3402,
+   "height": 0.85,
+   "design": true,
+   "description": "cheerful 16-year-old girl, short teal bob with a white star hairclip, large amber eyes, navy sailor-style school uniform with a red ribbon, white knee socks, brown loafers"
+  },
+  {
+   "id": "bumble",
+   "name": "Bumble",
+   "kind": "animated",
+   "style": "clay",
+   "voice": "kokoro:af_bella",
+   "seed": 3403,
+   "height": 0.6,
+   "design": true,
+   "description": "chubby round bear cub, honey-orange fur, cream belly, small round ears, big black button eyes, blue knitted beanie, tiny red boots"
+  },
+  {
+   "id": "priya",
+   "name": "Priya",
+   "kind": "animated",
+   "style": "flat2d",
+   "voice": "kokoro:af_heart",
+   "seed": 3404,
+   "height": 1.0,
+   "design": true,
+   "description": "confident woman in her thirties, brown skin, black hair in a high bun, round gold earrings, mustard yellow blazer over a white top, teal trousers, white sneakers"
+  },
+  {
+   "id": "gizmo",
+   "name": "Gizmo",
+   "kind": "animated",
+   "style": "pixel",
+   "voice": "kokoro:bm_george",
+   "seed": 3405,
+   "height": 0.7,
+   "design": true,
+   "description": "small boxy robot, light grey metal body, square head with a green screen face showing two dot eyes, one antenna with a red light, short stubby legs, orange stripes on the chest"
+  },
+  {
+   "id": "rosa",
+   "name": "Nana Rosa",
+   "kind": "animated",
+   "style": "papercut",
+   "voice": "kokoro:bf_emma",
+   "seed": 3406,
+   "height": 0.85,
+   "design": true,
+   "description": "elderly grandmother, light tan skin, white hair in a bun, big round red glasses, purple cardigan with flowers, long green skirt, wooden walking cane"
   }
  ]
 }

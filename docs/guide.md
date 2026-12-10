@@ -559,7 +559,12 @@ Needs the Images and animation install. **Create → Characters**.
   - **Edit name, voice, height** on a character you made saves in place with no redraw (stories keep using it).
   - **New outfit:** same face, new clothes. Describe the outfit, get three takes (~2 min), pick one: it replaces
     the design and the character keeps working in every story.
-  - **Make a variation** opens the description form pre-filled, for a new character that looks related.
+  - **Make a variation:** Similar, Family member, Younger, Older or Rival opens the description form pre-filled
+    with the words changed for that kind, in the same style, so the new character looks like it belongs.
+  - **Make a cast from a theme:** type a theme ("Indian office comedy", "school kids", "AI lab"), pick how many (2–6)
+    and a style. The story model suggests different characters (a boss, an intern, a granny, a pet…) with a name,
+    a look and a voice; change or leave out any of them, then **Draw**: each gets three designs to pick from, one
+    after another in the background (about 3–5 min a character). Nothing joins your characters until you pick.
   - **Used in** lists the stories and narrated shorts that use the character, and marks the Release Watch host.
   - **From photos:** 1–5 photos of a real person who agreed (a consent tick is required). The photos are
     checked, a vision model writes an editable description, and you pick one of three takes, from more
@@ -589,6 +594,8 @@ Needs the Images and animation install. **Create → Characters**.
     drawn, and some takes keep a grey haze or a patch between raised arms. Redo until a take looks right.
 - **Style** (description form): 3D animated (default), flat 2D vector, clay, comic ink, anime, pixel art or paper
   cut-out. Each character keeps its own style; a story whose cast mixes styles gets a warning.
+  Six starter characters show each new style: Dash (comic ink), Hana (anime), Bumble (clay), Priya (flat 2D),
+  Gizmo (pixel art) and Nana Rosa (paper cut-out).
 
 ## Voice: Voice Library
 - **🗣 Voice Library:** several voice profiles — yours, or anyone who agreed (a consent tick when you create one).
@@ -659,6 +666,9 @@ reads top to bottom:
 - **Pose:** once his poses are made (Characters → Poses), his body follows the reaction too: excited → celebrating,
   suspicious → arms crossed, unimpressed → shrug, a price story → pointing at the number. Pick another with **Pose**,
   or **Standing** for the plain design. The weekly hype meter crosses his arms when coverage is mostly hype.
+- **Sidekicks:** in **Series settings**, pick up to 2 regulars besides the host. When the research writes a short
+  exchange (2–4 lines, at least one from a sidekick, numbers checked like his other lines), it is drawn as an extra
+  last page, "Meanwhile, at the bench", each speaker in a panel with their own face.
 - Edit the headline, his line, the why, the hype check or the caption under **Edit the words**. The same checks run again. Then
   **Download pages + caption**, **Copy caption**, paste the post's link and **Mark posted**, or **Skip** an item.
   Episode numbers count up as items are first drawn. Posting stays manual.
@@ -695,6 +705,9 @@ When Claude Code can read your Gmail, `/release-watch` first lists the launches 
 Social → Teen Taal turns an episode of the *Teen Taal* podcast into complete stories, letters, anecdotes and host
 collections, each in Hindi and English, with Medium drafts. The full workflow is in docs/teen-taal.md.
 
+- **Host characters:** pick a drawn character for each host (Khancha, Taau, Sardar) for posters and story
+  pictures. Use original stand-ins made from a description in Create → Characters, not likenesses of the real
+  hosts and never from their photos.
 - **New episode:** paste the YouTube link and the episode number, then click *Add and prepare*. The app downloads
   the episode and transcribes it twice (the second pass fills the gaps). This uses the GPU for about 20-40 minutes.
 - **Reading an episode:** sections for Tales (क़िस्से), From the hosts' lives (आपबीती), Hosts' ideas (विचार), Letters

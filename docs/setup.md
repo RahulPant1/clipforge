@@ -20,7 +20,7 @@ the rest.
 |---|---|---|
 | **Basic** | Shorts from a video, posts, study notes, whiteboard explainers (with Kokoro voices) | `bash scripts/setup_wsl.sh`, plus Kokoro below |
 | **Voice** | Your own cloned voices, replace or re-voice speech | `bash scripts/setup_tts.sh` |
-| **Images and animation** | Content Creation Studio images, animated stories, Character Studio | ComfyUI install below |
+| **Images and animation** | Narrated short images, animated stories, Character Studio | ComfyUI install below |
 | **Extras** | Expressive narration, character expressions, human cast faces, generated music, source ambience | One script or install each, below |
 
 ## Basic

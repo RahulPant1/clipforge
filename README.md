@@ -8,18 +8,21 @@ your videos never leave your machine.
 
 ## What you can make
 
-The app opens on **Projects**, which has one card for each of these:
+The app opens on **Home**, with a tile for each part: **Clips**, **Create**, **Voice** and **Social**. What you can
+make (the [user guide](docs/guide.md#what-do-you-want-to-make) starts with a "What do you want to make?" table):
 
 | Card | You give it | You get | Needs |
 |---|---|---|---|
 | **Make shorts from a video** | A YouTube link, upload, recording, playlist or topic search | 9:16 shorts (plus 4:5 and 1:1) with face-tracked framing, animated captions, covers, and posts for YouTube, Instagram, X and LinkedIn | Basic |
 | **Re-voice a recording** | Your narration (audio or video, up to 3 min) | The same timing, spoken in a saved voice | Voice |
-| **Content Creation Studio** | A script or a brief | A narrated short or landscape explainer from your footage or generated images, with music and a YouTube package | Basic, plus Images for generated images |
+| **Narrated short** | A script or a brief | A narrated short or landscape explainer from your footage or generated images, with music and a YouTube package | Basic, plus Images for generated images |
 | **Make an animated story** | A brief and up to 4 characters | An animated dialogue short with talking characters, sound effects and music | Images and animation |
 | **Create a character** | A description, or photos of someone who agreed | A reusable animated character with expressions and a talking test clip | Images and animation |
 | **Make a whiteboard explainer** | A topic or a script | A hand-drawn whiteboard video with narration and YouTube chapters | Basic |
+| **Release Watch** (Social) | `/release-watch` in Claude Code | GPU Uncle's daily one-pager on an AI release, every fact quoted from the maker | Basic |
+| **Teen Taal** (Social) | A Teen Taal episode link | Stories, letters and anecdotes in Hindi and English | Basic |
 
-**Learn from a video** turns any video into study notes: a summary, chapters, timestamped notes and a quiz.
+**Study notes from a video** turns any video into study notes: a summary, chapters, timestamped notes and a quiz.
 
 Rough times on an RTX 4060 laptop:
 - A whiteboard explainer of 20–30 s takes about a minute.
@@ -35,7 +38,7 @@ bash scripts/setup_wsl.sh      # basic install: ffmpeg, Python and Node packages
 bash scripts/install_desktop.sh   # a ClipForge shortcut on the Windows desktop and Start menu
 ```
 
-Double-click **ClipForge**. It starts the app in WSL and opens it in its own window. Choose **Make shorts from a
+Double-click **ClipForge**. It starts the app in WSL and opens it in its own window. Open **Clips → Make shorts from a
 video** and paste a link. Without the shortcut: `bash scripts/start.sh` and open http://localhost:8000.
 For development (live reload): `bash scripts/dev.sh` and http://localhost:5173.
 

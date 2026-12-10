@@ -9,6 +9,7 @@ from ..models import (
     CharacterDescription,
     CharacterEdit,
     CharacterExpressions,
+    CharacterOutfit,
     CharacterTakePick,
     CharacterTestClip,
 )
@@ -68,6 +69,13 @@ def router(s: Services) -> APIRouter:
     def drop_character_takes(key: str) -> dict:
         character_studio.drop_takes(key)
         return {"dropped": key}
+
+    @router.post("/api/characters/{ident}/outfit", status_code=202)
+    def character_outfit(ident: str, body: CharacterOutfit) -> dict:
+        """Three takes in a new outfit (same face); picking one replaces the character's sheet, same id."""
+        design_or_404(ident)
+        return character_task("takes", f"{ident}-outfit"[:40],
+                              lambda: character_studio.outfit_takes(ident, body.outfit))
 
     @router.patch("/api/characters/{ident}")
     def edit_character(ident: str, body: CharacterEdit) -> dict:

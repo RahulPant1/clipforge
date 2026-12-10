@@ -92,7 +92,7 @@ function SectionEditor({ id, index, beat, line, span, busy, onDone }) {
   </details>
 }
 
-export default function ExplainerStudio({ seed = null }) {
+export default function ExplainerStudio({ seed = null, openId = null }) {
   const [topic, setTopic] = useState('')
   useEffect(() => { if (seed?.brief) setTopic(seed.brief) }, [seed])  // from "Start from an idea"
   const [text, setText] = useState('')
@@ -118,6 +118,9 @@ export default function ExplainerStudio({ seed = null }) {
     api.voices().then(({ voices: found }) => setVoices((v) => ({ ...v,
       saved: found.filter((item) => item.builds?.some((build) => build.prompt)) }))).catch(() => {})
   }, [load])
+  useEffect(() => {
+    if (openId) document.getElementById(`explainer-${openId}`)?.scrollIntoView({ behavior: 'smooth' })
+  }, [openId, items.length])
   const running = items.some((item) => BUSY.includes(item.status))
   useEffect(() => {
     clearTimeout(timer.current)
@@ -177,7 +180,7 @@ export default function ExplainerStudio({ seed = null }) {
           Make the explainer{lines ? ` (${lines} beats)` : ''}</button>
       </div>
     </section>
-    {items.map((item) => <section key={item.id} className="card form">
+    {items.map((item) => <section key={item.id} id={`explainer-${item.id}`} className={`card form${item.id === openId ? ' highlight' : ''}`}>
       <div className="row-btns"><strong>{item.title || 'Explainer'}</strong>
         <span className="muted">{item.status === 'failed' ? `Failed: ${item.error}`
           : item.status === 'done' ? `${item.result?.seconds} s` : `${STAGES[item.stage] || item.stage} · ${Math.round((item.progress || 0) * 100)}%`}</span>

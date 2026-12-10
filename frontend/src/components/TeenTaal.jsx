@@ -219,9 +219,9 @@ function Episode({ id, onBack }) {
   </div>
 }
 
-export default function TeenTaal() {
+export default function TeenTaal({ openId = null }) {
   const [episodes, setEpisodes] = useState(null)
-  const [open, setOpen] = useState(null)
+  const [open, setOpen] = useState(openId)
   const [url, setUrl] = useState('')
   const [number, setNumber] = useState('')
   const [q, setQ] = useState('')
@@ -267,6 +267,7 @@ export default function TeenTaal() {
       </tr>)}
       {!results.length && <tr><td className="small muted">Nothing found.</td></tr>}
     </tbody></table>}
+    {episodes && !episodes.length && <p className="muted">No episodes yet. Paste an episode's YouTube link and its number above, then run the stages from the episode page.</p>}
     {episodes && <table className="showcase-table"><tbody>
       {episodes.map((e) => <tr key={e.id}>
         <td><strong>E{e.number ?? '?'}</strong></td>

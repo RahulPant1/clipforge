@@ -329,3 +329,24 @@ def test_description_takes_then_pick_one_and_edit_in_place(monkeypatch, tmp_path
     edited = client.patch(f"/api/characters/{ident}", json={"name": "Mira", "height": 0.8}).json()
     assert edited["id"] == ident and edited["name"] == "Mira" and edited["height"] == 0.8
     assert client.patch("/api/characters/nobody", json={"name": "x"}).status_code == 404
+
+
+def test_new_outfit_takes_replace_the_sheet_and_keep_the_id(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    member = cast.save(CastMember(id="mira", name="Mira", kind="animated", description="a round robot", design=True,
+                                  seed=7, images=[]))
+    member = member.model_copy(update={"images": ["a" * 32, "b" * 32]})
+    monkeypatch.setattr(cast, "get", lambda ident: member)
+    monkeypatch.setattr(character_studio, "_design", lambda ident: member)
+    asked, discarded = [], []
+    monkeypatch.setattr(visuals, "generate", lambda prompts: asked.extend(prompts) or [
+        {"id": f"{i + 1:032x}"} for i in range(len(prompts))])
+    monkeypatch.setattr(visuals, "discard", discarded.append)
+    monkeypatch.setattr(characters, "clean_sheet", lambda image: image)
+    monkeypatch.setattr(composite, "finish_designs", lambda pairs: [m.model_copy(update={"images": [s]})
+                                                                      for m, s in pairs])
+    record = character_studio.outfit_takes("mira", "a red scarf")
+    assert [p.reference_image for p in asked] == ["a" * 32] * 3 and asked[0].identity_image == "b" * 32
+    assert record["replace"] == "mira" and "wearing a red scarf" in record["description"]
+    built = character_studio.choose_take(record["key"], 2)
+    assert built.id == "mira" and built.images == [record["takes"][2]["id"]] and len(discarded) == 2

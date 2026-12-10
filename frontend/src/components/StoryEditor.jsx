@@ -202,8 +202,13 @@ function ShotCard({ story, plan, index, shot, starts, lines, names, busy, edit, 
       .map((cue) => [cue, true]),
     ...(plan.sound_off?.[index] || []).map((cue) => [cue, false])]
   const addable = (library || []).filter((cue) => !sounds.some(([name]) => name === cue))
+  const onSounds = sounds.filter(([, on]) => on).length
+  const extrasSummary = [onSounds ? `${onSounds} sound${onSounds === 1 ? '' : 's'}` : '',
+    ...Object.entries(shot.expressions || {}).map(([id, face]) => `${names[id] || id}: ${face}`),
+    ...Object.entries(shot.states || {}).map(([id, st]) => `${names[id] || id}: ${String(st).replace(/[_:]/g, ' ')}`)]
+    .filter(Boolean).join(' · ')
   return (
-    <section className="editor-shot">
+    <section className="editor-shot" id={`shot-${index + 1}`}>
       <img src={api.storyFile(story.id, `shot-${index + 1}.png`) + `?v=${plan.version || 0}`} alt=""
         className="editor-still" />
       <div className="editor-body">
@@ -236,6 +241,8 @@ function ShotCard({ story, plan, index, shot, starts, lines, names, busy, edit, 
           <button type="button" className="btn ghost small danger" disabled={busy || starts.length === 1}
             onClick={() => edit({ op: 'delete', shot: index })}>Delete shot</button>
         </div>
+        <details className="shot-more">
+          <summary>More for this shot{extrasSummary ? ` · ${extrasSummary}` : ''}</summary>
         {(sounds.length > 0 || addable.length > 0) && <div className="row-btns editor-actions"
           aria-label="Sound effects">
           <span className="small muted">Sounds:</span>
@@ -274,8 +281,7 @@ function ShotCard({ story, plan, index, shot, starts, lines, names, busy, edit, 
           {shot.speaker && shot.expressions?.[shot.speaker] && <span className="small muted"
             title="The talking shot moves the lips from the voice">· mouth stays closed while talking</span>}
         </div>}
-        <details>
-          <summary>Re-frame this shot</summary>
+        <div className="editor-sub"><span className="small muted">Re-frame:</span>
           <div className="row-btns editor-actions">
             <select value={kind} disabled={busy} onChange={(e) => setKind(e.target.value)} aria-label="Framing">
               {KINDS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
@@ -290,6 +296,7 @@ function ShotCard({ story, plan, index, shot, starts, lines, names, busy, edit, 
           <button type="button" className="btn small" disabled={busy || !reframed}
             onClick={() => edit({ op: 'shot', shot: index, kind, action: action.trim() || undefined,
               look: look || undefined, props: propList })}>Re-make this shot</button>
+        </div>
         </details>
       </div>
     </section>
@@ -352,8 +359,15 @@ export default function StoryEditor({ story, cast, sounds, faces, looks, s2vProb
       {error && <p className="banner error">{error}</p>}
       <NeedsYou items={story.result?.needs_you} autofixed={story.result?.autofixed} busy={busy} edit={edit} />
       <DraftBar story={story} plan={plan} busy={busy} s2vProblem={s2vProblem} edit={edit} onChanged={onChanged} />
-      <TalkingSwitch plan={plan} busy={busy} s2vProblem={s2vProblem} edit={edit} />
-      <CaptionScript plan={plan} busy={busy} edit={edit} />
+      <details className="card story-options"><summary>Whole-story options: talking shots, caption script</summary>
+        <TalkingSwitch plan={plan} busy={busy} s2vProblem={s2vProblem} edit={edit} />
+        <CaptionScript plan={plan} busy={busy} edit={edit} />
+      </details>
+      <nav className="shot-strip" aria-label="Jump to a shot">
+        {plan.shots.map((_, index) => <a key={index} href={`#shot-${index + 1}`} title={`Shot ${index + 1}`}>
+          <img src={api.storyFile(story.id, `shot-${index + 1}.png`) + `?v=${plan.version || 0}`} alt="" />
+          <span>{index + 1}</span></a>)}
+      </nav>
       {plan.shots.map((shot, index) => (
         <ShotCard key={`${index}-${plan.version}`} story={story} plan={plan} index={index} shot={shot}
           starts={plan.scene_starts} lines={plan.lines} names={names} busy={busy} edit={edit} library={sounds}

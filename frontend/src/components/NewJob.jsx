@@ -107,7 +107,7 @@ export default function NewJob({ onCreated, onOpen, purpose = 'create' }) {
 
   return (
     <div className="newjob-wrap">
-      <h2>{purpose === 'learn' ? 'Learn from a video' : 'Make shorts from a video'}</h2>
+      <h2>{purpose === 'learn' ? 'Study notes from a video' : 'Make shorts from a video'}</h2>
       <ReadyNotice areas={['machine', 'video']} />
       <form className="card form big source-form" onSubmit={submit}>
         <div className="tabs" role="group" aria-label="Video source">

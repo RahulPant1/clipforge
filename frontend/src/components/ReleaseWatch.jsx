@@ -78,7 +78,7 @@ function History({ history }) {
   return <details className="card"><summary>Posted · {history.length}</summary>
     <p className="small muted">Everything you marked posted. The agent and the checker never repeat these, even after
       an inbox file is deleted.</p>
-    {history.length === 0 && <p className="muted small">Nothing posted yet.</p>}
+    {history.length === 0 && <p className="muted small">Nothing posted yet. Run <code>/release-watch</code> in Claude Code to research today's post.</p>}
     <table className="showcase-table"><tbody>
       {history.map((r) => <tr key={r.id}>
         <td className="small">{r.episode ? `EP. ${String(r.episode).padStart(3, '0')}` : ''}</td>
@@ -288,9 +288,9 @@ function Weekly() {
   </details>
 }
 
-export default function ReleaseWatch() {
+export default function ReleaseWatch({ openId: initial = null }) {
   const [data, setData] = useState(null)
-  const [openId, setOpenId] = useState(null)
+  const [openId, setOpenId] = useState(initial)
   const [drawing, setDrawing] = useState(null)
   const [error, setError] = useState('')
   const load = () => api.releaseWatch().then(setData).catch((e) => setError(e.message))

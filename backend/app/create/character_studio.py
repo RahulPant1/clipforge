@@ -23,7 +23,7 @@ from threading import Lock
 from .. import cancel
 from ..config import settings
 from ..files import atomic_output
-from ..models import Shot
+from ..models import Shot, VisualPrompt
 from . import broll, cast, composite, visuals
 
 log = logging.getLogger(__name__)
@@ -128,6 +128,44 @@ def make_takes(name: str, description: str, voice: str = "kokoro:af_heart", heig
     return records[key]
 
 
+OUTFIT_DENOISE = (0.45, 0.55, 0.65)  # img2img of the sheet: lower keeps more of the old look
+
+
+def outfit_takes(ident: str, outfit: str) -> dict:
+    """Three takes of an existing design character in a new outfit: SDXL img2img of its sheet at OUTFIT_DENOISE with
+    the portrait on the face adapter, so the face stays. Picking one REPLACES the character's images (same id: stories
+    keep it); nothing changes until a take is picked."""
+    member = _design(ident)
+    outfit = outfit.strip()[:120]
+    if len(outfit) < 3:
+        raise ValueError("Describe the new outfit")
+    description = f"{member.description}, wearing {outfit}"[:350]
+    text = (f"{cast.style_prompt(member)}, full body character design, the whole figure visible from head to feet, "
+            f"centered, {description}, isolated on a flat plain light grey background, no floor, no shadow, no text")
+    sheet_id, portrait = member.images[0], member.images[1]
+    prompts = [VisualPrompt(prompt=text, reference_image=sheet_id, denoise=strength, identity_image=portrait,
+                            seed=(member.seed or 0) + i, model="sdxl", upscale=False)
+               for i, strength in enumerate(OUTFIT_DENOISE)]
+    made = visuals.generate(prompts)
+    if any("error" in item for item in made):  # no face adapter installed: the img2img alone keeps most of the face
+        for item in made:
+            if "id" in item:
+                visuals.discard(item["id"])
+        made = visuals.generate([p.model_copy(update={"identity_image": None}) for p in prompts])
+    failed = [item["error"] for item in made if "error" in item]
+    if failed:
+        raise RuntimeError(f"New outfit failed: {failed[0]}")
+    key = f"{ident}-outfit"[:40]
+    records = _takes_by_key()
+    for old in records.get(key, {}).get("takes", []):
+        visuals.discard(old["id"])
+    records[key] = {"key": key, "name": member.name, "description": description, "voice": member.voice,
+                    "height": member.height, "replace": ident, "outfit": outfit,
+                    "takes": [{"id": item["id"], "seed": p.seed} for item, p in zip(made, prompts, strict=True)]}
+    _save_takes(records)
+    return records[key]
+
+
 def choose_take(key: str, index: int) -> cast.CastMember:
     """The picked take becomes the character (2x sheet, portrait, mouth mark); the other takes are discarded."""
     from .characters import STYLE, _slug
@@ -139,6 +177,18 @@ def choose_take(key: str, index: int) -> cast.CastMember:
     if not 0 <= index < len(record["takes"]):
         raise ValueError("Pick one of the takes")
     chosen = record["takes"][index]
+    if record.get("replace"):  # a new outfit: same character, new sheet
+        from . import characters
+
+        old = cast.get(record["replace"])
+        member = old.model_copy(update={"description": record["description"], "seed": chosen["seed"], "mouth": None})
+        built = composite.finish_designs([(member, characters.clean_sheet(chosen["id"]))])[0]
+        for other in record["takes"]:
+            if other["id"] != chosen["id"]:
+                visuals.discard(other["id"])
+        del records[key]
+        _save_takes(records)
+        return built
     member = cast.CastMember(id=_slug(record["name"]), name=record["name"], kind="animated", style=STYLE,
                              description=record["description"], voice=record["voice"], design=True,
                              height=record["height"], seed=chosen["seed"])
@@ -205,6 +255,10 @@ def test_clip(ident: str, line: str = "") -> dict:
                 action="talking to the camera", render="lip_sync")
     still = composite.shot_images([shot], [TEST_SET], seed=member.seed or 0)[0]["id"]
     record = sheet(ident)
+    old_pending = record.get("pending_still")
+    if old_pending and old_pending != record.get("test_still"):
+        visuals.discard(old_pending)
+    _save_sheet({**record, "pending_still": still, "pending_since": time.time()})  # the UI shows it while S2V runs
     with TemporaryDirectory() as folder:
         wav = Path(folder) / "line.wav"
         speak_line(member.voice, text, wav)
@@ -217,6 +271,8 @@ def test_clip(ident: str, line: str = "") -> dict:
     if record.get("test_still"):
         visuals.discard(record["test_still"])
     record.update(test_clip=result["name"], test_asset=result["asset"], test_line=text, test_still=still)
+    record.pop("pending_still", None)
+    record.pop("pending_since", None)
     return _save_sheet(record)
 
 

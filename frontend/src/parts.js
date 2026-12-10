@@ -25,16 +25,16 @@ export const PART_ORDER = ['clips', 'create', 'voice', 'social']
 
 export const PART_INFO = {
   clips: { icon: '🎬', label: 'Clips', blurb: 'Long video → Shorts and posts' },
-  create: { icon: '🎨', label: 'Create', blurb: 'Stories, explainers, Script → Short, characters' },
+  create: { icon: '🎨', label: 'Create', blurb: 'Stories, explainers, narrated shorts, characters' },
   voice: { icon: '🎙', label: 'Voice', blurb: 'Voice Library, re-voice a recording' },
   social: { icon: '📣', label: 'Social', blurb: 'Release Watch, Teen Taal, Medium' },
 }
 
 // The rail inside each part (the part's own home is its first entry, added by the App)
 export const PART_SCREENS = {
-  clips: [{ id: VIDEO_SHORTS, label: 'New job' }, { id: LEARN_VIDEO, label: 'Learn from a video' }],
+  clips: [{ id: VIDEO_SHORTS, label: 'New job' }, { id: LEARN_VIDEO, label: 'Study notes from a video' }],
   create: [{ id: IDEA, label: 'From an idea' }, { id: STORY, label: 'Stories' }, { id: EXPLAINER, label: 'Explainers' },
-    { id: SCRIPT_SHORT, label: 'Script → Short' }, { id: CHARACTERS, label: 'Characters' }],
+    { id: SCRIPT_SHORT, label: 'Narrated short' }, { id: CHARACTERS, label: 'Characters' }],
   voice: [{ id: SPEECH, label: 'Voice Library' }, { id: REVOICE, label: 'Re-voice a recording' }],
   social: [{ id: RELEASE_WATCH, label: 'Release Watch' }, { id: TEEN_TAAL, label: 'Teen Taal' }],
 }

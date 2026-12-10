@@ -998,3 +998,17 @@ main.rail-collapsed > aside { display: none; }
 .story-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
 .story-card { display: flex; flex-direction: column; gap: 6px; padding: 10px; }
 .story-thumb { width: 100%; aspect-ratio: 9 / 16; object-fit: cover; border-radius: 8px; background: #0d1117; cursor: pointer; }
+.recent-list li:has(.recent-thumb) { grid-template-columns: 48px 1fr auto auto; }
+.recent-thumb { width: 48px; height: 48px; object-fit: cover; border-radius: 6px; background: #0d1117; display: inline-block; }
+.story-thumb.wide { aspect-ratio: 16 / 9; }
+.card.highlight { outline: 2px solid var(--accent, #ff4d6d); }
+.section-head { margin: 8px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; opacity: .7; }
+.pending-still img { max-width: 220px; border-radius: 8px; opacity: .85; }
+.shot-strip { display: flex; gap: 6px; overflow-x: auto; padding: 6px 0; position: sticky; top: 0; z-index: 2; background: var(--bg, #0d1117); }
+.shot-strip a { position: relative; flex: 0 0 auto; }
+.shot-strip img { width: 44px; height: 78px; object-fit: cover; border-radius: 4px; display: block; }
+.shot-strip span { position: absolute; bottom: 2px; left: 4px; font-size: 11px; color: #fff; text-shadow: 0 0 3px #000; }
+.shot-more > summary { cursor: pointer; font-size: 13px; opacity: .8; margin-top: 6px; }
+.editor-sub { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.story-options > summary { cursor: pointer; }
+.character-studio .cast-tile span { color: var(--text, #e6e8ee); font-size: 13px; }

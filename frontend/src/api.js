@@ -116,6 +116,7 @@ export const api = {
   characterTakes: (body) => req('/characters/takes', json('POST', body)),
   chooseCharacterTake: (key, take) => req(`/characters/takes/${key}/choose`, json('POST', { take })),
   dropCharacterTakes: (key) => req(`/characters/takes/${key}`, { method: 'DELETE' }),
+  characterOutfit: (id, outfit) => req(`/characters/${id}/outfit`, json('POST', { outfit })),
   editCharacter: (id, body) => req(`/characters/${id}`, json('PATCH', body)),
   deleteCharacter: (id) => req(`/characters/${id}`, { method: 'DELETE' }),
   characterTestClip: (id, line) => req(`/characters/${id}/test-clip`, json('POST', { line })),

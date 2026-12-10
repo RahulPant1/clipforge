@@ -315,7 +315,7 @@ export default function VoiceLab({ onRevoice }) {
             onClick={() => { setVid(item.id); setSamples([]); setVer(''); setVoiceTab('Audition') }}>
             {item.name}{item.built ? ` · v${item.built.version}` : ''}
           </button>)}
-          {!list.voices.length && <p className="muted">Create a voice to get started.</p>}
+          {!list.voices.length && <p className="muted">No saved voices yet. Record or upload about a minute of clear speech below and press <strong>Create</strong>; the voice then works in stories, narrated shorts and re-voice.</p>}
         </nav>
         <div className="form voice-detail">
       {v && (

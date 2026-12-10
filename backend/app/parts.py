@@ -14,7 +14,7 @@ from .files import atomic_output
 
 PARTS = {
     "clips": {"label": "Clips", "blurb": "Long video → Shorts and posts"},
-    "create": {"label": "Create", "blurb": "Stories, explainers, Script → Short, characters"},
+    "create": {"label": "Create", "blurb": "Stories, explainers, narrated shorts, characters"},
     "voice": {"label": "Voice", "blurb": "Voice Library, re-voice a recording"},
     "social": {"label": "Social", "blurb": "Release Watch, Teen Taal, Medium"},
 }

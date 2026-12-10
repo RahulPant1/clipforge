@@ -41,6 +41,7 @@ export default function App() {
   const enabled = enabledParts(partList)
   const [openDraftId, setOpenDraftId] = useState(null)
   const [openStoryId, setOpenStoryId] = useState(null)
+  const [openItem, setOpenItem] = useState(null)  // {screen, id}: the item a Recent / Activity row opens
   const [seed, setSeed] = useState(null)  // "Start from an idea" → the brief handed to the chosen screen
   const [selectedId, setSelectedId] = useState(null) // null = "new job" screen, VOICE = brand voice
   const [error, setError] = useState('')
@@ -113,15 +114,16 @@ export default function App() {
     setMenuOpen(false)
   }
 
-  const openActivity = (target) => {  // an Activity row → its screen
+  const openActivity = (target) => {
+    setOpenItem(null)  // an Activity row → its screen
     if (target.screen === 'job') navigate(target.id)
     else if (target.screen === 'story') { navigate(STORY); setOpenStoryId(target.id) }
-    else if (target.screen === 'explainer') navigate(EXPLAINER)
-    else if (target.screen === 'characters') navigate(CHARACTERS)
+    else if (target.screen === 'explainer') { navigate(EXPLAINER); setOpenItem(target) }
+    else if (target.screen === 'characters') { navigate(CHARACTERS); setOpenItem(target) }
     else if (target.screen === 'draft') { navigate(SCRIPT_SHORT); setOpenDraftId(target.id) }
-    else if (target.screen === 'revoice') navigate(REVOICE)
-    else if (target.screen === 'release-watch') navigate(RELEASE_WATCH)
-    else if (target.screen === 'teen-taal') navigate(TEEN_TAAL)
+    else if (target.screen === 'revoice') { navigate(REVOICE); setOpenItem(target) }
+    else if (target.screen === 'release-watch') { navigate(RELEASE_WATCH); setOpenItem(target) }
+    else if (target.screen === 'teen-taal') { navigate(TEEN_TAAL); setOpenItem(target) }
   }
 
   useFinishNotifications(activity, openActivity)
@@ -201,15 +203,15 @@ export default function App() {
           ) : selectedId === STORY ? (
             <StoryStudio openId={openStoryId} seed={seed?.format === 'story' ? seed : null} />
           ) : selectedId === CHARACTERS ? (
-            <CharacterStudio />
+            <CharacterStudio key={openItem?.id || 'c'} openId={openItem?.screen === 'characters' ? openItem.id : null} />
           ) : selectedId === SHOWCASE ? (
             <Showcase />
           ) : selectedId === RELEASE_WATCH ? (
-            <ReleaseWatch />
+            <ReleaseWatch key={openItem?.id || 'r'} openId={openItem?.screen === 'release-watch' ? openItem.id : null} />
           ) : selectedId === TEEN_TAAL ? (
-            <TeenTaal />
+            <TeenTaal key={openItem?.id || 't'} openId={openItem?.screen === 'teen-taal' ? openItem.id : null} />
           ) : selectedId === EXPLAINER ? (
-            <ExplainerStudio seed={seed?.format === 'explainer' ? seed : null} />
+            <ExplainerStudio openId={openItem?.screen === 'explainer' ? openItem.id : null} seed={seed?.format === 'explainer' ? seed : null} />
           ) : selectedId === VOICE ? (
             <BrandVoice />
           ) : selectedId === AUDIENCE ? (
@@ -221,7 +223,7 @@ export default function App() {
           ) : selectedId === SCRIPT_SHORT ? (
             <ScriptShort openDraftId={openDraftId} seed={seed?.format === 'studio' ? seed : null} />
           ) : selectedId === REVOICE ? (
-            <div className="revoice-workspace"><RevoicePanel onVoiceLibrary={() => navigate(SPEECH)} /></div>
+            <div className="revoice-workspace"><RevoicePanel key={openItem?.id || 'v'} openId={openItem?.screen === 'revoice' ? openItem.id : null} onVoiceLibrary={() => navigate(SPEECH)} /></div>
           ) : selected ? (
             <Workspace key={selected.id} job={selected} onChanged={changed} />
           ) : selectedId === VIDEO_SHORTS || selectedId === LEARN_VIDEO ? (
@@ -232,7 +234,7 @@ export default function App() {
               }}
               onOpen={navigate}
             />
-          ) : part ? <PartHome part={part} jobs={jobs} onChoose={navigate} onDelete={onDelete}
+          ) : part ? <PartHome part={part} jobs={jobs} onChoose={navigate} onDelete={onDelete} onOpen={openActivity}
             onDraft={(id) => { navigate(SCRIPT_SHORT); setOpenDraftId(id) }}
             onStory={(id) => { navigate(STORY); setOpenStoryId(id) }} />
             : <Home enabled={enabled} jobs={jobs} activity={activity} onPart={partHome} onOpen={openActivity} />}

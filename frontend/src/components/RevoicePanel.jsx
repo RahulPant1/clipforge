@@ -7,11 +7,11 @@ import VideoCapture from './VideoCapture.jsx'
 import TakeReview from './TakeReview.jsx'
 
 // 🔁 Re-voice a recording: your narration (audio or video) → each sentence in a Voice Library voice at your timing.
-export default function RevoicePanel({ onVoiceLibrary }) {
+export default function RevoicePanel({ onVoiceLibrary, openId = null }) {
   const [voiceList, setVoices] = useState(null)
   const voices = voiceList ?? []
   const [list, setList] = useState(null)
-  const [sel, setSel] = useState(null)
+  const [sel, setSel] = useState(openId)
   const [item, setItem] = useState(null)
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
@@ -64,7 +64,7 @@ export default function RevoicePanel({ onVoiceLibrary }) {
         <input ref={fileRef} type="file" accept="audio/*,video/*" hidden onChange={(e) => { upload(e.target.files?.[0]); e.target.value = '' }} />
         {list?.items?.length > 0 && (
           <select value={sel || ''} disabled={!!busy} onChange={(e) => setSel(e.target.value || null)}>
-            <option value="">Earlier recordings…</option>
+            <option value="">{list.items.length ? 'Earlier recordings…' : 'No recordings yet: upload one'}</option>
             {list.items.map((x) => <option key={x.id} value={x.id}>{x.name} ({Math.round(x.duration)} s)</option>)}
           </select>
         )}

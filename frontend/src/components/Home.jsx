@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
 import History from './History.jsx'
-import JobList from './JobList.jsx'
+import MediaCard from './MediaCard.jsx'
 import { isBusy } from '../util.js'
 import { useRecent, when } from '../recent.js'
 import {
@@ -80,6 +80,8 @@ export function Home({ enabled, jobs, activity, onPart, onOpen }) {
       <h3>Recent</h3>
       <ul className="recent-list">
         {recent.map((item) => <li key={item.key}>
+          {item.thumb ? <img className="recent-thumb" alt="" loading="lazy" src={item.thumb} onError={(e) => { e.target.style.visibility = 'hidden' }} />
+            : <span className="recent-thumb" />}
           <span><span className="badge muted">{item.kind}</span> {item.title}</span>
           <span className="small muted">{item.status ? `${item.status} · ` : ''}{when(item.at)}</span>
           <button className="btn ghost sm" onClick={() => onOpen(item.open)}>Open</button>
@@ -90,24 +92,28 @@ export function Home({ enabled, jobs, activity, onPart, onOpen }) {
   </div>
 }
 
-/** A story with its first shot as the picture; ▶ plays the finished short in place. */
-function StoryCard({ story, onOpen }) {
-  const [play, setPlay] = useState(false)
-  const [still, setStill] = useState(true)
-  const done = story.status === 'done' && story.result
+const storyCard = (story, onOpen) => {
   const v = story.result?.version || story.finished || ''
-  return <div className="card story-card">
-    {play ? <video className="story-thumb" controls autoPlay src={`${api.storyFile(story.id, 'short.mp4')}?v=${v}`} />
-      : still ? <img className="story-thumb" alt="" loading="lazy" src={`${api.storyFile(story.id, 'shot-1.png')}?v=${v}`}
-        onError={() => setStill(false)} onClick={() => done && setPlay(true)} />
-        : <div className="story-thumb story-blank" />}
-    <strong>{storyName(story)}</strong>
-    <span className="small muted">{story.status}{story.result ? ` · ${story.result.seconds} s` : ''}</span>
-    <div className="row-btns">
-      {done && !play && <button className="btn sm" onClick={() => setPlay(true)}>▶ Play</button>}
-      <button className="btn ghost sm" onClick={() => onOpen(story.id)}>Open</button>
-    </div>
-  </div>
+  const done = story.status === 'done' && story.result
+  return <MediaCard key={story.id} title={storyName(story)} onOpen={() => onOpen(story.id)}
+    thumb={`${api.storyFile(story.id, 'shot-1.png')}?v=${v}`} video={done ? `${api.storyFile(story.id, 'short.mp4')}?v=${v}` : null}
+    sub={`${story.status}${story.result ? ` · ${story.result.seconds} s` : ''}`} />
+}
+
+const explainerCard = (item, onOpen) => <MediaCard key={item.id} wide={item.landscape} title={item.title || 'Explainer'}
+  video={item.status === 'done' ? `${api.explainerVideo(item.id)}?v=${item.edits || 0}` : null}
+  sub={`${item.status}${item.result?.seconds ? ` · ${item.result.seconds} s` : ''}`}
+  onOpen={() => onOpen({ screen: 'explainer', id: item.id })} />
+
+const jobCard = (job, onChoose, onDelete) => {
+  const first = job.clips.find((clip) => clip.cover || clip.file)
+  const rendered = job.clips.filter((clip) => clip.file).length
+  return <MediaCard key={job.id} title={job.title || job.source} onOpen={() => onChoose(job.id)}
+    thumb={first?.cover ? api.fileUrl(job.id, first.cover, job.updated_at) : null}
+    video={first?.file ? api.fileUrl(job.id, first.file, job.updated_at) : null}
+    sub={isBusy(job) ? `${job.status} · ${job.message || job.stage || ''}` : job.status === 'review' ? 'needs review'
+      : `${job.status}${rendered ? ` · ${rendered} shorts` : ''}`}
+    onDelete={isBusy(job) ? null : () => confirm('Delete this video project and its files?') && onDelete(job.id)} />
 }
 
 function Card({ title, text, onClick, className = '' }) {
@@ -115,7 +121,7 @@ function Card({ title, text, onClick, className = '' }) {
 }
 
 /** A part's own start page: what you can start there and its saved projects. */
-export function PartHome({ part, jobs, onChoose, onDelete, onDraft, onStory }) {
+export function PartHome({ part, jobs, onChoose, onDelete, onDraft, onStory, onOpen }) {
   const data = useOverview([part])
   const info = PART_INFO[part]
   return <div className="projects-home form">
@@ -124,46 +130,55 @@ export function PartHome({ part, jobs, onChoose, onDelete, onDraft, onStory }) {
     </div>
     <p className="muted">{info.blurb}</p>
     {part === 'clips' && <>
+      <h3 className="section-head">Start new</h3>
       <div className="create-paths">
         <Card title="Make shorts from a video" onClick={() => onChoose(VIDEO_SHORTS)}
           text="Paste a YouTube link, upload a video, or record your screen or webcam. Find videos and Batch are there too." />
-        <Card title="Learn from a video" onClick={() => onChoose(LEARN_VIDEO)}
+        <Card title="Study notes from a video" onClick={() => onChoose(LEARN_VIDEO)}
           text="Study notes, chapters and a quiz from a long video." />
       </div>
+      <h3 className="section-head">Your work</h3>
       <details className="card project-list" open><summary>Video projects · {jobs.length}</summary>
-        {jobs.length ? <JobList jobs={jobs} selectedId={null} onSelect={onChoose} onDelete={onDelete} showHeading={false} />
-          : <p className="muted">Your video projects appear here.</p>}
+        {jobs.length ? <div className="story-grid">{jobs.map((job) => jobCard(job, onChoose, onDelete))}</div>
+          : <p className="muted">No video projects yet. Start with <strong>Make shorts from a video</strong> above: paste a YouTube link or upload a file.</p>}
       </details>
     </>}
     {part === 'create' && <>
+      <h3 className="section-head">Start new</h3>
       <div className="create-paths">
         <Card className="create-idea" title="Make a video from an idea" onClick={() => onChoose(IDEA)}
           text="Describe it in a sentence: ClipForge suggests an animated story, a whiteboard explainer or a narrated short, and fills in the brief." />
         <Card title="Animated story" onClick={() => onChoose(STORY)} text="A brief and a cast in, a checked vertical short out." />
         <Card title="Whiteboard explainer" onClick={() => onChoose(EXPLAINER)} text="A hand draws each idea while the narration plays." />
-        <Card title="Script → Short" onClick={() => onChoose(SCRIPT_SHORT)} text="Your script, a voice and B-roll or generated images." />
+        <Card title="Narrated short" onClick={() => onChoose(SCRIPT_SHORT)} text="Your script read by a voice, over B-roll or generated pictures." />
         <Card title="Characters" onClick={() => onChoose(CHARACTERS)}
           text="Design an animated character from a description, or from photos of someone who agreed." />
       </div>
+      <h3 className="section-head">Your work</h3>
       <details className="card project-list" open={data.stories.length > 0}><summary>Stories · {data.stories.length}</summary>
-        <div className="story-grid">{data.stories.map((story) => <StoryCard key={story.id} story={story} onOpen={onStory} />)}</div>
-        {!data.stories.length && <p className="muted">Animated stories appear here.</p>}
+        <div className="story-grid">{data.stories.map((story) => storyCard(story, onStory))}</div>
+        {!data.stories.length && <p className="muted">No stories yet. Pick <strong>Animated story</strong> above: write a one-line brief and choose a cast.</p>}
+      </details>
+      <details className="card project-list" open={data.explainers.length > 0}><summary>Explainers · {data.explainers.length}</summary>
+        <div className="story-grid">{data.explainers.map((item) => explainerCard(item, onOpen))}</div>
+        {!data.explainers.length && <p className="muted">No explainers yet. Pick <strong>Whiteboard explainer</strong> above and type a topic.</p>}
       </details>
       <details className="card project-list"><summary>Script drafts · {data.drafts.length}</summary>
         <div className="form">{data.drafts.map((draft) => <button key={draft.id} className="btn ghost" onClick={() => onDraft(draft.id)}>
           {draft.title || draft.text.slice(0, 60) || 'Untitled draft'}
         </button>)}</div>
-        {!data.drafts.length && <p className="muted">Saved script drafts appear here.</p>}
+        {!data.drafts.length && <p className="muted">No drafts yet. A <strong>Narrated short</strong> you start is saved here as you work.</p>}
       </details>
     </>}
-    {part === 'voice' && <div className="create-paths">
+    {part === 'voice' && <><h3 className="section-head">Start new</h3><div className="create-paths">
       <Card title="Voice Library" onClick={() => onChoose(SPEECH)}
         text={`Clone your voice from a few recordings, or pick a preset voice. ${plural(data.voices.length, 'saved voice')}.`} />
       <Card title="Re-voice a recording" onClick={() => onChoose(REVOICE)}
         text="Replace one sentence or narrate the entire recording in a saved voice." />
-    </div>}
+    </div></>}
     {part === 'social' && <>
       {data.cadence && <div className={`rw-cadence ${data.cadence.next === 'research' ? '' : 'wait'}`}>{data.cadence.message}</div>}
+      <h3 className="section-head">Start new</h3>
       <div className="create-paths">
         <Card title="Release Watch" onClick={() => onChoose(RELEASE_WATCH)}
           text="GPU Uncle reacts to one AI release a day: a one-pager from official sources, plus a Medium article you write." />

@@ -854,6 +854,10 @@ class CharacterEdit(BaseModel):
     height: float | None = Field(None, gt=0.1, le=1.5)
 
 
+class CharacterOutfit(BaseModel):
+    outfit: str = Field(min_length=3, max_length=120)
+
+
 class CharacterTakePick(BaseModel):
     take: int = Field(ge=0, le=5)
 

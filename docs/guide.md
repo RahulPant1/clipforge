@@ -7,7 +7,7 @@ in progress; **Stop ClipForge** in the Start menu does.
 This guide follows the app. ClipForge has four parts, each with a tile on **Home**:
 
 - **🎬 Clips:** make shorts (and posts) from a long video, or learn from a video (study notes).
-- **🎨 Create:** start from an idea, animated stories, whiteboard explainers, Script → Short, characters.
+- **🎨 Create:** start from an idea, animated stories, whiteboard explainers, Narrated short (was Script → Short), characters.
   **From an idea:** describe the video in a sentence. ClipForge recommends an animated story (characters named or
   a scene described), a whiteboard explainer ("explain", "how does…", "what is…") or a narrated short (anything
   else), says why, and opens it with your brief filled in. The characters your brief names are already selected.
@@ -26,7 +26,7 @@ Ready to run? too). **Characters** lives in Create. « hides the menu.
 edits for Create). Nothing is deleted; switch it back on and everything is there. Work already running still
 finishes and stays in Activity. All parts are on to start with.
 
-**Recent** on Home lists the last 20 things you made or changed in any part (video projects, stories, explainers, script drafts, re-voiced recordings, Release Watch posts, Teen Taal episodes), newest first, each with **Open**. Activity also shows **Finished in the last 24 hours** under the queue. History.xlsx is now in the Clips header.
+**Recent** on Home (a small picture per row; Open goes to the exact item) lists the last 20 things you made or changed in any part (video projects, stories, explainers, script drafts, re-voiced recordings, Release Watch posts, Teen Taal episodes), newest first, each with **Open**. Activity also shows **Finished in the last 24 hours** under the queue. History.xlsx is now in the Clips header.
 
 **Story quality:** one choice on the story form. **Best** = quick draft first, then AI motion and voice-driven
 talking shots (an hour or more; quick lips from the voice if this machine can't run them). **Balanced** = quick

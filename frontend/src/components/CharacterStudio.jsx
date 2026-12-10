@@ -71,7 +71,7 @@ function NewFromDescription({ voices, start, seed, matches }) {
 
 function Takes({ record, start, busy }) {
   return <section className="card form">
-    <div className="row-btns"><h3>Pick a design for {record.name}</h3>
+    <div className="row-btns"><h3>{record.replace ? `Pick ${record.name}'s new outfit` : `Pick a design for ${record.name}`}</h3>
       <button className="btn ghost sm" disabled={busy} onClick={() => start(api.dropCharacterTakes(record.key))}>Discard all</button></div>
     <p className="muted">{record.description}</p>
     <div className="row-btns sheet-row">{record.takes.map((take, i) => <figure key={take.id}>
@@ -80,6 +80,18 @@ function Takes({ record, start, busy }) {
         onClick={() => start(api.chooseCharacterTake(record.key, i))}>Use this one</button>
     </figure>)}</div>
   </section>
+}
+
+function Outfit({ member, start, busy }) {
+  const [outfit, setOutfit] = useState('')
+  return <details><summary>New outfit</summary><div className="form">
+    <p className="small muted">Same face, new clothes: three takes to pick from (~2 min). Picking one replaces the
+      design; stories that use {member.name} keep working.</p>
+    <input value={outfit} maxLength={120} placeholder="a green hoodie, jeans and white trainers"
+      onChange={(event) => setOutfit(event.target.value)} />
+    <button className="btn" disabled={busy || outfit.trim().length < 3}
+      onClick={() => start(api.characterOutfit(member.id, outfit))}>Make 3 outfit takes</button>
+  </div></details>
 }
 
 function Edit({ member, voices, onSaved, setError }) {
@@ -238,6 +250,7 @@ function Character({ member, voices, usedIn, presets, problem, start, busy, onDe
     <div className="row-btns">
       {!member.starter && <Edit member={member} voices={voices} onSaved={onSaved} setError={setError} />}
       <button className="btn ghost sm" onClick={onVary}>Make a variation</button>
+      {designed && !member.starter && <Outfit member={member} start={start} busy={busy} />}
     </div>
     {!designed ? <p className="muted">Drawn from text in every shot (not a design character): no sheet or test clip.</p> : <>
       <div className="row-btns sheet-row">
@@ -250,22 +263,28 @@ function Character({ member, voices, usedIn, presets, problem, start, busy, onDe
         <button className="btn" disabled={busy} onClick={() => start(api.characterTestClip(member.id, line))}>
           Talking test clip (~5 min)</button>
       </div>
+      {busy && studio.pending_still && <figure className="pending-still">
+        <img src={api.scriptImage(studio.pending_still)} alt="" />
+        <figcaption>The close-up the test clip starts from. The talking part takes about 5 minutes
+          {studio.pending_since ? ` (started ${Math.max(0, Math.round((Date.now() / 1000 - studio.pending_since) / 60))} min ago)` : ''}.</figcaption>
+      </figure>}
       {studio.test_clip && <video controls src={api.characterTestClipUrl(member.id, studio.test_asset)} className="test-clip" />}
       <Expressions member={member} presets={presets} problem={problem} start={start} busy={busy} />
     </>}
   </section>
 }
 
-export default function CharacterStudio() {
+export default function CharacterStudio({ openId: initial = null }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [mode, setMode] = useState('describe')
-  const [openId, setOpenId] = useState(null)
+  const [openId, setOpenId] = useState(initial)
   const [vary, setVary] = useState(null)
   const [usage, setUsage] = useState({ stories: [], host: null })
   useEffect(() => {
     api.stories().then(({ items }) => setUsage((u) => ({ ...u, stories: items || [] }))).catch(() => {})
     api.releaseWatch().then((r) => setUsage((u) => ({ ...u, host: r.series?.host }))).catch(() => {})
+    api.scriptDrafts().then(({ items }) => setUsage((u) => ({ ...u, drafts: items || [] }))).catch(() => {})
   }, [])
   const timer = useRef(null)
   const load = useCallback(() => api.characters().then(setData).catch((e) => setError(e.message)), [])
@@ -290,7 +309,9 @@ export default function CharacterStudio() {
   const open = data.items.find((member) => member.id === openId)
   const usedIn = (id) => [...(usage.host === id ? ['Release Watch host'] : []),
     ...usage.stories.filter((story) => (story.cast || []).includes(id))
-      .map((story) => `Story: ${story.result?.title || (story.brief || '').slice(0, 40)}`)]
+      .map((story) => `Story: ${story.result?.title || (story.brief || '').slice(0, 40)}`),
+    ...(usage.drafts || []).filter((draft) => (draft.storyboard || []).some((scene) => (scene.shot?.cast || []).includes(id)))
+      .map((draft) => `Narrated short: ${draft.title || 'untitled draft'}`)]
   const designs = data.items.filter((member) => member.design && member.images?.length >= 2)
   return <div className="character-studio form">
     <h2>Characters</h2>

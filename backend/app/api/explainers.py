@@ -67,6 +67,13 @@ def router(s: Services) -> APIRouter:
         except ValueError as error:
             raise HTTPException(400, str(error)) from None
 
+    @router.get("/api/explainers/{ident}/poster")
+    def explainer_poster(ident: str) -> FileResponse:
+        try:
+            return FileResponse(explainer_jobs.poster(ident), media_type="image/jpeg")
+        except KeyError:
+            raise HTTPException(404, "no video yet") from None
+
     @router.get("/api/explainers/{ident}/video")
     def explainer_video(ident: str) -> FileResponse:
         try:

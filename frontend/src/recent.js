@@ -17,7 +17,7 @@ export function useRecent(enabled, jobs, limit = 20) {
         title: s.result?.title || (s.brief || '').slice(0, 60), thumb: api.storyFile(s.id, 'shot-1.png'), at: ms(s.finished || s.created), status: s.status,
         open: { screen: 'story', id: s.id } })))
       safe(api.explainers(), 'explainers', (r) => (r.items || r.explainers || []).map((e) => ({ key: `exp-${e.id}`,
-        kind: 'Explainer', title: e.title || e.id, at: ms(e.finished || e.created), status: e.status,
+        kind: 'Explainer', title: e.title || e.id, thumb: e.status === 'done' ? `/api/explainers/${e.id}/poster?v=${e.edits || 0}` : null, at: ms(e.finished || e.created), status: e.status,
         open: { screen: 'explainer', id: e.id } })))
       safe(api.scriptDrafts(), 'drafts', ({ items }) => (items || []).map((d) => ({ key: `draft-${d.id}`,
         kind: 'Script draft', title: d.title || 'Untitled draft', at: ms(d.updated || d.saved || d.created),
@@ -47,7 +47,7 @@ export function useRecent(enabled, jobs, limit = 20) {
         thumb: `/api/release-watch/${encodeURIComponent(h.id)}/files/page_1.png`,
         open: { screen: 'release-watch', id: h.id } })))
       safe(api.teenTaal(), 'teentaal', ({ episodes }) => (episodes || []).map((e) => ({ key: `tt-${e.id}`,
-        kind: 'Teen Taal', title: e.title || e.id, at: ms(e.updated || e.created), status: e.status || '',
+        kind: 'Teen Taal', title: e.title || e.id, thumb: `/api/teen-taal/episodes/${e.id}/thumbnail`, at: ms(e.updated || e.created), status: e.status || '',
         open: { screen: 'teen-taal', id: e.id } })))
     }
   }, [on])

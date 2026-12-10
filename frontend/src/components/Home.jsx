@@ -101,6 +101,7 @@ const storyCard = (story, onOpen) => {
 }
 
 const explainerCard = (item, onOpen) => <MediaCard key={item.id} wide={item.landscape} title={item.title || 'Explainer'}
+  thumb={item.status === 'done' ? `/api/explainers/${item.id}/poster?v=${item.edits || 0}` : null}
   video={item.status === 'done' ? `${api.explainerVideo(item.id)}?v=${item.edits || 0}` : null}
   sub={`${item.status}${item.result?.seconds ? ` · ${item.result.seconds} s` : ''}`}
   onOpen={() => onOpen({ screen: 'explainer', id: item.id })} />

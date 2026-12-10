@@ -1012,3 +1012,4 @@ main.rail-collapsed > aside { display: none; }
 .editor-sub { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
 .story-options > summary { cursor: pointer; }
 .character-studio .cast-tile span { color: var(--text, #e6e8ee); font-size: 13px; }
+.tt-thumb { width: 96px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px; display: block; }

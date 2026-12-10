@@ -270,6 +270,8 @@ export default function TeenTaal({ openId = null }) {
     {episodes && !episodes.length && <p className="muted">No episodes yet. Paste an episode's YouTube link and its number above, then run the stages from the episode page.</p>}
     {episodes && <table className="showcase-table"><tbody>
       {episodes.map((e) => <tr key={e.id}>
+        <td><img className="tt-thumb" alt="" loading="lazy" src={`/api/teen-taal/episodes/${e.id}/thumbnail`}
+          onError={(ev) => { ev.target.style.visibility = 'hidden' }} /></td>
         <td><strong>E{e.number ?? '?'}</strong></td>
         <td className="small">{e.title}</td>
         <td className="small muted">{e.items} items · {e.drafts} drafts</td>

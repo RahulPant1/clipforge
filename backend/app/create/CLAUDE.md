@@ -107,6 +107,7 @@ Module notes (moved from CLAUDE.md on 2026-12-07; keep them current when you cha
                         apply_edit {section, line?, heading/keyword/icons/code/diagram?}: a line is re-recorded with
                         previous_id (one sentence, else 400); plan.json/voice.wav change only after the new mp4 is in.
                         POST /api/explainers/{id}/edit (GPU lock only for a line); ExplainerStudio "Edit sections"
+                        poster() = ffmpeg still at 1 s → poster.jpg, made on first GET .../poster, redone after an edit
                         BOARDS (2026-12-06): beat.continues = adds to the board before (the reference keeps one board per
                         idea); boards() groups (≤ BOARD_MAX 3; code/diagram and the last beat get their own);
                         layout_board(): heading once, a slot per beat (side by side 16:9, stacked 9:16) = ≤ 2 icons +

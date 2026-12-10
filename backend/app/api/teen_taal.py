@@ -85,6 +85,11 @@ def router(s: Services) -> APIRouter:
         path = _call(lib.clip_path, ident, start, end)
         return FileResponse(path, media_type="audio/wav")
 
+    @router.get("/api/teen-taal/episodes/{ident}/thumbnail")
+    def thumbnail(ident: str) -> FileResponse:
+        return FileResponse(_call(lib.thumbnail, ident), media_type="image/jpeg",
+                            headers={"Cache-Control": "max-age=86400"})
+
     @router.get("/api/teen-taal/search")
     def search(q: str) -> dict:
         return {"results": lib.search(q)}

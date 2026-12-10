@@ -88,7 +88,8 @@ Module notes (keep them current when you change a module):
                         the log; one stage per episode at a time → 409; GPU stages inside gpu_work(wait=True)),
                         clip_path() (≤ 300 s wav cached in claude/audio-clips), set_listening() (claude/listening.json).
                         status() per item: story | collection (anecdotes/selection.json, thoughts/<host>) | possible
-                        (worth >= 3) | thin; prompt(stage="write", items) = prompts/write.md for chosen items (Opus)
+                        (worth >= 3) | thin; prompt(stage="write", items) = prompts/write.md for chosen items (Opus).
+                        thumbnail() = YouTube's hqdefault.jpg fetched once into claude/thumbnail.jpg (folder = video id)
     newsletter_week.py  weekly "What N newsletters said this week" (docs/newsletter-week.md, skill newsletter-week):
                         agent reads Gmail label "AI News & Info", writes data/release_watch/weekly/week-<date>.json =
                         3-5 stories {title, maker, mentions, senders (names), claims[{claim (own words), official +

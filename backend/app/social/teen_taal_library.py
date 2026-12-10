@@ -52,6 +52,29 @@ def work_dir(ident: str) -> Path:
     return work
 
 
+THUMB_URL = "https://i.ytimg.com/vi/{id}/hqdefault.jpg"  # YouTube's own still of the episode (480x360)
+
+
+def thumbnail(ident: str) -> Path:
+    """The episode's YouTube thumbnail, fetched once into claude/thumbnail.jpg (the folder name is the video id).
+    KeyError when it can't be had (no network, private video): the UI then shows a blank box."""
+    from urllib.request import urlopen
+
+    path = work_dir(ident) / "claude" / "thumbnail.jpg"
+    if path.is_file():
+        return path
+    try:
+        with urlopen(THUMB_URL.format(id=ident), timeout=10) as response:  # noqa: S310 (fixed https host)
+            data = response.read()
+    except OSError:
+        raise KeyError(ident) from None
+    if not data.startswith(b"\xff\xd8"):
+        raise KeyError(ident)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return path
+
+
 def _json(path: Path, default=None):
     try:
         return json.loads(path.read_text(encoding="utf-8"))

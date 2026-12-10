@@ -72,6 +72,24 @@ class ExplainerJobs:
             raise KeyError(ident)
         return self.root() / ident
 
+    def poster(self, ident: str) -> Path:
+        """A still of the finished explainer (1 s in: the first heading is written by then), made once on first ask
+        and kept as poster.jpg beside the video. KeyError when there is no video yet."""
+        import subprocess
+
+        folder = self.folder(ident)
+        path, video = folder / "poster.jpg", folder / "explainer.mp4"
+        if path.is_file() and (not video.is_file() or path.stat().st_mtime >= video.stat().st_mtime):
+            return path  # an edited explainer (newer video) gets a new still
+        if not video.is_file():
+            raise KeyError(ident)
+        with atomic_output(path) as staged:
+            done = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", "1", "-i", str(video), "-frames:v",
+                                   "1", "-vf", "scale=640:-2", "-f", "image2", str(staged)], capture_output=True)
+            if done.returncode != 0 or not staged.is_file():
+                raise KeyError(ident)
+        return path
+
     def get(self, ident: str) -> dict:
         path = self.folder(ident) / "job.json"
         if not path.is_file():

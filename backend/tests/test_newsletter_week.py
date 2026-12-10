@@ -86,3 +86,40 @@ def test_explainer_ideas_add_list_and_hide():
     assert client.patch(f"/api/explainers/ideas/{items[0]['id']}", json={"status": "used"}).status_code == 200
     assert client.get("/api/explainers/ideas").json()["items"] == []
     assert client.patch("/api/explainers/ideas/nope", json={"status": "used"}).status_code == 404
+
+
+def test_explainer_poster_and_teen_taal_thumbnail_are_made_once(monkeypatch, tmp_path):
+    import subprocess
+
+    from app.create.explainer_jobs import ExplainerJobs
+    from app.social import teen_taal_library
+
+    folder = tmp_path / "explainers" / "0123456789"
+    folder.mkdir(parents=True)
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=white:s=320x180:d=2",
+                    str(folder / "explainer.mp4")], check=True)
+    jobs = ExplainerJobs.__new__(ExplainerJobs)
+    poster = jobs.poster("0123456789")
+    assert poster.name == "poster.jpg" and poster.read_bytes()[:2] == b"\xff\xd8"
+    with pytest.raises(KeyError):
+        jobs.poster("abcdefabcd")  # no video yet
+
+    monkeypatch.setattr(teen_taal_library.tt, "data_root", lambda: tmp_path / "tt")
+    (tmp_path / "tt" / "abcDEF12345" / "claude").mkdir(parents=True)
+    calls = []
+
+    class Reply:
+        def __init__(self, data): self.data = data
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self): return self.data
+
+    import urllib.request
+    monkeypatch.setattr(urllib.request, "urlopen", lambda url, timeout: calls.append(url) or Reply(b"\xff\xd8jpeg"))
+    assert teen_taal_library.thumbnail("abcDEF12345").read_bytes() == b"\xff\xd8jpeg"
+    teen_taal_library.thumbnail("abcDEF12345")
+    assert calls == ["https://i.ytimg.com/vi/abcDEF12345/hqdefault.jpg"]  # fetched once, then kept
+    monkeypatch.setattr(urllib.request, "urlopen", lambda url, timeout: Reply(b"<html>"))
+    (tmp_path / "tt" / "zzzDEF12345" / "claude").mkdir(parents=True)
+    with pytest.raises(KeyError):
+        teen_taal_library.thumbnail("zzzDEF12345")

@@ -11,6 +11,7 @@ import CharacterStudio from './components/CharacterStudio.jsx'
 import ExplainerStudio from './components/ExplainerStudio.jsx'
 import Showcase from './components/Showcase.jsx'
 import ReleaseWatch from './components/ReleaseWatch.jsx'
+import DailyDose from './components/DailyDose.jsx'
 import TeenTaal from './components/TeenTaal.jsx'
 import VoiceLab from './components/VoiceLab.jsx'
 import RevoicePanel from './components/RevoicePanel.jsx'
@@ -22,7 +23,7 @@ import Workspace from './components/Workspace.jsx'
 import { Home, PartHome, PartsSettings } from './components/Home.jsx'
 import {
   ACTIVITY, AUDIENCE, CHARACTERS, EXPLAINER, IDEA, KIT, LEARN_VIDEO, PART_INFO, PART_SCREENS, READY, RELEASE_WATCH,
-  REVOICE, SCRIPT_SHORT, SETTINGS, SHOWCASE, SPEECH, STORY, TEEN_TAAL, VIDEO_SHORTS, VOICE, enabledParts, partFor,
+  REVOICE, SCRIPT_SHORT, SETTINGS, SHOWCASE, SPEECH, STORY, TEEN_TAAL, DAILY_DOSE, VIDEO_SHORTS, VOICE, enabledParts, partFor,
 } from './parts.js'
 import { isBusy } from './util.js'
 
@@ -208,6 +209,8 @@ export default function App() {
             <Showcase />
           ) : selectedId === RELEASE_WATCH ? (
             <ReleaseWatch key={openItem?.id || 'r'} openId={openItem?.screen === 'release-watch' ? openItem.id : null} />
+          ) : selectedId === DAILY_DOSE ? (
+            <DailyDose />
           ) : selectedId === TEEN_TAAL ? (
             <TeenTaal key={openItem?.id || 't'} openId={openItem?.screen === 'teen-taal' ? openItem.id : null} />
           ) : selectedId === EXPLAINER ? (

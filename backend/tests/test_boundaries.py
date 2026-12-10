@@ -54,7 +54,7 @@ PARTS = {
                  "app.clips.history", "app.clips.voice", "app.create.cast", "app.create.composite",
                  "app.create.expressions", "app.create.face_id", "app.create.poses",
                  "app.clips.transcribe", "app.voice.speakers"},  # Teen Taal: Whisper passes, voice hints
-        "api": {"app.api.showcase", "app.api.release_watch", "app.api.teen_taal"},
+        "api": {"app.api.showcase", "app.api.release_watch", "app.api.teen_taal", "app.api.daily_dose"},
     },
 }
 # the core (CLAUDE.md table): app-level modules + the shared model/ComfyUI/font/brand/timing helpers in app/pipeline

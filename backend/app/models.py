@@ -933,7 +933,7 @@ class SeriesRequest(BaseModel):
 class StoryEditRequest(BaseModel):
     """One change to a finished story (story_job.edit)."""
     op: Literal["line", "remove_line", "regenerate", "shot", "cut", "delete", "add", "sound", "expression",
-                "talking", "final", "captions"]
+                "talking", "final", "captions", "preview_motion", "accept_motion", "discard_motion", "pin_motion"]
     shot: int | None = Field(None, ge=0, le=40)
     line: int | None = Field(None, ge=0, le=60)
     text: str | None = Field(None, max_length=240)
@@ -944,6 +944,7 @@ class StoryEditRequest(BaseModel):
     held: dict[str, Annotated[str, Field(min_length=2, max_length=60)]] | None = None  # shot: cast id → its prop
     states: dict[str, Annotated[str, Field(pattern=r"^[a-z_]{2,20}(:(face|body))?$")]] | None = None  # shot: flour…
     what: Literal["image", "motion"] = "image"
+    take: str | None = Field(None, pattern=r"^[a-f0-9]{12}$")
     cue: str | None = Field(None, pattern=r"^[a-z_]{2,30}$")  # sound: which action sound of the shot
     on: bool | None = None  # sound: switch it on or off
     cast: str | None = Field(None, pattern=r"^[\w\-]{1,40}$")  # expression: whose face

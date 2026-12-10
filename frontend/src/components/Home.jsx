@@ -5,7 +5,7 @@ import MediaCard from './MediaCard.jsx'
 import { isBusy } from '../util.js'
 import { useRecent, when } from '../recent.js'
 import {
-  CHARACTERS, EXPLAINER, IDEA, KIND_PART, LEARN_VIDEO, PART_INFO, RELEASE_WATCH, REVOICE, SCRIPT_SHORT, TEEN_TAAL,
+  CHARACTERS, EXPLAINER, IDEA, KIND_PART, LEARN_VIDEO, PART_INFO, RELEASE_WATCH, REVOICE, SCRIPT_SHORT, TEEN_TAAL, DAILY_DOSE,
   SPEECH, STORY, VIDEO_SHORTS,
 } from '../parts.js'
 
@@ -183,6 +183,8 @@ export function PartHome({ part, jobs, onChoose, onDelete, onDraft, onStory, onO
       <div className="create-paths">
         <Card title="Release Watch" onClick={() => onChoose(RELEASE_WATCH)}
           text="GPU Uncle reacts to one AI release a day: a one-pager from official sources, plus a Medium article you write." />
+        <Card title="Daily Dose" onClick={() => onChoose(DAILY_DOSE)}
+          text="Light India news and fun facts as a daily carousel, told by your desi cast in Hinglish: its own heading every day." />
         {/* Daily tool post (SHOWCASE) is hidden until the user wants posts about ClipForge itself */}
         <Card title="Teen Taal" onClick={() => onChoose(TEEN_TAAL)}
           text="Episodes → stories, letters and anecdotes in Hindi and English, with Medium drafts." />

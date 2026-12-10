@@ -1,0 +1,156 @@
+"""Daily Dose: the checker (sources, numbers in the quotes, formats, off-limits topics, the cast), drawing every
+format, the caption's AI label and the API."""
+import json
+from types import SimpleNamespace
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from app.social import daily_dose as dd
+from app.social import showcase
+
+PIB = "https://www.pib.gov.in/PressReleasePage.aspx?PRID=1"
+BCCI = "https://www.bcci.tv/news/2026/x"
+
+
+def panel(**changes) -> dict:
+    base = {"lane": "science", "title": "Chandrayaan lands softly", "fact": "The lander touched down at 6:04 pm.",
+            "source": 0, "evidence": "The lander touched down at 6:04 pm IST on the lunar surface.",
+            "lines": [{"who": "bunty", "line": "Chai garam, moon landing aur garam!", "reaction": "excited"}]}
+    return {**base, **changes}
+
+
+def make_item(fmt="scene", panels=None, **changes) -> dict:
+    item = {"id": "2026-12-10-dose", "format": fmt, "heading": "Chand, chai aur cricket", "intro": "Aaj ka scene!",
+            "researched_at": "2026-12-10", "researched_by": "claude-code",
+            "panels": panels or [panel(), panel(lane="sports", title="India win by 6 wickets", source=1,
+                                                fact="India won by 6 wickets in the final over.",
+                                                evidence="India won by 6 wickets with two balls to spare.")],
+            "sources": [{"url": PIB, "title": "PIB release"}, {"url": BCCI, "title": "BCCI match report"}],
+            "caption": {"hook": "Aaj ki dose: chand aur cricket", "body": "Two stories from today.",
+                        "hashtags": ["#India", "#DailyDose"]}}
+    return {**item, **changes}
+
+
+@pytest.fixture(autouse=True)
+def fresh(tmp_path, monkeypatch):
+    monkeypatch.setattr(dd, "folder", lambda: tmp_path / "daily_dose")
+    figure = Image.new("RGBA", (300, 420), (0, 0, 0, 0))
+    figure.paste((230, 120, 60, 255), (60, 60, 240, 420))
+    asked = []
+
+    def image(ident, mood, make=True, pose=None):
+        asked.append((ident, mood, pose))
+        return figure.copy(), mood
+
+    monkeypatch.setattr(showcase, "host_member", lambda ident: SimpleNamespace(id=ident, name=ident, design=True))
+    monkeypatch.setattr(showcase, "host_image", image)
+    dd.save_series({"cast": ["bunty", "nani"], "anchor": "bunty"})
+    return asked
+
+
+def errors(item) -> dict:
+    return {p["field"]: p["message"] for p in dd.check(item) if p["level"] == "error"}
+
+
+def test_a_good_item_passes_and_sources_must_be_approved():
+    assert errors(make_item()) == {}
+    item = make_item()
+    item["sources"][1]["url"] = "https://instagram.com/somepage/p/1"
+    assert "sources[1]" in errors(item)
+    assert dd.publisher("https://indianexpress.com/article/x")["kind"] == "news"
+
+
+def test_numbers_must_be_in_the_panel_quote_and_lines_in_some_quote():
+    item = make_item(panels=[panel(fact="The lander touched down at 7:15 pm."), panel(title="Another one")])
+    assert "panels[0]" in errors(item)
+    item = make_item()
+    item["panels"][0]["lines"][0]["line"] = "Only 99 rupees ka moon trip!"
+    assert "panels[0].lines[0].line" in errors(item)
+
+
+def test_formats_need_their_own_fields():
+    sj = make_item("sach_jhooth", [panel(claim="The lander touched down at night.", answer="yes")])
+    assert "panels[0].answer" in errors(sj)
+    sj["panels"][0]["answer"] = False
+    assert errors(sj) == {}
+    num = make_item("numbers", [panel(number="6:04", number_label="Touchdown time")])
+    assert errors(num) == {}
+    assert "panels[0].number" in errors(make_item("numbers", [panel()]))
+    day = make_item("aaj_ke_din", [panel(lane="history", year=1983, evidence="India won the World Cup in 1983.",
+                                         fact="India won the World Cup.")])
+    assert errors(day) == {}
+    day["panels"][0]["year"] = 1984
+    assert "panels[0].year" in errors(day)
+    explain = make_item("samjhao", [panel(lane="money", steps=["Open the app", "Pay at 6:04"])])
+    assert errors(explain) == {}
+    assert "panels" in errors(make_item("samjhao", [panel(steps=["a", "b"]), panel(steps=["a", "b"])]))
+
+
+def test_off_limits_topics_unknown_cast_and_lengths_are_refused():
+    item = make_item(heading="Election results aur chai")
+    assert "topic" in errors(item)
+    item = make_item()
+    item["panels"][0]["lines"][0]["who"] = "stranger"
+    assert "panels[0].lines[0].who" in errors(item)
+    assert "heading" in errors(make_item(heading="x" * 60))
+    careful = make_item(intro="The Prime Minister cut the ribbon")
+    assert any(p["field"] == "topic" and p["level"] == "warning" for p in dd.check(careful))
+
+
+def test_every_format_draws_and_the_caption_says_ai_generated(fresh):
+    for fmt, panels in (("scene", None), ("sach_jhooth", [panel(claim="It landed at night.", answer=False)]),
+                        ("numbers", [panel(number="6:04", number_label="Touchdown time")]),
+                        ("samjhao", [panel(lane="money", steps=["Open the app", "Pay"])]),
+                        ("trending", [panel(lane="trending")]), ("jugaad", [panel(lane="offbeat")]),
+                        ("aaj_ke_din", [panel(lane="history", year=1983, evidence="Won in 1983.",
+                                              fact="India won the World Cup.")])):
+        item = make_item(fmt, panels, id=f"2026-12-10-{fmt}")
+        assert errors(item) == {}, fmt
+        dd.inbox().mkdir(parents=True, exist_ok=True)
+        (dd.inbox() / f"{item['id']}.json").write_text(json.dumps(item))
+        made = dd.render(item["id"])
+        expected = 1 + (2 if fmt == "sach_jhooth" else 1) * len(item["panels"])
+        assert made["files"] == [f"page_{k}.png" for k in range(1, expected + 1)], fmt
+        assert dd.AI_LABEL in made["caption"] and "PIB: " + PIB in made["caption"]
+    assert ("bunty", "happy", "pointing") in fresh  # the anchor on the cover
+
+
+def test_posting_records_history_refuses_a_repeat_and_the_api_works():
+    item = make_item()
+    dd.inbox().mkdir(parents=True, exist_ok=True)
+    (dd.inbox() / f"{item['id']}.json").write_text(json.dumps(item))
+    from app.main import create_app
+
+    with TestClient(create_app(pipeline=lambda *a, **k: [], start_worker=False)) as c:
+        listing = c.get("/api/daily-dose").json()
+        assert listing["items"][0]["ok"] and listing["cadence"]["next"] == "post_waiting"
+        assert c.patch(f"/api/daily-dose/{item['id']}", json={"status": "published"}).status_code == 400
+        assert c.post(f"/api/daily-dose/{item['id']}/render").json()["files"][0] == "page_1.png"
+        assert c.get(f"/api/daily-dose/{item['id']}/files/page_1.png").status_code == 200
+        posted = c.patch(f"/api/daily-dose/{item['id']}", json={"url": "https://instagram.com/p/x"}).json()
+        assert posted["status"] == "published" and c.get("/api/daily-dose").json()["cadence"]["next"] == "done_today"
+        assert c.get(f"/api/daily-dose/{item['id']}/review").json()["rows"][0]["evidence"]
+        assert c.put("/api/daily-dose/series", json={"anchor": "someone"}).status_code == 400
+    repeat = make_item(id="2026-12-11-dose")
+    assert "panels[0].title" in {p["field"] for p in dd.check(repeat, "2026-12-11-dose") if p["level"] == "error"}
+
+
+def test_the_research_procedure_matches_the_checker():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    doc = (root / "docs" / "daily-dose-research.md").read_text(encoding="utf-8")
+    for name in (*dd.FORMATS, *dd.LANES, "--status", "--covered", "--sources", "--check", "--review",
+                 "daily_sources.json", "AskUserQuestion"):
+        assert f"{name}" in doc, name
+    assert "docs/daily-dose-research.md" in (root / ".claude" / "skills" / "daily-dose" / "SKILL.md").read_text()
+
+
+def test_satire_sites_are_never_sources_and_leads_are_listed():
+    item = make_item()
+    item["sources"][1]["url"] = "https://thefauxy.com/some-fake-story/"
+    assert "satire" in errors(item)["sources[1]"]
+    assert dd.publisher("https://www.news18.com/viral/x")["kind"] == "news"
+    assert any("news18" in lead["url"] for lead in dd.leads())

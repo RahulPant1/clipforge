@@ -806,6 +806,9 @@ main.rail-collapsed > aside { display: none; }
 .editor-shot { display: grid; grid-template-columns: 96px 1fr; gap: 12px; padding: 10px; border: 1px solid var(--line, #ddd);
   border-radius: 10px; }
 .editor-still { width: 96px; aspect-ratio: 9 / 16; object-fit: cover; border-radius: 6px; background: #ddd; }
+.motion-take { margin-block: 12px; }
+.motion-take-players { display: grid; grid-template-columns: repeat(2, minmax(0, 160px)); gap: 12px; }
+.motion-take-players video { display: block; width: 100%; aspect-ratio: 9 / 16; background: #000; border-radius: 6px; }
 .editor-body h4 { margin: 0 0 6px; }
 .editor-lines { list-style: none; padding: 0; margin: 0 0 8px; display: grid; gap: 4px; }
 .editor-line { display: grid; grid-template-columns: 40px 64px 1fr auto auto; gap: 6px; align-items: center; }

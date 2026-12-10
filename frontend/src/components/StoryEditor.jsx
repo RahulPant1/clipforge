@@ -99,6 +99,7 @@ function CaptionScript({ plan, busy, edit }) {
 function DraftBar({ story, plan, busy, s2vProblem, edit, onChanged }) {
   const [minutes, setMinutes] = useState(null)
   const wanted = plan.draft
+  const kept = (plan.motion || []).filter((shot) => shot?.approved).length
   useEffect(() => {
     if (!wanted) return
     api.storyEstimate({ cast_size: Math.max(1, (plan.cast || []).length), seconds: plan.target_seconds || 20,
@@ -115,10 +116,12 @@ function DraftBar({ story, plan, busy, s2vProblem, edit, onChanged }) {
       <p><strong>Quick draft.</strong> Camera moves and quick lips, so you can check the script, timing,
         pictures and props before the slow render. Fix what you want first: edits on a draft take seconds.</p>
       <button type="button" className="btn" disabled={busy} onClick={() => edit({ op: 'final' })}>
-        Make the final version{minutes ? ` (~${minutes[0]}–${minutes[1]} min)` : ''}</button>
-      <span className="small muted"> Renders every shot's motion with {wanted.motion.toUpperCase()}
+        Make the final version{minutes && !kept ? ` (~${minutes[0]}–${minutes[1]} min)` : ''}</button>
+      {kept > 0 && <p className="small">{kept} of {plan.shots.length} shots will keep their approved motion.</p>}
+      {kept < plan.shots.length && <span className="small muted"> Renders {kept ? 'the remaining shots' : 'each shot'}
+        {' '}with {wanted.motion.toUpperCase()}
         {s2v ? (wanted.talking === 'key' ? ' and voice-driven key lines (S2V)' : ' and voice-driven talking shots (S2V)')
-          : ' and quick lips from the voice'}; everything else is kept.</span>
+          : ' and quick lips from the voice'}. The script, voices, and pictures are reused.</span>}
       <PlanFinal story={story} busy={busy} onChanged={onChanged} />
     </div>
   )
@@ -196,6 +199,8 @@ function ShotCard({ story, plan, index, shot, starts, lines, names, busy, edit, 
   const propList = props.split(',').map((item) => item.trim()).filter((item) => item.length >= 2).slice(0, 2)
   const reframed = kind !== shot.kind || look || action.trim() !== (shot.action || '') || propList.join(', ') !== shown
   const talk = plan.talk?.[index]
+  const take = story.motion_take?.shot === index ? story.motion_take : null
+  const approved = !!plan.motion?.[index]?.approved
   const sounds = [  // action sounds that play here, hand-added ones, then the ones switched off (to bring back)
     ...(plan.sound_cues || []).filter((c) => c.shot === index).map((c) => [c.cue, true]),
     ...(shot.sounds || []).filter((cue) => !(plan.sound_cues || []).some((c) => c.shot === index && c.cue === cue))
@@ -213,7 +218,8 @@ function ShotCard({ story, plan, index, shot, starts, lines, names, busy, edit, 
         className="editor-still" />
       <div className="editor-body">
         <h4>Shot {index + 1} · {kindName(shot.kind)} · {shot.cast.map((id) => names[id] || id).join(' + ')}
-          {talk?.applied && <span className="badge" title="Mouth moves with the voice"> 🗣 talking</span>}</h4>
+          {talk?.applied && <span className="badge" title="Mouth moves with the voice"> 🗣 talking</span>}
+          {approved && <span className="badge"> Approved motion</span>}</h4>
         {shot.props?.length > 0 && <p className="small muted">Shows: {shot.props.join(' · ')}
           {Object.entries(shot.held || {}).map(([id, prop]) => <span key={id}> · {names[id] || id} holds {prop}{' '}
             <button type="button" className="btn ghost small" disabled={busy} title="Stand it beside them instead"
@@ -231,7 +237,16 @@ function ShotCard({ story, plan, index, shot, starts, lines, names, busy, edit, 
           <button type="button" className="btn ghost small" disabled={busy}
             onClick={() => edit({ op: 'regenerate', shot: index, what: 'image' })}>New picture</button>
           <button type="button" className="btn ghost small" disabled={busy}
-            onClick={() => edit({ op: 'regenerate', shot: index, what: 'motion' })}>New motion</button>
+            title="Generate one LTX take to compare before replacing this shot"
+            onClick={() => edit({ op: 'preview_motion', shot: index })}>
+            {take ? 'Try another take' : 'Try AI motion'}
+          </button>
+          {plan.draft && plan.motion?.[index] && !take && (
+            <button type="button" className="btn ghost small" disabled={busy}
+              onClick={() => edit({ op: 'pin_motion', shot: index, on: !approved })}>
+              {approved ? 'Allow final render' : 'Keep for final'}
+            </button>
+          )}
           {index > 0 && <label className="small">Starts at line
             <select value={first} disabled={busy} onChange={(e) => edit({ op: 'cut', shot: index,
               line: Number(e.target.value) })}>
@@ -241,6 +256,25 @@ function ShotCard({ story, plan, index, shot, starts, lines, names, busy, edit, 
           <button type="button" className="btn ghost small danger" disabled={busy || starts.length === 1}
             onClick={() => edit({ op: 'delete', shot: index })}>Delete shot</button>
         </div>
+        {take && <div className="motion-take">
+          <div className="motion-take-players">
+            <div><strong>Current take</strong>
+              <video controls preload="metadata" aria-label="Current shot"
+                src={`${api.storyFile(story.id, 'short.mp4')}?v=${plan.version || 0}#t=${take.start},${take.end}`} />
+            </div>
+            <div><strong>New take</strong>
+              <video key={take.id} controls preload="metadata" aria-label="New motion preview"
+                src={`${api.storyFile(story.id, take.file)}#t=${take.start},${take.end}`} />
+            </div>
+          </div>
+          {take.identity_check && <p className="small">Check the character’s appearance before using this take.</p>}
+          <div className="row-btns">
+            <button type="button" className="btn small" disabled={busy}
+              onClick={() => edit({ op: 'accept_motion', take: take.id })}>Use new take</button>
+            <button type="button" className="btn ghost small" disabled={busy}
+              onClick={() => edit({ op: 'discard_motion', take: take.id })}>Discard preview</button>
+          </div>
+        </div>}
         <details className="shot-more">
           <summary>More for this shot{extrasSummary ? ` · ${extrasSummary}` : ''}</summary>
         {(sounds.length > 0 || addable.length > 0) && <div className="row-btns editor-actions"

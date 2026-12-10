@@ -1,4 +1,4 @@
-# Social series: Release Watch, Daily tool post, Medium article
+# Social series: Release Watch, Daily Dose, Daily tool post, Medium article
 
 Recurring posts with a design-character host. Barely touches the GPU (one LivePortrait face per post). Research for Release Watch happens outside the app (docs/release-watch-research.md).
 
@@ -66,6 +66,21 @@ Module notes (keep them current when you change a module):
                         title reaches the inbox = taken; Drop in the UI. review() / --review FILE = each fact beside
                         its verbatim quote + link, then the voice lines → shown to the user for approval before the
                         hand-over; also "Check facts" per inbox item. UI: cadence banner, Backlog, Posted
+    daily_dose.py       Daily Dose (Social → Daily Dose, DailyDose.jsx, api/daily_dose.py, skill daily-dose, docs/daily-dose-
+                        research.md): light India news / fun facts carousel told by a desi cast (series.json cast ≤ 4 design
+                        characters + anchor). Item = format (FORMATS: scene, sach_jhooth, numbers, samjhao, trending,
+                        aaj_ke_din, jugaad; panel count + own fields per format) + its OWN heading ≤ 44 + panels {lane
+                        (LANES), title, fact, source, evidence, lines ≤ 2 (cast id, Hinglish ≤ 90, reaction)}. check():
+                        daily_sources.json prefixes (official | sports | news | reference; money/science/weather warn when
+                        not official), numbers in title/fact/claim/number/steps in THAT panel's evidence (rw.unsupported),
+                        lines/intro/caption in any quote, year in the quote, OFF_LIMITS words refused (party politics,
+                        communal, caste, crime/victims), CAREFUL (PM, CM, courts) = warning, a posted panel title refused,
+                        jugaad weekly. Drawing on release_watch's kit with a SAFFRON header: cover (format tag, the day's
+                        list or the claims, anchor pointing + intro bubble) + a page per panel (lane chip, title, fact box,
+                        format extra: SACH!/JHOOTH! stamp after a question page with the anchor asking for guesses, big
+                        number, year tag, numbered steps; cast rows alternating sides). caption() adds sources + AI_LABEL
+                        (2026 IT Rules: label synthetic content). cadence(): ≤ 1 a day, WEEKDAY suggested format. State
+                        data/daily_dose/{inbox,posts,state.json,series.json}; history = published (titles for repeats)
     medium_article.py   Release Watch → Medium article (Medium's AI policy: disclose AI help at the start, mostly-AI
                         writing not distributed / not paywalled, AI images captioned): NO model text. Facts = the item's
                         verbatim evidence quotes (distinct source+quote, stat value+label as bold leads, linked); research

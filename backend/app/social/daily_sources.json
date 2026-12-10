@@ -1,0 +1,359 @@
+{
+ "note": "Daily Dose: pages a fact may come from (prefix match after https:// and www.). kind official = the government body or organiser itself (money, science, weather, rules should use these); sports = the official body of the sport or event; news = established outlets, for trending / local / offbeat stories and match results (quote one short sentence as evidence, never copy the article); reference = history and 'on this day'. Search results, social posts, meme pages and other Instagram accounts are leads only, never sources. 'leads' = feeds to scan for story ideas (open the article, quote one sentence from it); 'never' = satire sites, refused as sources.",
+ "publishers": [
+  {
+   "name": "PIB",
+   "kind": "official",
+   "prefixes": [
+    "pib.gov.in/"
+   ]
+  },
+  {
+   "name": "ISRO",
+   "kind": "official",
+   "prefixes": [
+    "isro.gov.in/"
+   ]
+  },
+  {
+   "name": "IMD",
+   "kind": "official",
+   "prefixes": [
+    "mausam.imd.gov.in/",
+    "imd.gov.in/",
+    "internal.imd.gov.in/"
+   ]
+  },
+  {
+   "name": "RBI",
+   "kind": "official",
+   "prefixes": [
+    "rbi.org.in/",
+    "website.rbi.org.in/"
+   ]
+  },
+  {
+   "name": "NPCI",
+   "kind": "official",
+   "prefixes": [
+    "npci.org.in/"
+   ]
+  },
+  {
+   "name": "Indian Railways",
+   "kind": "official",
+   "prefixes": [
+    "indianrailways.gov.in/",
+    "irctc.co.in/"
+   ]
+  },
+  {
+   "name": "NHAI",
+   "kind": "official",
+   "prefixes": [
+    "nhai.gov.in/"
+   ]
+  },
+  {
+   "name": "MoSPI",
+   "kind": "official",
+   "prefixes": [
+    "mospi.gov.in/"
+   ]
+  },
+  {
+   "name": "data.gov.in",
+   "kind": "official",
+   "prefixes": [
+    "data.gov.in/"
+   ]
+  },
+  {
+   "name": "Census of India",
+   "kind": "official",
+   "prefixes": [
+    "censusindia.gov.in/"
+   ]
+  },
+  {
+   "name": "India.gov.in",
+   "kind": "official",
+   "prefixes": [
+    "india.gov.in/",
+    "mygov.in/"
+   ]
+  },
+  {
+   "name": "Income Tax Dept",
+   "kind": "official",
+   "prefixes": [
+    "incometax.gov.in/"
+   ]
+  },
+  {
+   "name": "UIDAI",
+   "kind": "official",
+   "prefixes": [
+    "uidai.gov.in/"
+   ]
+  },
+  {
+   "name": "ASI",
+   "kind": "official",
+   "prefixes": [
+    "asi.nic.in/"
+   ]
+  },
+  {
+   "name": "Incredible India",
+   "kind": "official",
+   "prefixes": [
+    "incredibleindia.gov.in/",
+    "tourism.gov.in/"
+   ]
+  },
+  {
+   "name": "All India Radio News",
+   "kind": "official",
+   "prefixes": [
+    "newsonair.gov.in/"
+   ]
+  },
+  {
+   "name": "BCCI",
+   "kind": "sports",
+   "prefixes": [
+    "bcci.tv/"
+   ]
+  },
+  {
+   "name": "IPL",
+   "kind": "sports",
+   "prefixes": [
+    "iplt20.com/"
+   ]
+  },
+  {
+   "name": "ICC",
+   "kind": "sports",
+   "prefixes": [
+    "icc-cricket.com/"
+   ]
+  },
+  {
+   "name": "Olympics",
+   "kind": "sports",
+   "prefixes": [
+    "olympics.com/"
+   ]
+  },
+  {
+   "name": "Sports Authority of India",
+   "kind": "sports",
+   "prefixes": [
+    "sportsauthorityofindia.gov.in/",
+    "kheloindia.gov.in/"
+   ]
+  },
+  {
+   "name": "Indian Super League",
+   "kind": "sports",
+   "prefixes": [
+    "indiansuperleague.com/"
+   ]
+  },
+  {
+   "name": "Pro Kabaddi",
+   "kind": "sports",
+   "prefixes": [
+    "prokabaddi.com/"
+   ]
+  },
+  {
+   "name": "Hockey India",
+   "kind": "sports",
+   "prefixes": [
+    "hockeyindia.org/"
+   ]
+  },
+  {
+   "name": "AIFF",
+   "kind": "sports",
+   "prefixes": [
+    "the-aiff.com/"
+   ]
+  },
+  {
+   "name": "BWF",
+   "kind": "sports",
+   "prefixes": [
+    "bwfbadminton.com/"
+   ]
+  },
+  {
+   "name": "FIDE",
+   "kind": "sports",
+   "prefixes": [
+    "fide.com/"
+   ]
+  },
+  {
+   "name": "The Hindu",
+   "kind": "news",
+   "prefixes": [
+    "thehindu.com/"
+   ]
+  },
+  {
+   "name": "Indian Express",
+   "kind": "news",
+   "prefixes": [
+    "indianexpress.com/"
+   ]
+  },
+  {
+   "name": "Hindustan Times",
+   "kind": "news",
+   "prefixes": [
+    "hindustantimes.com/"
+   ]
+  },
+  {
+   "name": "Times of India",
+   "kind": "news",
+   "prefixes": [
+    "timesofindia.indiatimes.com/"
+   ]
+  },
+  {
+   "name": "NDTV",
+   "kind": "news",
+   "prefixes": [
+    "ndtv.com/"
+   ]
+  },
+  {
+   "name": "Mint",
+   "kind": "news",
+   "prefixes": [
+    "livemint.com/"
+   ]
+  },
+  {
+   "name": "BBC News",
+   "kind": "news",
+   "prefixes": [
+    "bbc.com/news/",
+    "bbc.co.uk/news/"
+   ]
+  },
+  {
+   "name": "Reuters",
+   "kind": "news",
+   "prefixes": [
+    "reuters.com/"
+   ]
+  },
+  {
+   "name": "PTI",
+   "kind": "news",
+   "prefixes": [
+    "ptinews.com/"
+   ]
+  },
+  {
+   "name": "Deccan Herald",
+   "kind": "news",
+   "prefixes": [
+    "deccanherald.com/"
+   ]
+  },
+  {
+   "name": "India Today",
+   "kind": "news",
+   "prefixes": [
+    "indiatoday.in/"
+   ]
+  },
+  {
+   "name": "News18",
+   "kind": "news",
+   "prefixes": [
+    "news18.com/"
+   ]
+  },
+  {
+   "name": "The Print",
+   "kind": "news",
+   "prefixes": [
+    "theprint.in/"
+   ]
+  },
+  {
+   "name": "Scroll",
+   "kind": "news",
+   "prefixes": [
+    "scroll.in/"
+   ]
+  },
+  {
+   "name": "Wikipedia",
+   "kind": "reference",
+   "prefixes": [
+    "en.wikipedia.org/",
+    "hi.wikipedia.org/"
+   ]
+  },
+  {
+   "name": "Google Trends",
+   "kind": "reference",
+   "prefixes": [
+    "trends.google.com/",
+    "trends.google.co.in/"
+   ]
+  }
+ ],
+ "leads": [
+  {
+   "name": "NDTV Offbeat",
+   "lane": "offbeat",
+   "url": "https://feeds.feedburner.com/ndtvnews-offbeat",
+   "page": "https://www.ndtv.com/offbeat"
+  },
+  {
+   "name": "News18 Viral",
+   "lane": "trending",
+   "url": "https://www.news18.com/commonfeeds/v1/eng/rss/viral.xml"
+  },
+  {
+   "name": "Times of India RSS directory (odd news, city feeds)",
+   "lane": "offbeat",
+   "url": "https://timesofindia.indiatimes.com/rss.cms"
+  },
+  {
+   "name": "India Today RSS (trending)",
+   "lane": "trending",
+   "url": "https://www.indiatoday.in/rss/1206551"
+  },
+  {
+   "name": "PIB press releases RSS",
+   "lane": "news",
+   "url": "https://www.pib.gov.in/ViewRss.aspx"
+  },
+  {
+   "name": "Google Trends India, daily",
+   "lane": "trending",
+   "url": "https://trends.google.com/trending?geo=IN"
+  }
+ ],
+ "never": {
+  "note": "Satire and parody sites publish invented news: never a source of a fact, and their jokes are the writers' own work (never copied). Political satire is off-limits for this series anyway.",
+  "prefixes": [
+   "thefauxy.com/",
+   "opindia.com/category/variety/satire/",
+   "fakingnews.com/",
+   "fakingnews.firstpost.com/",
+   "unrealtimes.com/"
+  ]
+ }
+}

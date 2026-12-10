@@ -21,6 +21,7 @@ progress; **Stop ClipForge** in the Start menu does.
 | Clone my voice, or pick a preset voice | Voice → **Voice Library** | a few min | [Voice: library](#voice-voice-library) |
 | Fix a sentence in a recording, or say it in another voice | Voice → **Re-voice a recording** | a minute | [Voice: re-voice](#voice-re-voice-a-recording) |
 | Post about a new AI release (GPU Uncle) | Social → **Release Watch** + `/release-watch` in Claude Code | 15-30 min | [Social: Release Watch](#social-release-watch) |
+| A daily India news / fun-facts carousel | Social → **Daily Dose** (research with `/daily-dose`) | ~10 min research, seconds to draw | [Social: Daily Dose](#social-daily-dose) |
 | Turn a Teen Taal episode into stories | Social → **Teen Taal** | GPU ~30 min, then reading | [Social: Teen Taal](#social-teen-taal) |
 
 Times are on this laptop (RTX 4060, 8 GB). Features that need an extra install say so; see [setup.md](setup.md).
@@ -63,7 +64,7 @@ Times are on this laptop (RTX 4060, 8 GB). Features that need an extra install s
   [whiteboard explainer](#create-whiteboard-explainer) · [narrated short](#create-narrated-short) ·
   [characters](#create-characters)
 - **Voice:** [Voice Library](#voice-voice-library) · [re-voice a recording](#voice-re-voice-a-recording)
-- **Social:** [Release Watch](#social-release-watch) · [Teen Taal](#social-teen-taal)
+- **Social:** [Release Watch](#social-release-watch) · [Daily Dose](#social-daily-dose) · [Teen Taal](#social-teen-taal)
 - [Settings: brand and writing style](#settings-brand-and-writing-style) · [Housekeeping](#housekeeping) ·
   [Hidden for now: Daily tool post](#hidden-for-now-daily-tool-post)
 
@@ -328,7 +329,7 @@ Needs the Images and animation install. **Create → Stories**, or **Animated st
   **Open** goes to the editor.
 - **The editor:** at the top, anything the checks still flag (with one button to fix it), the quick-draft bar and
   **Whole-story options** (talking shots, caption script). A strip of shot pictures jumps to any shot. Each shot
-  shows its picture, its lines (edit, **Re-record**, ✕ remove, **+ Shot**) and **New picture**, **New motion**,
+  shows its picture, its lines (edit, **Re-record**, ✕ remove, **+ Shot**) and **New picture**, **Try AI motion**,
   **Starts at line**, **Delete shot**. **More for this shot** holds sounds, faces, what is on a character and
   re-framing; its title says what is set ("Zara: surprised").
 - **Automatic retakes:** when a story is finished every shot is checked. A shot whose picture froze, jumped or
@@ -383,6 +384,10 @@ Needs the Images and animation install. **Create → Stories**, or **Animated st
 - **Edit one part of a story:** re-record or ✕ remove a line, regenerate a shot's image or motion, re-frame, cut, delete or
   add a shot, change a character's face, or switch an action sound. Only what the change touches is re-made.
   If an edit fails, the story stays as it was.
+- **Try AI motion** generates one LTX take with quick lips for the selected shot. Compare the current and new shots, then
+  choose **Use new take** or **Discard preview**. Only one motion preview is held per story. If you edit the story
+  before choosing, make a fresh preview. Approved takes and draft shots marked **Keep for final** carry through
+  **Make the final version**.
 - **Story formats and series:** dialogue, comedy, fable, POV, explainer, bedtime and ad templates. A series keeps
   its cast, sets and theme music across episodes, and the writer sees earlier episodes so plots don't repeat.
 - **Cast:** 12 original starter characters, 6 human and 6 animated. Each has a fixed description, voice and
@@ -699,6 +704,35 @@ copied. You check every claim before it reaches the app. Then in **Social → Re
 ### Newsletter tips in the daily research
 When Claude Code can read your Gmail, `/release-watch` first lists the launches your newsletters named this week
 (saved in data/release_watch/tips/). They are only leads: every story still needs the maker's own page.
+
+## Social: Daily Dose
+
+Social → Daily Dose is a daily Instagram carousel of light India news and fun facts, told by your own desi cast in
+Hinglish. Every post has its own heading (the day's news decides it) and one of seven formats:
+
+| Format | What it is |
+|---|---|
+| **Aaj Ka Scene** | 2–4 light headlines of the day, each with the cast's reactions |
+| **Sach Ya Jhooth?** | a strange claim; people guess in the comments, then swipe for the answer stamp |
+| **Desi Numbers** | one striking official number, drawn big |
+| **Nani Samjhaao** | a new rule or deadline (UPI, tax, FASTag…) explained in 2–4 plain steps |
+| **Trending Kyun Hai?** | why something is trending in India today |
+| **Aaj Ke Din** | on this day in Indian history |
+| **Jugaad of the Week** | one clever invention or local fix (weekly) |
+
+- **Set up once:** make the cast in Create → Characters (for example "Make a cast from a theme"), then in Daily
+  Dose → **Series settings** pick up to 4 characters and the **anchor** who opens every post. Make their poses and
+  expressions too: the anchor points on the cover and each line uses the speaker's reaction face.
+- **Every day:** type `/daily-dose` in Claude Code (or ask Codex to "do today's Daily Dose"). The agent sweeps news,
+  sports, trending, local, money, science, weather, history and offbeat stories, asks which story and format to post
+  (the weekday suggests one: Monday Nani Samjhaao … Sunday Jugaad), writes the item and shows every fact beside its
+  quote for your OK. Then **Draw pages**, **Download pages + caption**, post it and **Mark posted**.
+- **Sources:** official bodies (PIB, ISRO, IMD, RBI, NPCI, Railways…), official sports bodies, established news
+  outlets for trending and local stories, and reference pages for history (`backend/app/social/daily_sources.json`).
+  Every number on a page must be in that story's quoted sentence.
+- **Kept out:** party politics and elections, communal or caste conflict, crime and its victims. Public figures may
+  appear in a fact, but the jokes stay on the news, not the person. Every caption ends with "Characters are
+  AI-generated."
 
 ## Social: Teen Taal
 

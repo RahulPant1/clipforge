@@ -156,6 +156,8 @@ Module notes (moved from CLAUDE.md on 2026-12-07; keep them current when you cha
                         restart), runner = gpu_work set in create_app. PUT/DELETE /api/stories/{id}/schedule;
                         Activity "Planned"; StoryEditor PlanFinal ("Plan it", default 23:00). CAPTIONS: Hindi
                         stories captioned in Hinglish by default (caption_script(), edit op captions = re-cut only)
+                        Per-shot Try AI motion makes one LTX take with quick lips in a separate versioned preview.
+                        Accept is a recut with cached footage, and approved shots survive the final render and autofix.
                         RESUME: edit() journals every finished S2V / LTX shot in resume.json (key = still, revision,
                         prompt, voice span / length, steps; the clip must still be on disk) as it lands; the same edit
                         run again (record last_edit → POST {id}/edit/retry, "Try again" in StoryEditor) renders only

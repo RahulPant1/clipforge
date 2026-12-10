@@ -1,0 +1,96 @@
+"""Daily Dose (daily_dose.py): India news and fun facts with a desi cast. Researched items from the inbox with their
+problems and the fact review, drawing the pages (GPU for the cast's LivePortrait faces), status, pages and a zip."""
+import io
+import zipfile
+
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse, Response
+from pydantic import BaseModel
+
+from ..social import daily_dose, showcase
+from .deps import SAFE_NAME, Services
+
+
+class SeriesBody(BaseModel):
+    name: str | None = None
+    tagline: str | None = None
+    signature: str | None = None
+    cast: list[str] | None = None
+    anchor: str | None = None
+
+
+class StatusBody(BaseModel):
+    status: str | None = None
+    url: str | None = None
+
+
+def router(s: Services) -> APIRouter:
+    router = APIRouter()
+
+    def entry_of(ident: str) -> dict:
+        try:
+            return daily_dose.get(ident)
+        except KeyError:
+            raise HTTPException(404, "No such item in the inbox") from None
+
+    @router.get("/api/daily-dose")
+    def list_items() -> dict:
+        return {"series": daily_dose.series(), "items": daily_dose.items(), "characters": showcase.host_choices(),
+                "formats": daily_dose.FORMAT_NAMES, "lanes": daily_dose.LANES, "cadence": daily_dose.cadence(),
+                "history": daily_dose.history(), "inbox": str(daily_dose.inbox())}
+
+    @router.put("/api/daily-dose/series")
+    def put_series(body: SeriesBody) -> dict:
+        try:
+            return daily_dose.save_series(body.model_dump(exclude_none=True))
+        except KeyError:
+            raise HTTPException(404, "No such character") from None
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+
+    @router.get("/api/daily-dose/{ident}/review")
+    def review(ident: str) -> dict:
+        entry = entry_of(ident)
+        return {"rows": daily_dose.review(entry["item"]) if entry["item"] else []}
+
+    @router.post("/api/daily-dose/{ident}/render")
+    def render(ident: str) -> dict:
+        entry_of(ident)
+
+        def work() -> dict:
+            try:
+                return daily_dose.render(ident)
+            except ValueError as e:
+                raise HTTPException(400, str(e)) from None
+        return s.gpu_work(work)  # the cast's faces: LivePortrait on the GPU
+
+    @router.patch("/api/daily-dose/{ident}")
+    def patch_item(ident: str, body: StatusBody) -> dict:
+        entry_of(ident)
+        try:
+            return daily_dose.set_status(ident, body.status, body.url)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+
+    @router.get("/api/daily-dose/{ident}/files/{name}")
+    def file(ident: str, name: str):
+        entry_of(ident)
+        path = daily_dose.post_dir(ident) / name
+        if not SAFE_NAME.match(name) or not path.is_file():
+            raise HTTPException(404, "not found")
+        return FileResponse(path, headers={"Cache-Control": "no-cache"})
+
+    @router.get("/api/daily-dose/{ident}/zip")
+    def pack(ident: str):
+        entry = entry_of(ident)
+        if not entry["files"]:
+            raise HTTPException(404, "Draw the pages first")
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            for name in entry["files"]:
+                archive.write(daily_dose.post_dir(ident) / name, name)
+            archive.writestr("caption.txt", entry["caption"] + "\n")
+        return Response(buffer.getvalue(), media_type="application/zip",
+                        headers={"Content-Disposition": f'attachment; filename="{ident}.zip"'})
+
+    return router

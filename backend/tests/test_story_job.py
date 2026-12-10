@@ -429,6 +429,91 @@ def test_a_quick_draft_uses_camera_moves_and_becomes_the_final_version(story_fol
         story_job.edit(folder, {"op": "final"})
 
 
+def test_motion_preview_preserves_current_cut_until_approved(story_folder, monkeypatch):
+    folder, calls = story_folder
+    data = saved(folder)
+    data.update(version=3, talking="mouth", draft={"motion": "ltx", "talking": "mouth"})
+    _write_json(folder / "story.json", data)
+    (folder / "short.mp4").write_bytes(b"current")
+
+    def motion(planned, plan, indices, meta, options, report, **flags):
+        calls["motion"].append(indices)
+        if flags.get("force_ai"):
+            assert options.motion == "ltx" and options.attempts == 1
+            planned["motion"][indices[0]] = {"asset": "new"}
+
+    def talk(planned, plan, indices, meta, options, report):
+        calls["talk"].append(indices)
+        for index in indices:
+            planned["assets"][index] = planned["motion"][index]["asset"]
+
+    def finish(out, planned, plan, meta, report, timings=None, **flags):
+        planned["version"] += 1
+        _write_json(out / "story.json", planned)
+        (out / "short.mp4").write_bytes(b"new cut")
+        for name in ("check.json", "timings.json", "contact.jpg"):
+            (out / name).write_bytes(b"test")
+        return {}
+
+    monkeypatch.setattr(story_job, "_motion", motion)
+    monkeypatch.setattr(story_job, "_talk", talk)
+    monkeypatch.setattr(story_job, "_finish", finish)
+    monkeypatch.setattr(story_job, "_identity_scores", lambda planned, index: {})
+    monkeypatch.setattr(story_job, "summary", lambda out: {})
+    monkeypatch.setattr(story_job, "talking_mode", lambda options: ("mouth", None))
+
+    story_job.edit(folder, {"op": "preview_motion", "shot": 1})
+    take = json.loads((folder / story_job.TAKE_FILE).read_text())
+    assert take["start"] == 2 and take["end"] == 4
+    assert saved(folder) == data and (folder / "short.mp4").read_bytes() == b"current"
+    assert (folder / take["file"]).read_bytes() == b"new cut"
+    with pytest.raises(ValueError, match="no longer current"):
+        story_job.edit(folder, {"op": "accept_motion", "take": "000000000000"})
+    with monkeypatch.context() as patch:
+        def fail(out, *args, **kwargs):
+            (out / "short.mp4").write_bytes(b"interrupted")
+            raise RuntimeError("Could not finish the cut")
+
+        patch.setattr(story_job, "_finish", fail)
+        with pytest.raises(RuntimeError, match="Could not finish"):
+            story_job.edit(folder, {"op": "accept_motion", "take": take["id"]})
+    assert (folder / "short.mp4").read_bytes() == b"current"
+    assert (folder / take["file"]).is_file()
+    story_job.edit(folder, {"op": "accept_motion", "take": take["id"]})
+    assert saved(folder)["assets"] == ["A", "new", "C"]
+    assert saved(folder)["motion"][1]["approved"]
+    assert not (folder / take["file"]).exists() and not (folder / story_job.TAKE_FILE).exists()
+    assert calls["motion"] == [[1]] and (folder / "short.mp4").read_bytes() == b"new cut"
+
+    story_job.edit(folder, {"op": "pin_motion", "shot": 0, "on": True})
+    story_job.edit(folder, {"op": "pin_motion", "shot": 0, "on": False})
+    story_job.edit(folder, {"op": "pin_motion", "shot": 2, "on": True})
+    story_job.edit(folder, {"op": "final"})
+    assert calls["motion"] == [[1], [0]]
+    assert saved(folder)["assets"][1] == "new"
+
+
+def test_motion_take_is_visible_after_reload_and_can_be_discarded(story_folder, monkeypatch, tmp_path):
+    source, _ = story_folder
+    ident = "a" * 10
+    monkeypatch.setattr(story_job.StoryJobs, "root", staticmethod(lambda: tmp_path))
+    folder = tmp_path / ident
+    folder.mkdir()
+    _write_json(folder / "job.json", {"id": ident, "status": "done", "result": {"needs_you": []}})
+    _write_json(folder / "story.json", saved(source))
+    take = {"id": "a" * 12, "file": "motion-take-aaaaaaaaaaaa.mp4", "shot": 0, "start": 0,
+            "end": 2, "base_version": 0, "identity_check": None, "plan": {"private": True}}
+    _write_json(folder / story_job.TAKE_FILE, take)
+    (folder / take["file"]).write_bytes(b"preview")
+    monkeypatch.setattr(story_job, "summary", lambda out: {})
+    jobs = story_job.StoryJobs()
+    assert jobs.list()[0]["motion_take"]["id"] == take["id"]
+    assert "plan" not in jobs.get(ident)["motion_take"]
+    story_job.edit(folder, {"op": "discard_motion", "take": take["id"]})
+    assert "motion_take" not in jobs.get(ident)
+    assert not (folder / take["file"]).exists()
+
+
 def test_a_draft_estimate_gives_the_draft_and_the_final_render(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "s2v_steps", 6)
     draft = story_job.estimate(20, 2, "s2v", "ltx", root=tmp_path, draft=True)

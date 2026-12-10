@@ -21,6 +21,7 @@ import time
 from contextvars import ContextVar
 from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Lock, Thread
 from uuid import uuid4
 
@@ -387,7 +388,8 @@ def resumable(out: Path) -> int:
     return len(_read(out / RESUME, {}))
 
 
-def _motion(planned: dict, plan, indices: list[int], meta: dict, options: StoryOptions, report) -> None:
+def _motion(planned: dict, plan, indices: list[int], meta: dict, options: StoryOptions, report,
+            *, force_ai: bool = False) -> None:
     """Footage for `indices` → planned["motion"][i] = {"asset", "name"} (the clip before any mouth/lip-sync)."""
     from . import animate, shots, visuals
 
@@ -397,7 +399,7 @@ def _motion(planned: dict, plan, indices: list[int], meta: dict, options: StoryO
     if voiced:  # speaking shots: the voice drives the whole frame (lips, head, gestures)
         indices = [i for i in indices if i not in voiced] + _speak(planned, plan, voiced, meta, edges, report)
     if options.motion in animate.ENGINES:
-        steady = [i for i in indices if camera_only(plan[i], shot_talking(planned, plan, i))]
+        steady = [] if force_ai else [i for i in indices if camera_only(plan[i], shot_talking(planned, plan, i))]
         for i in indices:  # Check shots judges a camera move as a reaction, AI motion by its own bands
             _set_render(planned, plan, i, "pan_zoom" if i in steady else "ltx")
         if steady:
@@ -850,7 +852,8 @@ def _paint(planned: dict, plan, i: int, meta: dict, edges: list[float], narratio
         planned["assets"][i] = talking["asset"]
 
 
-def _finish(out: Path, planned: dict, plan, meta: dict, report, timings: dict | None = None) -> dict:
+def _finish(out: Path, planned: dict, plan, meta: dict, report, timings: dict | None = None,
+            *, take_preview: bool = False, link_stills: bool = True) -> dict:
     """Cut, check and contact sheet from planned["assets"]; writes story.json/check.json/timings.json."""
     from ..models import ScriptShortRequest
     from . import script_short
@@ -876,8 +879,10 @@ def _finish(out: Path, planned: dict, plan, meta: dict, report, timings: dict | 
     checked = script_short.check_cut(request.model_copy(update={"cut_token": token}))
     timings["check_s"] = round(time.monotonic() - began, 1)
     _write(out / "check.json", checked)
-    _link_stills(out, planned)
-    contact_sheet(out, starts, plan)
+    if not take_preview:
+        if link_stills:
+            _link_stills(out, planned)
+        contact_sheet(out, starts, plan)
     timings["duration_s"] = round(starts[-1], 2)
     planned["version"] = planned.get("version", 0) + 1
     _write(out / "timings.json", timings)
@@ -932,9 +937,54 @@ def sound_cues(planned: dict, plan, meta: dict) -> list[dict]:
 
 
 EDITS = ("line", "remove_line", "regenerate", "shot", "cut", "delete", "add", "sound", "expression", "talking",
-         "final", "captions")
+         "final", "captions", "preview_motion", "accept_motion", "discard_motion", "pin_motion")
 PER_SHOT = ("images", "motion", "assets", "talk", "revisions", "prompts", "mouth_marks", "boxes", "identity",
             "sound_off", "base_images", "faces")
+TAKE_FILE = "motion-take.json"
+
+
+def _clear_take(out: Path, take: dict | None) -> None:
+    if take:
+        (out / TAKE_FILE).unlink(missing_ok=True)
+        (out / take["file"]).unlink(missing_ok=True)
+
+
+def _preview_motion(out: Path, planned: dict, plan, index: int, meta: dict, options: StoryOptions, report,
+                    previous: dict | None) -> dict:
+    """Generate one LTX take, keeping the approved cut and all of its saved state intact."""
+    base_version = planned.get("version", 0)
+    if previous and previous["base_version"] == base_version and previous["shot"] == index:
+        planned["revisions"][index] = max(planned["revisions"][index], previous["revision"])
+    planned["revisions"][index] += 1
+    saved_talking = planned.get("talking")
+    planned["talking"] = "mouth"
+    options = replace(options, motion="ltx", talking="mouth", attempts=1)
+    _motion(planned, plan, [index], meta, options, report, force_ai=True)
+    _talk(planned, plan, [index], meta, options, report)
+    planned["talking"] = saved_talking
+    planned.setdefault("identity", [None] * len(plan))[index] = _identity_scores(planned, index) or None
+    planned["motion"][index]["approved"] = True
+    planned["shots"] = [shot.model_dump() for shot in plan]
+    start, end = _edges(meta, planned["scene_starts"])[index:index + 2]
+    token = uuid4().hex[:12]
+    name = f"motion-take-{token}.mp4"
+    with TemporaryDirectory(dir=out) as directory:
+        scratch = Path(directory)
+        preview = _finish(scratch, planned, plan, meta, report, take_preview=True)
+        candidate = {"id": token, "file": name, "shot": index, "start": start, "end": end,
+                     "base_version": base_version, "revision": planned["revisions"][index],
+                     "identity_check": next((flag["scores"] for flag in preview.get("identity_check", [])
+                                             if flag["shot"] == index + 1), None),
+                     "plan": planned}
+        os.replace(scratch / "short.mp4", out / name)
+        try:
+            _write(out / TAKE_FILE, candidate)
+        except OSError:
+            (out / name).unlink(missing_ok=True)
+            raise
+    if previous:
+        (out / previous["file"]).unlink(missing_ok=True)
+    return summary(out)
 
 
 def edit(out: Path, change: dict, progress=None) -> dict:
@@ -988,7 +1038,42 @@ def _edit(out: Path, change: dict, progress=None) -> dict:
             raise ValueError("Choose a shot of this story")
         return index
 
+    take = _read(out / TAKE_FILE, None)
+    if op == "pin_motion":
+        index = shot_index()
+        if not planned.get("draft") or not planned["motion"][index]:
+            raise ValueError("Choose a rendered shot from a quick draft")
+        if change.get("on", True):
+            planned["motion"][index]["approved"] = True
+        else:
+            planned["motion"][index].pop("approved", None)
+        planned["version"] = planned.get("version", 0) + 1
+        _write(out / "story.json", planned)
+        _clear_take(out, take)
+        return summary(out)
+    if op in ("accept_motion", "discard_motion"):
+        if not take or take["id"] != change.get("take") or take["base_version"] != planned.get("version", 0):
+            raise ValueError("This motion preview is no longer current. Try a new preview.")
+        if op == "discard_motion":
+            _clear_take(out, take)
+            return summary(out)
     meta = script_short._preview_metadata(planned["preview_id"])
+    if op == "preview_motion":
+        return _preview_motion(out, planned, plan, shot_index(), meta, options, report, take)
+    if op == "accept_motion":
+        candidate = take["plan"]
+        candidate["version"] = planned.get("version", 0)
+        candidate.setdefault("edits", []).append({"op": op, "shot": take["shot"], "at": round(time.time())})
+        timings = _read(out / "timings.json", {})
+        with TemporaryDirectory(dir=out) as directory:
+            scratch = Path(directory)
+            result = _finish(scratch, candidate, [Shot.model_validate(shot) for shot in candidate["shots"]],
+                             meta, report, timings, link_stills=False)
+            # The trial uses the original stills. Publish only the revised cut and its review files.
+            for name in ("short.mp4", "check.json", "timings.json", "contact.jpg", "story.json"):
+                os.replace(scratch / name, out / name)
+        _clear_take(out, take)
+        return result
     stills, motion, talk = set(), set(), set()
     if op == "line":
         line, text = change.get("line"), (change.get("text") or "").strip()
@@ -1161,14 +1246,16 @@ def _edit(out: Path, change: dict, progress=None) -> dict:
         if not wanted:
             raise ValueError("This story is already the final version")
         options = replace(options, motion=wanted["motion"], talking=wanted["talking"], draft=False)
-        planned["talking"], planned["talking_note"] = talking_mode(options)  # ValueError: S2V asked, can't run
+        remaining = {i for i in range(count) if not (planned["motion"][i] or {}).get("approved")}
+        if remaining:
+            planned["talking"], planned["talking_note"] = talking_mode(options)
         planned["options"] = asdict(options)
         planned.pop("draft")
         planned["drafted"] = True
-        for i in range(count):  # new takes: mouths and clips must not reuse the draft's cached files
+        for i in remaining:  # approved takes kept; other clips and mouths get new revisions
             planned["revisions"][i] += 1
-        report("motion", 0.05, f"Rendering the final motion for {count} shots")
-        motion, talk = set(range(count)), set(range(count))
+        report("motion", 0.05, f"Rendering the final motion for {len(remaining)} shots")
+        motion, talk = remaining, remaining
     planned["shots"] = [shot.model_dump() for shot in plan]
     planned["problems"] = shots.check(plan)
     if stills:
@@ -1183,7 +1270,9 @@ def _edit(out: Path, change: dict, progress=None) -> dict:
     planned.setdefault("edits", []).append({"op": op, "at": round(time.time()), **{
         key: value for key, value in change.items()
         if key in ("shot", "line", "what", "kind", "look", "cast", "name", "mode", "script")}})
-    return _finish(out, planned, plan, meta, report)
+    result = _finish(out, planned, plan, meta, report)
+    _clear_take(out, take)
+    return result
 
 
 def _without_line(by_line: dict, line: int) -> dict:
@@ -1311,7 +1400,8 @@ class StoryJobs:
     def _save(self, ident: str, record: dict) -> None:
         folder = self.folder(ident)
         folder.mkdir(parents=True, exist_ok=True)
-        _write(folder / "job.json", {key: value for key, value in record.items() if key != "scheduled"})
+        _write(folder / "job.json", {key: value for key, value in record.items()
+                                     if key not in ("scheduled", "motion_take")})
 
     def get(self, ident: str) -> dict:
         path = self.folder(ident) / "job.json"
@@ -1321,8 +1411,20 @@ class StoryJobs:
 
     def _with_plan(self, record: dict) -> dict:
         record.pop("scheduled", None)
-        planned = self.planned_edit(record["id"]) if record.get("id") else None
-        return {**record, "scheduled": planned} if planned else record
+        if not record.get("id"):
+            return record
+        ident = record["id"]
+        planned = self.planned_edit(ident)
+        if planned:
+            record["scheduled"] = planned
+        folder = self.folder(ident)
+        take = _read(folder / TAKE_FILE, None)
+        if take and (folder / take["file"]).is_file():
+            current = _read(folder / "story.json", {}) or {}
+            if take["base_version"] == current.get("version", 0):
+                record["motion_take"] = {key: take[key] for key in
+                                         ("id", "file", "shot", "start", "end", "identity_check")}
+        return record
 
     def list(self) -> list[dict]:
         records = []
@@ -1476,8 +1578,11 @@ class StoryJobs:
             self._save(ident, record)
 
         try:
-            result = run(lambda: self._fixed(self._edit(self.folder(ident), change, progress), ident, progress)
-                         if change.get("op") == "final" else self._edit(self.folder(ident), change, progress))
+            def apply():
+                result = self._edit(self.folder(ident), change, progress)
+                return self._fixed(result, ident, progress) if change.get("op") == "final" else result
+
+            result = apply() if change.get("op") in ("accept_motion", "discard_motion", "pin_motion") else run(apply)
             record.update(result=result, edits=record.get("edits", 0) + 1, message="Edit done", last_edit=None,
                           stopped=False)
         except cancel.Cancelled:  # as with a failure: the story as it was, finished shots kept for "Try again"

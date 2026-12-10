@@ -65,7 +65,10 @@ def _s2v(planned: dict, index: int) -> bool:
 def retakes(checked: dict, planned: dict) -> list[dict]:
     """Shots worth one automatic retake, in shot order: {shot (0-based), what: image|motion, checks}."""
     found = []
+    motion = planned.get("motion") or []
     for index, shot in enumerate(checked.get("shots") or []):
+        if index < len(motion) and (motion[index] or {}).get("approved"):
+            continue
         names = [name for name in _failed(shot) if name in FIXES]
         if not names:
             continue

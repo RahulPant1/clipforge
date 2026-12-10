@@ -293,7 +293,8 @@ def host_member(ident: str):
 
 
 def host_choices() -> list[dict]:
-    return [{"id": m.id, "name": m.name} for m in cast.members() if m.design and m.images]
+    return [{"id": m.id, "name": m.name, "image": m.images[1] if len(m.images) > 1 else m.images[0]}
+            for m in cast.members() if m.design and m.images]
 
 
 def host_config(ident: str) -> dict:

@@ -75,11 +75,20 @@ Module notes (keep them current when you change a module):
                         not official), numbers in title/fact/claim/number/steps in THAT panel's evidence (rw.unsupported),
                         lines/intro/caption in any quote, year in the quote, OFF_LIMITS words refused (party politics,
                         communal, caste, crime/victims), CAREFUL (PM, CM, courts) = warning, a posted panel title refused,
-                        jugaad weekly. Drawing on release_watch's kit with a SAFFRON header: cover (format tag, the day's
+                        jugaad weekly. COMIC ("Dose Comic", 2026-12-10): a panel = a PAGE (2-3, no cover) of FRAMES
+                        2-3 {cast 1-3 {who, reaction?, pose? (poses.POSES)}, lines ≤ 2 (who in that frame), narration ≤ 80
+                        (numbers: that page's quote)}, fact optional per page but ≥ 1, stamp ≤ 14; _comic_page = compact
+                        header + frames (FRAME_COLOURS flat + halftone, figures waist-up (WAIST_UP crop of full-length
+                        poses), right-hand ones mirrored, bubbles with tails down to heads) + "Sach baat" fact box.
+                        Sample with GPU Uncle / Zara / Dadi read cleanly. Drawing on release_watch's kit with a SAFFRON header: cover (format tag, the day's
                         list or the claims, anchor pointing + intro bubble) + a page per panel (lane chip, title, fact box,
                         format extra: SACH!/JHOOTH! stamp after a question page with the anchor asking for guesses, big
                         number, year tag, numbered steps; cast rows alternating sides). caption() adds sources + AI_LABEL
-                        (2026 IT Rules: label synthetic content). cadence(): ≤ 1 a day, WEEKDAY suggested format. State
+                        (2026 IT Rules: label synthetic content). STATUS queued (an option) → approved (Confirm in the app; render()
+                        refuses anything else) → rendered → published | skipped. recast(id, old, new) swaps a character
+                        everywhere (lines + frames, new must be in the cast) and puts it back to queued; speakers(item).
+                        DailyDose.jsx: options list, Script (who says what, page by page, character pictures from
+                        host_choices "image"), Characters swap menu, Confirm → Generate. cadence(): ≤ 1 a day, WEEKDAY suggested format. State
                         data/daily_dose/{inbox,posts,state.json,series.json}; history = published (titles for repeats)
     medium_article.py   Release Watch → Medium article (Medium's AI policy: disclose AI help at the start, mostly-AI
                         writing not distributed / not paywalled, AI images captioned): NO model text. Facts = the item's

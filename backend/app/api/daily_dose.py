@@ -19,6 +19,11 @@ class SeriesBody(BaseModel):
     anchor: str | None = None
 
 
+class RecastBody(BaseModel):
+    old: str
+    new: str
+
+
 class StatusBody(BaseModel):
     status: str | None = None
     url: str | None = None
@@ -69,6 +74,14 @@ def router(s: Services) -> APIRouter:
         entry_of(ident)
         try:
             return daily_dose.set_status(ident, body.status, body.url)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+
+    @router.post("/api/daily-dose/{ident}/recast")
+    def recast(ident: str, body: RecastBody) -> dict:
+        entry_of(ident)
+        try:
+            return daily_dose.recast(ident, body.old, body.new)
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
 

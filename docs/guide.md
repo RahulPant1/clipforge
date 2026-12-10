@@ -708,7 +708,7 @@ When Claude Code can read your Gmail, `/release-watch` first lists the launches 
 ## Social: Daily Dose
 
 Social → Daily Dose is a daily Instagram carousel of light India news and fun facts, told by your own desi cast in
-Hinglish. Every post has its own heading (the day's news decides it) and one of seven formats:
+Hinglish. Every post has its own heading (the day's news decides it) and one of eight formats:
 
 | Format | What it is |
 |---|---|
@@ -719,14 +719,23 @@ Hinglish. Every post has its own heading (the day's news decides it) and one of 
 | **Trending Kyun Hai?** | why something is trending in India today |
 | **Aaj Ke Din** | on this day in Indian history |
 | **Jugaad of the Week** | one clever invention or local fix (weekly) |
+| **Dose Comic** | a 2–3 page comic strip about one story: 2–3 frames a page, the cast in their poses and faces with speech bubbles, the checked fact in a "Sach baat" box, a punchline stamp at the end. No cover page |
 
 - **Set up once:** make the cast in Create → Characters (for example "Make a cast from a theme"), then in Daily
   Dose → **Series settings** pick up to 4 characters and the **anchor** who opens every post. Make their poses and
-  expressions too: the anchor points on the cover and each line uses the speaker's reaction face.
+  expressions too: the anchor points on the cover and each line uses the speaker's reaction face. A Dose Comic uses
+  the poses the most (a pose that isn't made yet is drawn standing), so redo any weak pose before a comic day.
 - **Every day:** type `/daily-dose` in Claude Code (or ask Codex to "do today's Daily Dose"). The agent sweeps news,
   sports, trending, local, money, science, weather, history and offbeat stories, asks which story and format to post
   (the weekday suggests one: Monday Nani Samjhaao … Sunday Jugaad), writes the item and shows every fact beside its
-  quote for your OK. Then **Draw pages**, **Download pages + caption**, post it and **Mark posted**.
+  quote for your OK. You can also ask for several options at once ("make Daily Dose options from the last 15
+  days"): each one waits on the screen.
+- **Review, Confirm, Generate:** each option shows **The story: who says what**: page by page, the facts with
+  their source, and every line with the speaker's picture, reaction and pose (comic frames too). Swap any
+  character for another cast member with the **Characters** menu. **Confirm this story** when it is right, then
+  **Generate pages** draws it on this laptop (nothing is drawn before you confirm; **Not yet** takes it back). Then
+  **Download pages + caption**, post it and **Mark posted**. Options you don't use stay for the next days, or **Skip**
+  them.
 - **Sources:** official bodies (PIB, ISRO, IMD, RBI, NPCI, Railways…), official sports bodies, established news
   outlets for trending and local stories, and reference pages for history (`backend/app/social/daily_sources.json`).
   Every number on a page must be in that story's quoted sentence.

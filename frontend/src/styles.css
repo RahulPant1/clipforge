@@ -1017,3 +1017,17 @@ main.rail-collapsed > aside { display: none; }
 .character-studio .cast-tile span { color: var(--text, #e6e8ee); font-size: 13px; }
 .tt-thumb { width: 96px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px; display: block; }
 .expression.pose img { object-fit: contain; background: #e9ecf1; }
+
+/* Daily Dose: the story as it will be drawn */
+.dd-script { display: grid; gap: 10px; margin-top: 8px; }
+.dd-page { border: 1px solid var(--line, #ddd); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; }
+.dd-page-head { font-size: 13px; color: var(--muted, #666); }
+.dd-frame { border-left: 3px solid #ff9933; padding-left: 10px; display: grid; gap: 6px; }
+.dd-frame-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.dd-narration { background: #ffe08a; color: #1d2a4a; padding: 4px 8px; border-radius: 4px; justify-self: start; }
+.dd-line { display: flex; gap: 10px; align-items: flex-start; }
+.dd-face img, .dd-face-blank { border-radius: 50%; object-fit: cover; background: #eee; display: inline-flex;
+  align-items: center; justify-content: center; flex: none; }
+.dd-who { display: inline-flex; gap: 6px; align-items: center; }
+.dd-chip { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; background: #138883; color: #fff;
+  padding: 1px 6px; border-radius: 4px; margin-right: 4px; }

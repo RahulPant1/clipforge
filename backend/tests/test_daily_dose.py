@@ -110,6 +110,7 @@ def test_every_format_draws_and_the_caption_says_ai_generated(fresh):
         assert errors(item) == {}, fmt
         dd.inbox().mkdir(parents=True, exist_ok=True)
         (dd.inbox() / f"{item['id']}.json").write_text(json.dumps(item))
+        dd.set_status(item["id"], "approved")
         made = dd.render(item["id"])
         expected = 1 + (2 if fmt == "sach_jhooth" else 1) * len(item["panels"])
         assert made["files"] == [f"page_{k}.png" for k in range(1, expected + 1)], fmt
@@ -127,6 +128,8 @@ def test_posting_records_history_refuses_a_repeat_and_the_api_works():
         listing = c.get("/api/daily-dose").json()
         assert listing["items"][0]["ok"] and listing["cadence"]["next"] == "post_waiting"
         assert c.patch(f"/api/daily-dose/{item['id']}", json={"status": "published"}).status_code == 400
+        assert c.post(f"/api/daily-dose/{item['id']}/render").status_code == 400  # not confirmed yet
+        assert c.patch(f"/api/daily-dose/{item['id']}", json={"status": "approved"}).json()["status"] == "approved"
         assert c.post(f"/api/daily-dose/{item['id']}/render").json()["files"][0] == "page_1.png"
         assert c.get(f"/api/daily-dose/{item['id']}/files/page_1.png").status_code == 200
         posted = c.patch(f"/api/daily-dose/{item['id']}", json={"url": "https://instagram.com/p/x"}).json()
@@ -154,3 +157,61 @@ def test_satire_sites_are_never_sources_and_leads_are_listed():
     assert "satire" in errors(item)["sources[1]"]
     assert dd.publisher("https://www.news18.com/viral/x")["kind"] == "news"
     assert any("news18" in lead["url"] for lead in dd.leads())
+
+
+def comic_page(**changes) -> dict:
+    base = {"lane": "science", "title": "Chandrayaan lands softly", "source": 0,
+            "evidence": "The lander touched down at 6:04 pm IST on the lunar surface.",
+            "frames": [{"cast": [{"who": "bunty", "reaction": "excited", "pose": "pointing"}, {"who": "nani"}],
+                        "narration": "Chai stall, shaam ko", "lines": [{"who": "bunty", "line": "Chand pe landing!"}]},
+                       {"cast": [{"who": "nani", "reaction": "sly"}],
+                        "lines": [{"who": "nani", "line": "Mere zamaane mein toh chand sirf dekhte the."}]}]}
+    return {**base, **changes}
+
+
+def test_a_dose_comic_is_checked_frame_by_frame_and_draws_one_image_per_page(fresh):
+    item = make_item("comic", [comic_page(), comic_page(title="Touchdown time", stamp="Sach hai!",
+                                                       fact="The lander touched down at 6:04 pm.")],
+                     id="2026-12-10-comic")
+    assert errors(item) == {}
+    bad = json.loads(json.dumps(item))
+    bad["panels"][1].pop("fact")
+    assert "panels" in errors(bad)  # the checked fact shows on at least one page
+    bad = json.loads(json.dumps(item))
+    bad["panels"][0]["frames"][0]["narration"] = "Shaam 7 baje"
+    assert "panels[0]" in errors(bad)  # narration numbers: this page's quote
+    bad["panels"][0]["frames"][0]["narration"] = None
+    bad["panels"][0]["frames"][1]["lines"][0]["who"] = "bunty"  # not in that frame
+    bad["panels"][0]["frames"][0]["cast"][0]["pose"] = "moonwalk"
+    found = errors(bad)
+    assert "panels[0].frames[1].lines[0].who" in found and "panels[0].frames[0].cast[0].pose" in found
+    bad["panels"][0]["frames"] = bad["panels"][0]["frames"][:1]
+    assert "panels[0].frames" in errors(bad)
+    assert any(r["field"] == "Page 1 frame 2 · nani" for r in dd.review(item))
+    dd.inbox().mkdir(parents=True, exist_ok=True)
+    (dd.inbox() / f"{item['id']}.json").write_text(json.dumps(item))
+    fresh.clear()
+    dd.set_status(item["id"], "approved")
+    made = dd.render(item["id"])
+    assert made["files"] == ["page_1.png", "page_2.png"]  # no cover
+    faces = dd.rw.REACTIONS
+    assert ("bunty", faces["excited"], "pointing") in fresh and ("nani", faces["sly"], None) in fresh
+    with Image.open(dd.post_dir(item["id"]) / "page_1.png") as page:
+        assert page.size == (1080, 1350)
+
+
+def test_swapping_a_character_rewrites_the_story_and_asks_for_the_ok_again():
+    second = comic_page(title="Touchdown time", fact="The lander touched down at 6:04 pm.")
+    item = make_item("comic", [comic_page(), second], id="2026-12-10-swap")
+    dd.save_series({"cast": ["bunty", "nani", "golu"], "anchor": "bunty"})
+    dd.inbox().mkdir(parents=True, exist_ok=True)
+    (dd.inbox() / f"{item['id']}.json").write_text(json.dumps(item))
+    assert dd.speakers(item) == ["bunty", "nani"]
+    dd.set_status(item["id"], "approved")
+    swapped = dd.recast(item["id"], "nani", "golu")
+    assert swapped["status"] == "queued" and swapped["ok"]
+    assert dd.speakers(swapped["item"]) == ["bunty", "golu"]
+    with pytest.raises(ValueError):
+        dd.recast(item["id"], "bunty", "stranger")  # not in the cast
+    with pytest.raises(ValueError):
+        dd.render(item["id"])  # waiting for the OK again

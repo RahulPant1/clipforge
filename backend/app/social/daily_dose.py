@@ -2,7 +2,8 @@
 Dose, DailyDose.jsx, api/daily_dose.py). Research happens OUTSIDE the app, like Release Watch: Claude Code
 (.claude/skills/daily-dose) or Codex follow docs/daily-dose-research.md and write ONE JSON item into
 data/daily_dose/inbox/<id>.json. The app checks it, shows each fact beside its verbatim quote for your approval,
-and draws the pages. Every post has its OWN heading (the day's news decides it) and one of FORMATS.
+and draws the pages. Every post has its OWN heading (the day's news decides it) and one of FORMATS. "comic" (Dose
+Comic) = 2-3 pages of 2-3 frames each, the cast in their poses and faces with speech bubbles, no cover page.
 
 Rules the checker enforces: sources must match app/social/daily_sources.json (official bodies, sports bodies,
 established news outlets, reference pages); every number shown is in that panel's verbatim evidence (the cast's lines
@@ -39,10 +40,11 @@ FORMATS = {
     "trending": ("TRENDING KYUN HAI?", (1, 2), ()),
     "aaj_ke_din": ("AAJ KE DIN", (1, 3), ("year",)),
     "jugaad": ("JUGAAD OF THE WEEK", (1, 1), ()),
+    "comic": ("DOSE COMIC", (2, 3), ("frames",)),  # a panel = one PAGE of 2-3 comic frames, no cover page
 }
 FORMAT_NAMES = {"scene": "Aaj Ka Scene", "sach_jhooth": "Sach Ya Jhooth?", "numbers": "Desi Numbers",
                 "samjhao": "Nani Samjhaao", "trending": "Trending Kyun Hai?", "aaj_ke_din": "Aaj Ke Din",
-                "jugaad": "Jugaad of the Week"}
+                "jugaad": "Jugaad of the Week", "comic": "Dose Comic"}
 # a suggestion only (the day's news decides): Monday = a rule explained … Sunday = the weekly jugaad
 WEEKDAY = ("samjhao", "numbers", "sach_jhooth", "trending", "scene", "aaj_ke_din", "jugaad")
 LANES = {"news": "Today's news", "sports": "Sports", "trending": "Trending & funny", "local": "Local & city",
@@ -50,9 +52,12 @@ LANES = {"news": "Today's news", "sports": "Sports", "trending": "Trending & fun
          "offbeat": "Offbeat & jugaad"}
 OFFICIAL_FIRST = ("money", "science", "weather")  # lanes with an official source for nearly every fact
 LIMITS = {"heading": 44, "intro": 90, "title": 48, "fact": 180, "claim": 120, "number": 10, "number_label": 28,
-          "step": 80, "line": 90, "evidence": 400, "hook": 125, "body": 600}
+          "step": 80, "line": 90, "evidence": 400, "hook": 125, "body": 600, "narration": 80, "stamp": 14}
 MAX_LINES = 2  # cast lines per panel
 MAX_CAST = 4
+FRAMES = (2, 3)  # comic frames per page
+FRAME_CAST = 3  # characters in one frame (more gets crowded)
+WAIST_UP = 1.15  # a figure taller than this × its width is cropped to it in a comic frame
 # never joked about (refused): party politics, communal / religious conflict, caste, crime and its victims
 OFF_LIMITS = re.compile(
     r"\b(bjp|congress party|indian national congress|aam aadmi|aap party|tmc|trinamool|dmk|aiadmk|shiv sena|ncp|bsp|"
@@ -65,7 +70,8 @@ AI_LABEL = "Characters are AI-generated."
 GUESS_LINE = "Tumhara guess kya hai? Comment mein likho!"
 DEFAULT_SERIES = {"name": "Daily Dose", "tagline": "Roz ki khabar, thodi masala ke saath",
                   "signature": "ROZ KA DOSE", "cast": [], "anchor": ""}
-STATUSES = ("queued", "rendered", "published", "skipped")
+# queued = an option waiting for your OK · approved = you confirmed the story (Confirm in the app) · rendered = drawn
+STATUSES = ("queued", "approved", "rendered", "published", "skipped")
 
 _lock = Lock()
 
@@ -240,7 +246,7 @@ def check(item: dict, ident: str | None = None, posted: list[dict] | None = None
         evidence = text(f"{where}.evidence", panel.get("evidence"), LIMITS["evidence"])
         evidence_all.append(evidence)
         shown = [text(f"{where}.title", panel.get("title"), LIMITS["title"]),
-                 text(f"{where}.fact", panel.get("fact"), LIMITS["fact"])]
+                 text(f"{where}.fact", panel.get("fact"), LIMITS["fact"], fmt != "comic")]
         if "claim" in needs:
             shown.append(text(f"{where}.claim", panel.get("claim"), LIMITS["claim"]))
             if not isinstance(panel.get("answer"), bool):
@@ -259,6 +265,10 @@ def check(item: dict, ident: str | None = None, posted: list[dict] | None = None
             if not 2 <= len(steps) <= 4:
                 error(f"{where}.steps", "2-4 steps")
             shown += [text(f"{where}.steps[{k}]", step, LIMITS["step"]) for k, step in enumerate(steps)]
+        if "frames" in needs:
+            shown += _check_frames(panel, where, cast, error, text, lines)
+            stamp = text(f"{where}.stamp", panel.get("stamp"), LIMITS["stamp"], False)
+            words.append(stamp)
         for value in shown:
             invented = rw.unsupported(value, evidence)
             if invented:
@@ -298,8 +308,10 @@ def check(item: dict, ident: str | None = None, posted: list[dict] | None = None
         error("researched_at", "the research date, YYYY-MM-DD")
     if item.get("researched_by") not in ("claude-code", "codex"):
         warn("researched_by", "claude-code or codex")
+    if fmt == "comic" and panels and not any(isinstance(p, dict) and p.get("fact") for p in panels):
+        error("panels", "a Dose Comic shows the checked fact on at least one page (its fact)")
     for p, panel in enumerate(panels):
-        if not isinstance(panel, dict):
+        if not isinstance(panel, dict) or fmt == "comic":
             continue
         if not panel.get("lines"):
             warn(f"panels[{p}].lines", "no cast line: the fun is in their reactions")
@@ -312,6 +324,52 @@ def check(item: dict, ident: str | None = None, posted: list[dict] | None = None
                                if entry["id"] != ident):
         warn("format", "Jugaad of the Week was posted less than 6 days ago")
     return problems
+
+
+def _check_frames(panel: dict, where: str, cast: list, error, text, lines: list) -> list[str]:
+    """A comic page's frames: each = cast (1-FRAME_CAST {who, reaction?, pose?}), lines (≤ MAX_LINES {who in the
+    frame, line}) and an optional narration box; a frame says something (a line or narration). Returns the
+    narration texts (numbers in them must be in this page's quote); lines join `lines` (any quote)."""
+    from ..create import poses
+
+    narration: list[str] = []
+    frames = panel.get("frames") if isinstance(panel.get("frames"), list) else []
+    if not FRAMES[0] <= len(frames) <= FRAMES[1]:
+        error(f"{where}.frames", f"{FRAMES[0]}-{FRAMES[1]} frames per page")
+    for f, frame in enumerate(frames):
+        at = f"{where}.frames[{f}]"
+        if not isinstance(frame, dict):
+            error(at, "an object: cast, lines, narration")
+            continue
+        people = frame.get("cast") if isinstance(frame.get("cast"), list) else []
+        if not 1 <= len(people) <= FRAME_CAST:
+            error(f"{at}.cast", f"1-{FRAME_CAST} characters")
+        shown = set()
+        for c, person in enumerate(people):
+            spot = f"{at}.cast[{c}]"
+            if not isinstance(person, dict) or person.get("who") not in cast:
+                error(spot, "{who: a cast id} — the cast: " + (", ".join(cast) or "none set in Series settings"))
+                continue
+            if person["who"] in shown:
+                error(spot, f"{person['who']} twice in one frame")
+            shown.add(person["who"])
+            if person.get("reaction") is not None and person.get("reaction") not in rw.REACTIONS:
+                error(f"{spot}.reaction", f"one of {', '.join(rw.REACTIONS)}")
+            if person.get("pose") is not None and person.get("pose") not in poses.POSES:
+                error(f"{spot}.pose", f"one of {', '.join(poses.POSES)}")
+        talk = frame.get("lines") if isinstance(frame.get("lines"), list) else []
+        if len(talk) > MAX_LINES:
+            error(f"{at}.lines", f"at most {MAX_LINES} lines")
+        for k, turn in enumerate(talk[:MAX_LINES]):
+            if not isinstance(turn, dict) or turn.get("who") not in shown:
+                error(f"{at}.lines[{k}].who", "a character in this frame's cast")
+                continue
+            lines.append((f"{at}.lines[{k}].line", text(f"{at}.lines[{k}].line", turn.get("line"), LIMITS["line"])))
+        said = text(f"{at}.narration", frame.get("narration"), LIMITS["narration"], False)
+        narration.append(said)
+        if not talk and not said:
+            error(at, "a frame needs a line or a narration box")
+    return narration
 
 
 def _date(value) -> date | None:
@@ -356,12 +414,14 @@ def cadence() -> dict:
     posted = history()
     last = posted[0] if posted else None
     waiting = [{"id": e["id"], "heading": (e["item"] or {}).get("heading", e["id"]), "status": e["status"]}
-               for e in items() if e["status"] in ("queued", "rendered")]
+               for e in items() if e["status"] in ("queued", "approved", "rendered")]
     suggest = WEEKDAY[date.today().weekday()]
     if last and _days_ago(last["day"]) == 0:
         nxt, message = "done_today", "You posted today's dose. Next one tomorrow."
     elif waiting:
-        nxt, message = "post_waiting", f"{len(waiting)} waiting: post or skip \"{waiting[0]['heading']}\" first."
+        nxt, message = "post_waiting", (f"{len(waiting)} options waiting: confirm one, draw and post it (the rest "
+                                        "stay for the next days)" if len(waiting) > 1 else
+                                        f"1 waiting: post or skip \"{waiting[0]['heading']}\" first.")
     else:
         nxt, message = "research", "Ready for today's dose."
     return {"next": nxt, "message": message, "waiting": waiting, "suggested_format": suggest,
@@ -377,7 +437,8 @@ def review(item: dict) -> list[dict]:
             continue
         source = sources[panel["source"]] if isinstance(panel.get("source"), int) and \
             0 <= panel["source"] < len(sources) else {}
-        shown = [panel.get("title"), panel.get("fact"), panel.get("claim"),
+        narration = [f.get("narration") for f in panel.get("frames") or [] if isinstance(f, dict)]
+        shown = [panel.get("title"), panel.get("fact"), panel.get("claim"), *narration,
                  f"{panel.get('number')} {panel.get('number_label')}" if panel.get("number") else None,
                  str(panel.get("year")) if panel.get("year") else None, *(panel.get("steps") or [])]
         if "answer" in panel:
@@ -389,6 +450,10 @@ def review(item: dict) -> list[dict]:
         for turn in (panel.get("lines") or []) if isinstance(panel, dict) else []:
             rows.append({"field": f"Panel {p + 1} · {turn.get('who')}", "shown": str(turn.get("line", "")),
                          "evidence": "", "url": "", "source": ""})
+        for f, frame in enumerate((panel.get("frames") or []) if isinstance(panel, dict) else []):
+            for turn in (frame.get("lines") or []) if isinstance(frame, dict) else []:
+                rows.append({"field": f"Page {p + 1} frame {f + 1} · {turn.get('who')}",
+                             "shown": str(turn.get("line", "")), "evidence": "", "url": "", "source": ""})
     caption = item.get("caption") or {}
     for field, shown in (("Heading", item.get("heading")), ("Intro", item.get("intro")),
                          ("Caption hook", caption.get("hook")), ("Caption body", caption.get("body"))):
@@ -417,7 +482,9 @@ def review_text(item: dict) -> str:
 
 SAFFRON, TEAL, PAPER = (255, 153, 51), (19, 136, 131), (252, 245, 232)
 FORMAT_COLOURS = {"scene": SAFFRON, "sach_jhooth": rw.CORAL, "numbers": rw.YELLOW, "samjhao": rw.MINT,
-                  "trending": rw.CORAL, "aaj_ke_din": rw.YELLOW, "jugaad": rw.MINT}
+                  "trending": rw.CORAL, "aaj_ke_din": rw.YELLOW, "jugaad": rw.MINT, "comic": SAFFRON}
+# comic frame backgrounds, in turn (flat colour + halftone; drawn scene backgrounds come later)
+FRAME_COLOURS = ((255, 226, 189), (204, 236, 226), (214, 228, 250), (250, 214, 222), (236, 226, 250))
 
 
 def _header(img, draw, info: dict, item: dict, day: date, tag: str, page: str) -> int:
@@ -576,8 +643,141 @@ def _panel_page(item, panel, faces, day, info, number, total, answer_page=False)
     return img
 
 
+def _comic_header(img, draw, info: dict, item: dict, day: date, page: str) -> int:
+    """A compact header: name, DOSE COMIC, page/date, the day's heading on one line (the frames need the room)."""
+    top = 24
+    box = (rw.M, top, rw.W - rw.M - rw.SHADOW, top + 132)
+    rw._panel(draw, box, SAFFRON, radius=20)
+    rw._halftone(img, box, rw._shade(SAFFRON, 0.92), grow="up", radius=18)
+    name = carousel.clean(info["name"]).upper()
+    name_font = rw._font(26, "head")
+    draw.text((rw.M + 24, top + 16), name, font=name_font, fill=rw.NAVY)
+    rw._tag(draw, (rw.M + 24 + int(draw.textlength(name, font=name_font)) + 14, top + 12), FORMATS["comic"][0],
+            rw.WHITE, rw.NAVY, 18)
+    rw._tag(draw, (box[2] - 20, top + 12), f"{page} · {day.strftime('%d %b').upper()}", rw.NAVY, rw.CREAM, 18, "ra")
+    font, lines = rw._fitted(draw, item["heading"].upper(), box[2] - box[0] - 50, (52, 46, 40, 34), 1, "head")
+    draw.text(((box[0] + box[2]) // 2, top + 90), lines[0] if lines else "", font=font, fill=rw.NAVY, anchor="mm")
+    return box[3] + rw.SHADOW
+
+
+def _frame(img, frame: dict, figures: list[Image.Image], box, colour) -> None:
+    """One comic frame: flat colour + halftone, the characters waist-up along the bottom (the right-hand ones
+    mirrored to face in), a narration box top-left, speech bubbles above with tails to the speakers' heads."""
+    draw = ImageDraw.Draw(img)
+    rw._panel(draw, box, colour, radius=12)
+    rw._halftone(img, box, rw._shade(colour, 0.93), step=20, radius=10)
+    x0, y0, x1, y1 = box
+    inner_w, inner_h = x1 - x0 - 2 * rw.OUT, y1 - y0 - 2 * rw.OUT
+    layer = Image.new("RGBA", (inner_w, inner_h), (0, 0, 0, 0))
+    count = len(figures)
+    slot = inner_w // count
+    talk = frame.get("lines") or []
+    tall = round(inner_h * (0.68 if talk else 0.85))
+    heads = {}
+    for k, (person, figure) in enumerate(zip(frame["cast"], figures, strict=True)):
+        figure = rw._trimmed(figure)
+        if figure.height > WAIST_UP * figure.width:  # a full-length pose: waist-up, like the designs' own crop
+            figure = figure.crop((0, 0, figure.width, round(WAIST_UP * figure.width)))
+        if count > 1 and k >= count / 2:
+            figure = figure.transpose(Image.FLIP_LEFT_RIGHT)
+        scale = min(tall / figure.height, (slot - 16) / figure.width)
+        figure = figure.resize((max(1, round(figure.width * scale)), max(1, round(figure.height * scale))),
+                               Image.LANCZOS)
+        left = k * slot + (slot - figure.width) // 2
+        layer.paste(figure, (left, inner_h - figure.height), figure)
+        heads[person["who"]] = (x0 + rw.OUT + left + figure.width // 2, y0 + rw.OUT + inner_h - figure.height - 4)
+    img.paste(layer, (x0 + rw.OUT, y0 + rw.OUT), layer)
+    top = y0 + 14
+    if frame.get("narration"):
+        font, lines = rw._fitted(draw, carousel.clean(frame["narration"]), int(inner_w * 0.6) - 30, (26, 24, 22), 2,
+                                 "bold")
+        width = max(int(draw.textlength(line, font=font)) for line in lines) + 30
+        height = len(lines) * (font.size + 6) + 18
+        draw.rectangle([x0 + 10, y0 + 10, x0 + 10 + width, y0 + 10 + height], fill=rw.YELLOW, outline=rw.NAVY,
+                       width=3)
+        for n, line in enumerate(lines):
+            draw.text((x0 + 25, y0 + 19 + n * (font.size + 6)), line, font=font, fill=rw.NAVY)
+        top = y0 + 10 + height + 10
+    if not talk:
+        return
+    band_bottom = max(top + 90, y1 - round(inner_h * 0.68) + 50)  # bubbles may overlap the tops of the figures
+    width = (x1 - x0 - 40) // len(talk)
+    for k, turn in enumerate(talk):
+        head = heads[turn["who"]]
+        bx0 = x0 + 20 + k * width
+        bubble = (bx0 + 12, top, bx0 + width - 12, band_bottom)
+        tip = (min(max(head[0], bubble[0] + 40), bubble[2] - 40), head[1])
+        _talk_bubble(img, turn["line"], bubble, tip)
+
+
+def _talk_bubble(img, text: str, box, tip) -> None:
+    """A speech bubble at the top of box with its tail pointing DOWN to tip (rw._bubble's tail goes sideways)."""
+    draw = ImageDraw.Draw(img)
+    x0, y0, x1, y1 = box
+    font, lines = rw._fitted(draw, carousel.clean(text), x1 - x0 - 44, (32, 29, 26, 23, 21), 4, "black")
+    step = font.size + 6
+    height = len(lines) * step + 30
+    width = min(x1 - x0, max(int(draw.textlength(line, font=font)) for line in lines) + 56)
+    left = min(max(tip[0] - width // 2, x0), x1 - width)
+    bottom = y0 + height
+    mid = min(max(tip[0], left + 40), left + width - 40)
+    tail = [(mid - 18, bottom - 4), (mid + 18, bottom - 4), (tip[0], max(tip[1], bottom + 24))]
+    border = rw.OUT + 1
+    draw.rounded_rectangle([left - border, y0 - border, left + width + border, bottom + border], radius=30,
+                           fill=rw.NAVY)
+    draw.polygon(tail, fill=rw.NAVY)
+    draw.line([*tail, tail[0]], fill=rw.NAVY, width=border * 2, joint="curve")
+    draw.rounded_rectangle([left, y0, left + width, bottom], radius=26, fill=rw.WHITE)
+    draw.polygon(tail, fill=rw.WHITE)
+    for k, line in enumerate(lines):
+        draw.text((left + width // 2, y0 + 15 + k * step + step // 2 - 2), line, font=font, fill=rw.NAVY,
+                  anchor="mm")
+
+
+def _comic_page(item, panel, figures, day, info, number, total) -> Image.Image:
+    img = Image.new("RGB", (rw.W, rw.H), PAPER)
+    draw = ImageDraw.Draw(img)
+    y = _comic_header(img, draw, info, item, day, f"{number}/{total}") + 18
+    right = rw.W - rw.M - rw.SHADOW
+    floor = rw.H - 66
+    fact_h = 0
+    if panel.get("fact"):
+        font, lines = rw._fitted(draw, carousel.clean(panel["fact"]), right - rw.M - 170, (30, 27, 24), 3, "bold")
+        fact_h = max(96, len(lines) * (font.size + 6) + 34)
+    frames = panel["frames"]
+    gap = 22
+    bottom = floor - (fact_h + gap if fact_h else 0)
+    height = (bottom - y - gap * (len(frames) - 1)) // len(frames)
+    for k, (frame, people) in enumerate(zip(frames, figures, strict=True)):
+        top = y + k * (height + gap)
+        colour = FRAME_COLOURS[((number - 1) * FRAMES[1] + k) % len(FRAME_COLOURS)]
+        _frame(img, frame, people, (rw.M, top, right, top + height), colour)
+    if panel.get("stamp"):  # the punchline stamp on the last frame
+        stamp_font = rw._font(56, "head")
+        word = carousel.clean(panel["stamp"]).upper()
+        width = int(draw.textlength(word, font=stamp_font)) + 44
+        cx, cy = right - width // 2 - 18, bottom - 60
+        draw.rounded_rectangle([cx - width // 2, cy - 42, cx + width // 2, cy + 42], radius=14, fill=rw.WHITE,
+                               outline=rw.CORAL, width=8)
+        draw.text((cx, cy), word, font=stamp_font, fill=rw.CORAL, anchor="mm")
+    if fact_h:
+        box = (rw.M, floor - fact_h, right, floor)
+        rw._panel(draw, box, rw.WHITE, radius=14)
+        rw._tag(draw, (rw.M + 18, box[1] + (fact_h - 40) // 2), "SACH BAAT", TEAL, rw.WHITE, 20)
+        for n, line in enumerate(lines):
+            draw.text((rw.M + 170, box[1] + (fact_h - len(lines) * (font.size + 6)) // 2 + n * (font.size + 6)),
+                      line, font=font, fill=rw.NAVY)
+    _footer(draw, info, [item["sources"][panel["source"]]])
+    return img
+
+
 def faces_for(item: dict, info: dict, make: bool = True) -> tuple[Image.Image | None, list[list[Image.Image]]]:
-    """The anchor (cover, happy) and one face per cast line, with the line's reaction (cached by showcase)."""
+    """The anchor (cover, happy) and one face per cast line, with the line's reaction (cached by showcase). A comic:
+    no anchor; per page → per frame → one figure per cast entry, in its pose when that pose is made."""
+    if item["format"] == "comic":
+        return None, [[[showcase.host_image(c["who"], rw.REACTIONS[c.get("reaction") or "happy"], make=make,
+                                            pose=c.get("pose"))[0] for c in frame["cast"]]
+                       for frame in panel["frames"]] for panel in item["panels"]]
     anchor = None
     if info.get("anchor"):
         anchor = showcase.host_image(info["anchor"], rw.REACTIONS["happy"], make=make, pose="pointing")[0]
@@ -593,13 +793,18 @@ def render_pages(item: dict, anchor, faces: list[list], day: date, out: Path, in
     panels = item["panels"]
     pages_per = 2 if item["format"] == "sach_jhooth" else 1
     total = 1 + pages_per * len(panels)
-    pages = [_cover(item, anchor, day, info, total)]
-    for k, (panel, panel_faces) in enumerate(zip(panels, faces, strict=True)):
-        number = 2 + pages_per * k
-        if item["format"] == "sach_jhooth":
-            pages.append(_panel_page(item, panel, [anchor] if anchor is not None else [], day, info, number, total))
-            number += 1
-        pages.append(_panel_page(item, panel, panel_faces, day, info, number, total, answer_page=True))
+    if item["format"] == "comic":  # no cover: page 1 starts the strip
+        pages = [_comic_page(item, panel, figures, day, info, k + 1, len(panels))
+                 for k, (panel, figures) in enumerate(zip(panels, faces, strict=True))]
+    else:
+        pages = [_cover(item, anchor, day, info, total)]
+        for k, (panel, panel_faces) in enumerate(zip(panels, faces, strict=True)):
+            number = 2 + pages_per * k
+            if item["format"] == "sach_jhooth":
+                pages.append(_panel_page(item, panel, [anchor] if anchor is not None else [], day, info, number,
+                                         total))
+                number += 1
+            pages.append(_panel_page(item, panel, panel_faces, day, info, number, total, answer_page=True))
     out.mkdir(parents=True, exist_ok=True)
     names = []
     for k, picture in enumerate(pages, 1):
@@ -630,6 +835,8 @@ def render(ident: str, make_faces: bool = True) -> dict:
                                                             if p["level"] == "error"))
     if entry["status"] == "published":
         raise ValueError("Already posted")
+    if entry["status"] not in ("approved", "rendered"):
+        raise ValueError("Confirm the story first (Confirm in Social → Daily Dose)")
     info = series()
     if not info.get("anchor"):
         raise ValueError("Pick the cast and the anchor in Series settings first")
@@ -645,6 +852,53 @@ def render(ident: str, make_faces: bool = True) -> dict:
     return get(ident)
 
 
+def speakers(item: dict) -> list[str]:
+    """Every cast id the item uses (lines and comic frames), in order of first appearance."""
+    found: list[str] = []
+    for panel in item.get("panels") or []:
+        if not isinstance(panel, dict):
+            continue
+        people = [t.get("who") for t in panel.get("lines") or [] if isinstance(t, dict)]
+        for frame in panel.get("frames") or []:
+            if isinstance(frame, dict):
+                people += [c.get("who") for c in frame.get("cast") or [] if isinstance(c, dict)]
+                people += [t.get("who") for t in frame.get("lines") or [] if isinstance(t, dict)]
+        for who in people:
+            if isinstance(who, str) and who not in found:
+                found.append(who)
+    return found
+
+
+def recast(ident: str, old: str, new: str) -> dict:
+    """Swap one character for another (a cast member) everywhere in the item: lines, comic frames. The story goes
+    back to waiting for your OK (and drawn pages are stale)."""
+    entry = get(ident)
+    if entry["status"] == "published":
+        raise ValueError("Already posted")
+    if new not in (series().get("cast") or []):
+        raise ValueError(f"{new} is not in the Daily Dose cast (Series settings)")
+    item = entry["item"]
+    if not item or old not in speakers(item):
+        raise ValueError(f"{old} is not in this story")
+
+    def swap(rows):
+        for row in rows or []:
+            if isinstance(row, dict) and row.get("who") == old:
+                row["who"] = new
+
+    for panel in item.get("panels") or []:
+        if isinstance(panel, dict):
+            swap(panel.get("lines"))
+            for frame in panel.get("frames") or []:
+                if isinstance(frame, dict):
+                    swap(frame.get("cast"))
+                    swap(frame.get("lines"))
+    _write(inbox() / f"{ident}.json", item)
+    if entry["status"] in ("approved", "rendered"):
+        _store(ident, status="queued")
+    return get(ident)
+
+
 def set_status(ident: str, status: str | None = None, url: str | None = None) -> dict:
     entry = get(ident)
     fields = {}
@@ -657,6 +911,8 @@ def set_status(ident: str, status: str | None = None, url: str | None = None) ->
             raise ValueError(f"Status is one of {', '.join(STATUSES)}")
         if status == "published" and not entry["files"]:
             raise ValueError("Draw the pages first")
+        if status == "approved" and not entry["ok"]:
+            raise ValueError("Fix the item first: it has problems")
         fields["status"] = status
         if status == "published":
             fields["published_on"] = date.today().isoformat()

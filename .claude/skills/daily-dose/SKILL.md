@@ -1,6 +1,6 @@
 ---
 name: daily-dose
-description: Research today's Daily Dose post for ClipForge (a daily Instagram carousel of light India news and fun facts told by a desi cast, in one of seven formats with its own heading) from approved sources, let the user pick the story and format, validate the facts, and write the checked JSON item into backend/data/daily_dose/inbox/. Use when the user asks for the Daily Dose, today's India news post, or /daily-dose.
+description: Research today's Daily Dose post for ClipForge (a daily Instagram carousel of light India news and fun facts told by a desi cast, in one of eight formats, including a 2-3 page comic strip, with its own heading) from approved sources, let the user pick the story and format, validate the facts, and write the checked JSON item into backend/data/daily_dose/inbox/. Use when the user asks for the Daily Dose, today's India news post, or /daily-dose.
 ---
 
 Follow `docs/daily-dose-research.md` exactly. It is the one procedure Codex uses too.
@@ -17,4 +17,6 @@ Follow `docs/daily-dose-research.md` exactly. It is the one procedure Codex uses
    number, and the cast's Hinglish lines. Run `--check <file>` until it prints `ok`.
 5. Run `--review <file>`, show the user its output as it is and ask "Approve" / "Change something". Apply changes,
    check and review again until they approve.
-6. Report that it is ready to draw in Social → Daily Dose. Don't draw it, post it or change any other file.
+6. Report that it is waiting in Social → Daily Dose, where the user reads the script, Confirms and Generates the
+   pages. Asked for several options: follow the doc's "Several options at once". Don't draw anything, post it or
+   change any other file.

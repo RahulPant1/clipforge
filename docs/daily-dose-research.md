@@ -48,6 +48,7 @@ figures may appear in a fact (a minister opened a bridge), but the jokes are abo
 | `trending` | Trending Kyun Hai?: why something is trending, with one checked fact | 1-2 |
 | `aaj_ke_din` | Aaj Ke Din: on this day in Indian history (`year`) | 1-3 |
 | `jugaad` | Jugaad of the Week (weekly): one clever invention or local fix | 1 |
+| `comic` | Dose Comic: a 2-3 page comic strip about one story, the cast talking it through; the fact shows in a "Sach baat" box (see "Dose Comic" below) | 2-3 pages |
 
 Show the user one line per lane (what you found or "nothing today"), then ask which story and format (Claude Code:
 one AskUserQuestion with up to 4 options, best first, marked "(Recommended)", each with format, lanes and a
@@ -102,6 +103,7 @@ a real source that says what actually happened.
 | `panels[].title` / `fact` | ≤ 48 / ≤ 180; every number in them must be in that panel's `evidence` |
 | `panels[].lines` | 0-2 per panel, `who` = a cast id from `--status`, `line` ≤ 90, `reaction` optional: excited, happy, shocked, sly, suspicious, unimpressed, confused, sleepy. The fun lives here: a reaction, a desi comparison, a gentle joke on the situation. Numbers in lines must appear in some quote |
 | format fields | `claim` ≤ 120 + `answer` (sach_jhooth), `number` + `number_label` (numbers), `steps` 2-4 × ≤ 80 (samjhao), `year` (aaj_ke_din, must be in the quote) |
+| `panels[].frames` (comic) | see "Dose Comic" below |
 | `caption` | `hook` ≤ 125, `body` ≤ 600, ≤ 5 hashtags. The app adds the sources and "Characters are AI-generated." |
 
 ```bash
@@ -110,4 +112,42 @@ python -m app.social.daily_dose --review data/daily_dose/inbox/<id>.json   # sho
 ```
 
 Show the review and ask "Approve" / "Change something"; apply changes, check and review again until they approve.
-Then say it is ready to draw in Social → Daily Dose. The inbox item is the only file you write.
+Then say it is waiting in Social → Daily Dose. The inbox item is the only file you write.
+
+**Several options at once** (when the user asks for options, e.g. "stories from the last 15 days"): write each as
+its own inbox file (one id each, any mix of formats), check every one until `ok`, and skip the per-item AskUserQuestion:
+the user reads them all in Social → Daily Dose, where each option shows its script (page by page, who says what,
+with the character's picture), can swap a character (**Characters:** menu, any cast member), and is **Confirm**ed
+before **Generate pages** draws it. Only a confirmed story is drawn; unconfirmed options stay for the next days or
+are skipped. Stories older than 15 days are left out unless the format is about the past (Aaj Ke Din).
+
+## Dose Comic (`format: "comic"`)
+
+A comic strip about ONE story: 2-3 `panels`, and each panel is a PAGE (one image, no cover page). Write it like a
+three-act joke: page 1 sets up the situation, the next page brings the checked fact, the last frame lands the
+punchline. The joke lives in the characters' reactions and lines, never in an invented detail.
+
+Each page has the usual `lane`, `title` (≤ 48, used to spot repeats), `source` and `evidence`, plus:
+
+| Field | Rules |
+|---|---|
+| `fact` | ≤ 180, optional per page, but at least one page has it: drawn in a "Sach baat" box at the bottom. Its numbers must be in that page's `evidence` |
+| `frames` | 2-3 per page, drawn top to bottom |
+| `frames[].cast` | 1-3 `{who, reaction?, pose?}`: who appears, left to right. `reaction` as for lines; `pose` one of pointing, thumbs_up, arms_crossed, shrug, thinking, holding_card, waving, facepalm, celebrating, relaxed (drawn only when that character's pose is made, else standing) |
+| `frames[].lines` | 0-2 `{who, line ≤ 90}`, `who` must be in that frame's `cast`. Numbers must be in some quote |
+| `frames[].narration` | optional, ≤ 80: the yellow box top-left ("Next morning…"). Numbers must be in that page's `evidence` |
+| `stamp` | optional per page, ≤ 14: a stamp on the last frame ("SACH HAI!", "JHOOTH!") |
+
+A frame needs a line or a narration. Times, platform numbers, years and ages are numbers too: leave them out unless
+the quote has them.
+
+```json
+{"lane": "news", "title": "Railways ridership", "source": 0, "evidence": "exact sentence",
+ "fact": "The fact in one plain sentence", "stamp": "SACH HAI!",
+ "frames": [
+   {"cast": [{"who": "<cast id>", "reaction": "excited"}, {"who": "<cast id>", "pose": "thinking"}],
+    "narration": "Platform pe…", "lines": [{"who": "<cast id>", "line": "Hinglish line"}]},
+   {"cast": [{"who": "<cast id>", "reaction": "shocked", "pose": "facepalm"}],
+    "lines": [{"who": "<cast id>", "line": "The punchline"}]}]}
+```
+

@@ -98,6 +98,7 @@ export const api = {
   dailyDoseReview: (id) => req(`/daily-dose/${encodeURIComponent(id)}/review`),
   drawDailyDose: (id) => req(`/daily-dose/${encodeURIComponent(id)}/render`, json('POST', {})),
   setDailyDose: (id, body) => req(`/daily-dose/${encodeURIComponent(id)}`, json('PATCH', body)),
+  recastDailyDose: (id, old, now) => req(`/daily-dose/${encodeURIComponent(id)}/recast`, json('POST', { old, new: now })),
   dailyDoseFile: (id, name, v) => `/api/daily-dose/${encodeURIComponent(id)}/files/${name}?v=${v || 0}`,
   dailyDoseZip: (id) => `/api/daily-dose/${encodeURIComponent(id)}/zip`,
   releaseWatchWeekly: () => req('/release-watch/weekly'),

@@ -3,8 +3,11 @@ import { api } from '../api.js'
 
 // Daily Dose: light India news and fun facts as a daily Instagram carousel, told by your desi cast. Research is done
 // OUTSIDE the app by Claude Code (/daily-dose) or Codex (docs/daily-dose-research.md): each post has its own heading
-// and one of seven formats; every fact is a quote from an approved source; you approve, then draw and post.
-const STATUS = { queued: 'Not drawn yet', rendered: 'Ready to post', published: 'Posted', skipped: 'Skipped' }
+// and one of eight formats (one a 2-3 page comic strip); every fact is a quote from an approved source; you approve, then draw and post.
+const STATUS = { queued: 'Option · waiting for your OK', approved: 'Confirmed · ready to generate',
+  rendered: 'Generated · ready to post', published: 'Posted', skipped: 'Skipped' }
+const REACTION = { excited: 'excited', happy: 'happy', shocked: 'shocked', sly: 'sly', suspicious: 'suspicious',
+  unimpressed: 'unimpressed', confused: 'confused', sleepy: 'sleepy' }
 
 function Problems({ problems }) {
   if (!problems.length) return null
@@ -17,15 +20,98 @@ function Review({ id }) {
   const [rows, setRows] = useState(null)
   useEffect(() => { api.dailyDoseReview(id).then((r) => setRows(r.rows)).catch(() => setRows([])) }, [id])
   if (!rows) return <p className="muted small">Loading the facts…</p>
-  return <details open><summary>Facts beside their quotes · {rows.filter((r) => r.evidence).length}</summary>
+  return <details><summary>Facts beside their quotes · {rows.filter((r) => r.evidence).length}</summary>
     <table className="showcase-table small"><tbody>
-      {rows.map((r, k) => <tr key={k}><td><strong>{r.field}</strong><div>{r.shown}</div></td>
-        <td>{r.evidence ? <>"{r.evidence}" {r.url && <a href={r.url} target="_blank" rel="noreferrer">{r.source || 'page'}</a>}</>
-          : <span className="muted">the cast's own words</span>}</td></tr>)}
+      {rows.filter((r) => r.evidence).map((r, k) => <tr key={k}><td><strong>{r.field}</strong><div>{r.shown}</div></td>
+        <td>"{r.evidence}" {r.url && <a href={r.url} target="_blank" rel="noreferrer">{r.source || 'page'}</a>}</td></tr>)}
     </tbody></table></details>
 }
 
-function Item({ entry, formats, onChanged }) {
+// who is in the story (lines and comic frames), in order of appearance
+function speakersOf(item) {
+  const found = []
+  const add = (who) => { if (who && !found.includes(who)) found.push(who) }
+  for (const panel of item.panels || []) {
+    for (const t of panel.lines || []) add(t.who)
+    for (const f of panel.frames || []) { for (const c of f.cast || []) add(c.who); for (const t of f.lines || []) add(t.who) }
+  }
+  return found
+}
+
+function Face({ who, people, size = 44 }) {
+  const c = people[who]
+  return <span className="dd-face" title={c?.name || who}>
+    {c?.image ? <img src={api.scriptImage(c.image)} alt="" style={{ width: size, height: size }} />
+      : <span className="dd-face-blank" style={{ width: size, height: size }}>?</span>}</span>
+}
+
+function Line({ turn, people, extra }) {
+  return <div className="dd-line"><Face who={turn.who} people={people} />
+    <div><strong>{people[turn.who]?.name || turn.who}</strong>
+      {(turn.reaction || extra) && <span className="muted small"> · {[REACTION[turn.reaction], extra].filter(Boolean).join(' · ')}</span>}
+      <div>"{turn.line}"</div></div></div>
+}
+
+function PageFacts({ item, panel }) {
+  const s = item.sources?.[panel.source]
+  return <div className="small">
+    {panel.fact && <div><span className="dd-chip">Fact</span> {panel.fact}</div>}
+    {panel.claim && <div><span className="dd-chip">Claim</span> {panel.claim} → <strong>{panel.answer ? 'SACH' : 'JHOOTH'}</strong></div>}
+    {panel.number && <div><span className="dd-chip">Big number</span> <strong>{panel.number}</strong> {panel.number_label}</div>}
+    {panel.year && <div><span className="dd-chip">Year</span> {panel.year}</div>}
+    {panel.steps && <ol>{panel.steps.map((step, k) => <li key={k}>{step}</li>)}</ol>}
+    {panel.stamp && <div><span className="dd-chip">Stamp</span> {panel.stamp}</div>}
+    {s && <div className="muted">Source: <a href={s.url} target="_blank" rel="noreferrer">{s.title || s.url}</a></div>}
+  </div>
+}
+
+// the story as it will be drawn: page by page, who says what
+function Script({ item, series, people }) {
+  const comic = item.format === 'comic'
+  const lanes = { news: 'News', sports: 'Sports', trending: 'Trending', local: 'Local', money: 'Money & rules',
+    science: 'Science', weather: 'Weather', history: 'History', offbeat: 'Offbeat' }
+  let page = 1
+  return <div className="dd-script">
+    {!comic && <div className="dd-page"><div className="dd-page-head">Page {page++} · cover</div>
+      <ol className="small">{item.panels.map((p, k) => <li key={k}>{item.format === 'sach_jhooth' ? p.claim : p.title}</li>)}</ol>
+      {series.anchor && <Line turn={{ who: series.anchor, line: item.intro || 'Chalo, aaj ki dose shuru karte hain!' }}
+        people={people} extra="pointing" />}</div>}
+    {item.panels.map((panel, k) => <div key={k}>
+      {item.format === 'sach_jhooth' && <div className="dd-page"><div className="dd-page-head">Page {page++} · the question</div>
+        <div className="small">{panel.claim}</div>
+        {series.anchor && <Line turn={{ who: series.anchor, line: 'Tumhara guess kya hai? Comment mein likho!' }} people={people} />}</div>}
+      <div className="dd-page">
+        <div className="dd-page-head">Page {page++} · {lanes[panel.lane] || panel.lane} · <strong>{panel.title}</strong></div>
+        <PageFacts item={item} panel={panel} />
+        {(panel.lines || []).map((t, n) => <Line key={n} turn={t} people={people} />)}
+        {comic && (panel.frames || []).map((f, n) => <div key={n} className="dd-frame">
+          <div className="dd-frame-head small"><strong>Frame {n + 1}</strong> · in it:
+            {(f.cast || []).map((c) => <span key={c.who} className="dd-who"><Face who={c.who} people={people} size={28} />
+              {people[c.who]?.name || c.who}{(c.pose || c.reaction) && <span className="muted"> ({[c.pose?.replace('_', ' '), c.reaction].filter(Boolean).join(', ')})</span>}</span>)}</div>
+          {f.narration && <div className="dd-narration small">{f.narration}</div>}
+          {(f.lines || []).map((t, m) => <Line key={m} turn={{ ...t, reaction: (f.cast || []).find((c) => c.who === t.who)?.reaction }} people={people} />)}
+        </div>)}
+      </div></div>)}
+    <div className="dd-page"><div className="dd-page-head">Caption</div>
+      <div className="small"><strong>{item.caption?.hook}</strong><div>{item.caption?.body}</div>
+        <div className="muted">{(item.caption?.hashtags || []).join(' ')}</div></div></div>
+  </div>
+}
+
+function Recast({ entry, series, people, onChanged, setError }) {
+  const used = speakersOf(entry.item)
+  const cast = series.cast || []
+  if (!used.length) return null
+  return <div className="row-btns small">Characters:
+    {used.map((who) => <label key={who} className="dd-who"><Face who={who} people={people} size={28} />
+      <select value={who} onChange={(e) => api.recastDailyDose(entry.id, who, e.target.value).then(onChanged).catch((err) => setError(err.message))}>
+        <option value={who}>{people[who]?.name || who}</option>
+        {cast.filter((id) => !used.includes(id)).map((id) => <option key={id} value={id}>swap for {people[id]?.name || id}</option>)}
+      </select></label>)}
+  </div>
+}
+
+function Item({ entry, formats, series, people, onChanged }) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [url, setUrl] = useState(entry.url || '')
@@ -36,20 +122,31 @@ function Item({ entry, formats, onChanged }) {
   }
   const item = entry.item
   const drawn = entry.files.length > 0
+  const open = entry.status !== 'published'
   return <section className="card form">
     <div className="row-btns"><h3>{item.heading}</h3>
-      <span className="muted">{formats[item.format] || item.format} · {entry.ok ? STATUS[entry.status] : 'Needs fixing'}</span></div>
+      <span className="muted">{formats[item.format] || item.format} · {entry.ok ? STATUS[entry.status] : 'Needs fixing'}
+        {item.researched_at && ` · researched ${item.researched_at}`}</span></div>
     <Problems problems={entry.problems} />
+    <details open={entry.status === 'queued'}><summary>The story: who says what</summary>
+      {open && <Recast entry={entry} series={series} people={people} onChanged={onChanged} setError={setError} />}
+      <Script item={item} series={series} people={people} /></details>
     <Review id={entry.id} />
     {error && <div className="banner error">{error}</div>}
     <div className="row-btns">
-      {entry.ok && entry.status !== 'published' && <button className="btn" disabled={!!busy}
-        onClick={() => act('draw', api.drawDailyDose(entry.id))}>{busy === 'draw' ? 'Drawing…' : drawn ? 'Draw again' : 'Draw pages'}</button>}
-      {entry.status !== 'published' && entry.status !== 'skipped' && <button className="btn ghost" disabled={!!busy}
+      {entry.ok && entry.status === 'queued' && <button className="btn" disabled={!!busy}
+        onClick={() => act('ok', api.setDailyDose(entry.id, { status: 'approved' }))}>Confirm this story</button>}
+      {entry.ok && (entry.status === 'approved' || entry.status === 'rendered') && <button className="btn" disabled={!!busy}
+        onClick={() => act('draw', api.drawDailyDose(entry.id))}>{busy === 'draw' ? 'Generating…' : drawn ? 'Generate again' : 'Generate pages'}</button>}
+      {entry.status === 'approved' && <button className="btn ghost" disabled={!!busy}
+        onClick={() => act('undo', api.setDailyDose(entry.id, { status: 'queued' }))}>Not yet</button>}
+      {open && entry.status !== 'skipped' && <button className="btn ghost" disabled={!!busy}
         onClick={() => act('skip', api.setDailyDose(entry.id, { status: 'skipped' }))}>Skip</button>}
       {entry.status === 'skipped' && <button className="btn ghost"
-        onClick={() => act('back', api.setDailyDose(entry.id, { status: drawn ? 'rendered' : 'queued' }))}>Bring back</button>}
+        onClick={() => act('back', api.setDailyDose(entry.id, { status: 'queued' }))}>Bring back</button>}
     </div>
+    {entry.status === 'approved' && <p className="small muted">Generate draws the pages on this laptop: each character's
+      face for its reaction (the first time ~10 s a face), poses when made. Nothing is posted.</p>}
     {drawn && <>
       <div className="showcase-slides">
         {entry.files.map((name) => <a key={name} href={api.dailyDoseFile(entry.id, name, entry.caption.length)} target="_blank" rel="noreferrer">
@@ -61,7 +158,7 @@ function Item({ entry, formats, onChanged }) {
           {copied ? 'Copied' : 'Copy caption'}</button>
       </div>
       <label>Caption<textarea rows={8} readOnly value={entry.caption} /></label>
-      {entry.status !== 'published' && <div className="row-btns">
+      {open && <div className="row-btns">
         <input placeholder="Link to the Instagram post" value={url} onChange={(e) => setUrl(e.target.value)} />
         <button className="btn ghost" disabled={!!busy} onClick={() => act('post', api.setDailyDose(entry.id, url.trim() ? { url } : { status: 'published' }))}>
           Mark posted</button></div>}
@@ -108,6 +205,8 @@ export default function DailyDose() {
   const c = data.cadence
   const label = { research: 'Ready for today\'s dose', post_waiting: 'Post the waiting one first', done_today: 'Done for today' }[c.next]
   const waiting = data.items.filter((e) => e.status !== 'published' && e.status !== 'skipped')
+  const skipped = data.items.filter((e) => e.status === 'skipped')
+  const people = Object.fromEntries(data.characters.map((c) => [c.id, c]))
   return <div className="form showcase">
     <h2>{data.series.name || 'Daily Dose'}</h2>
     <div className={`rw-cadence ${c.next === 'research' ? 'go' : 'wait'}`}><strong>{label}.</strong> {c.message}
@@ -128,7 +227,14 @@ export default function DailyDose() {
       <div className="row-btns"><button className="btn ghost" onClick={load}>Reload</button></div>
       {error && <div className="banner error">{error}</div>}
     </section>
-    {waiting.map((entry) => entry.item && <Item key={entry.id} entry={entry} formats={data.formats} onChanged={load} />)}
+    {waiting.length > 0 && <h3>Options to review · {waiting.length}</h3>}
+    {waiting.length > 1 && <p className="small muted">Read each story, swap a character if you like, then Confirm the
+      one to post today and Generate its pages. The others stay here for the next days (or Skip them).</p>}
+    {waiting.map((entry) => entry.item && <Item key={entry.id} entry={entry} formats={data.formats} series={data.series}
+      people={people} onChanged={load} />)}
+    {skipped.length > 0 && <details className="card"><summary>Skipped · {skipped.length}</summary>
+      {skipped.map((entry) => entry.item && <Item key={entry.id} entry={entry} formats={data.formats} series={data.series}
+        people={people} onChanged={load} />)}</details>}
     {data.items.length === 0 && <p className="muted small">Nothing researched yet: run /daily-dose.</p>}
     <details className="card"><summary>Posted · {data.history.length}</summary>
       {data.history.map((h) => <div key={h.id} className="small">{h.day} · <strong>{h.heading}</strong> · {data.formats[h.format] || h.format}

@@ -70,7 +70,7 @@ def host(monkeypatch):
     figure.paste((230, 120, 60, 255), (100, 100, 300, 500))
     asked = []
 
-    def image(ident, mood, make=True):
+    def image(ident, mood, make=True, pose=None):
         asked.append((mood, make))
         return figure.copy(), mood
 

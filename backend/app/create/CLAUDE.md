@@ -334,6 +334,19 @@ Module notes (moved from CLAUDE.md on 2026-12-07; keep them current when you cha
                         "pan_zoom" so Check shots uses the reaction band; the face stays exactly the warped one (same
                         edit: 34 s, no GPU, vs 103 s). Speaking shots keep S2V/LTX. STORY_EXPRESSIONS,
                         STORY_REACTION_CAMERA
+    poses.py            pose library for design characters (Character Studio "Poses", posters): POSES = 10 OpenPose skeletons
+                        drawn by code (COCO keypoints in frame shares, standard colours) → visuals VisualPrompt pose_image
+                        (ControlNetApplyAdvanced, xinsir-openpose-sdxl-1.0, STRENGTH 0.9; FLUX skipped) + face adapter
+                        (portrait) + whole-look adapter (sheet), img2img from a FLAT SHEET-GREY CANVAS at CANVAS_DENOISE
+                        0.9 (from an empty latent Lightning drew shelves/wall blocks behind some poses and the colour
+                        key kept them; rembg and a skeleton-shaped mask both cut arms off: dropped) → composite.matte →
+                        data/characters/poses/<id>/<name>.png, sheet "poses" {name: {made, seed, image}} (unknown names
+                        dropped on the next make). Task "poses" (character_studio), API POST /api/characters/{id}/poses,
+                        GET …/poses/{name}. First run GPU Uncle 2026-12-10: 10 poses in 120 s; face + glasses held in all;
+                        clothes colour drifted in 2 (grey vest), thumbs/card often not drawn, a haze on shrug, a grey
+                        patch between raised arms (matte fills enclosed holes). "At a laptop" (seated + prop) drew him
+                        standing → replaced by "relaxed" (hands in pockets). STYLES: cast_starter styles flat2d, clay,
+                        comic, anime, pixel, papercut; from_description/make_takes style=; StoryStudio warns on mixed styles
     explainer_ideas.py  topic ideas for the Explainer (docs/explainer-ideas.md, skill explainer-ideas): agent reads the
                         Gmail label, `--add FILE` [{topic, angle, sender, subject}] → data/explainers/ideas.json (same
                         topic refused); GET/PATCH /api/explainers/ideas (new|used|dropped); ExplainerStudio "Use" fills

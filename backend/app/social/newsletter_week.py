@@ -257,7 +257,8 @@ def render(ident: str, make_faces: bool = True) -> dict:
     info = rw.series()
     showcase.host_member(info["host"])
     reaction = "suspicious" if entry["inflation"] >= 50 else "happy"
-    host, _ = showcase.host_image(info["host"], rw.REACTIONS[reaction], make=make_faces)
+    host, _ = showcase.host_image(info["host"], rw.REACTIONS[reaction], make=make_faces,
+                                  pose="arms_crossed" if entry["inflation"] >= 50 else "thumbs_up")
     saved = _state().get(ident, {})
     episode = saved.get("episode") or 1 + sum(1 for s in _state().values() if s.get("episode"))
     day = date.fromisoformat(ident[5:])

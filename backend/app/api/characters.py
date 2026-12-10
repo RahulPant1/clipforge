@@ -3,13 +3,14 @@
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
-from ..create import broll, cast, character_studio, characters, expressions
+from ..create import broll, cast, character_studio, characters, expressions, poses, visuals
 from ..models import (
     CharacterChoice,
     CharacterDescription,
     CharacterEdit,
     CharacterExpressions,
     CharacterOutfit,
+    CharacterPoses,
     CharacterTakePick,
     CharacterTestClip,
 )
@@ -49,7 +50,24 @@ def router(s: Services) -> APIRouter:
                 "styles": cast.styles(), "max_photos": characters.MAX_PHOTOS,
                 "voices": kokoro.voices() + chatterbox.voices(),
                 "expressions": expressions.presets(), "expressions_problem": expressions.available(),
-                "takes": character_studio.pending_takes()}
+                "takes": character_studio.pending_takes(),
+                "poses": poses.choices(), "poses_problem": visuals.pose_setup()}
+
+    @router.post("/api/characters/{ident}/poses", status_code=202)
+    def character_poses(ident: str, body: CharacterPoses) -> dict:
+        """A pose library: SDXL follows a drawn skeleton, the character's look held by the adapters (~15 s a pose)."""
+        design_or_404(ident)
+        return character_task("poses", ident, lambda: poses.make(ident, body.names))
+
+    @router.get("/api/characters/{ident}/poses/{name}")
+    def character_pose_file(ident: str, name: str) -> FileResponse:
+        try:
+            file = poses.path(ident, name)
+        except KeyError:
+            raise HTTPException(404, "pose not found") from None
+        if not file.is_file():
+            raise HTTPException(404, "pose not made yet")
+        return FileResponse(file, media_type="image/png", headers={"Cache-Control": "no-cache"})
 
     @router.post("/api/characters/takes", status_code=202)
     def character_takes(body: CharacterDescription) -> dict:
@@ -57,7 +75,7 @@ def router(s: Services) -> APIRouter:
         if not body.name.strip():
             raise HTTPException(400, "Name the character")
         return character_task("takes", character_studio.takes_key(body.name), lambda: character_studio.make_takes(
-            body.name, body.description, body.voice, body.height))
+            body.name, body.description, body.voice, body.height, style=body.style))
 
     @router.post("/api/characters/takes/{key}/choose", status_code=202)
     def choose_character_take(key: str, body: CharacterTakePick) -> dict:
@@ -95,7 +113,7 @@ def router(s: Services) -> APIRouter:
         if not body.name.strip():
             raise HTTPException(400, "Name the character")
         return character_task("from_description", body.name.strip().lower(), lambda: characters.from_description(
-            body.name, body.description, body.voice, body.height).model_dump())
+            body.name, body.description, body.voice, body.height, style=body.style).model_dump())
 
     @router.delete("/api/characters/{ident}")
     def delete_character(ident: str) -> dict:

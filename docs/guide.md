@@ -578,6 +578,17 @@ Needs the Images and animation install. **Create → Characters**.
     face in the shot editor.
   - Silent reaction shots with an expression move the camera only (depth parallax), so the face stays exactly as
     warped.
+- **🕺 Poses** (Character Studio panel, design characters): pointing, thumbs up, arms crossed, shrug, thinking,
+  holding up a card, waving, facepalm, celebrating, hands in pockets. Each is drawn once from a stick-figure pose
+  while the character's portrait and design hold the look, cut out and saved as a transparent PNG for posters.
+  **Make all** takes about 2 minutes (~12 s a pose); **Redo** draws a new take of one pose.
+  - Needs the OpenPose ControlNet (`xinsir-openpose-sdxl-1.0.safetensors` in ComfyUI/models/controlnet, 2.5 GB,
+    Apache-2.0).
+  - Honest limits (first run on GPU Uncle, 2026-12-10): the face and glasses hold in every pose, but clothes
+    colours can drift (a grey vest instead of orange), small hand gestures (thumbs up, the card) are often not
+    drawn, and some takes keep a grey haze or a patch between raised arms. Redo until a take looks right.
+- **Style** (description form): 3D animated (default), flat 2D vector, clay, comic ink, anime, pixel art or paper
+  cut-out. Each character keeps its own style; a story whose cast mixes styles gets a warning.
 
 ## Voice: Voice Library
 - **🗣 Voice Library:** several voice profiles — yours, or anyone who agreed (a consent tick when you create one).
@@ -645,6 +656,9 @@ reads top to bottom:
 - **Draw pages** takes about a second, or ~10 s the first time he makes a new face (LivePortrait). His face
   follows the item's reaction: excited, happy, shocked, sly, suspicious, unimpressed, confused or sleepy. Change it
   with **Face**, and what he holds up (🔍, 🧮, 💸, 🎉, 💤 …) with **Holds**.
+- **Pose:** once his poses are made (Characters → Poses), his body follows the reaction too: excited → celebrating,
+  suspicious → arms crossed, unimpressed → shrug, a price story → pointing at the number. Pick another with **Pose**,
+  or **Standing** for the plain design. The weekly hype meter crosses his arms when coverage is mostly hype.
 - Edit the headline, his line, the why, the hype check or the caption under **Edit the words**. The same checks run again. Then
   **Download pages + caption**, **Copy caption**, paste the post's link and **Mark posted**, or **Skip** an item.
   Episode numbers count up as items are first drawn. Posting stays manual.

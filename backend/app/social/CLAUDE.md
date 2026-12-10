@@ -6,7 +6,7 @@ Code: backend/app/social/ (this folder; moved from app/pipeline/ on 2026-12-08),
 showcase_starter.json beside it, API areas app/api/showcase.py + app/api/release_watch.py, UI ReleaseWatch.jsx +
 Showcase.jsx. Teen Taal: api/teen_taal.py, TeenTaal.jsx. CLI: `python -m app.social.release_watch …`. BOUNDARY (tests/test_boundaries.py): this part may import
 the core and only the shared pipeline modules listed in PARTS["social"]["uses"] (audience, brand, carousel, cast,
-composite, content, emoji, expressions, face_id, history, voice); nothing outside imports it except its two API
+composite, content, emoji, expressions, face_id, history, voice, create.poses); nothing outside imports it except its two API
 areas. A new dependency = add it there on purpose.
 
 Module notes (keep them current when you change a module):
@@ -44,7 +44,10 @@ Module notes (keep them current when you change a module):
                         outline 3 / shadow 6, halftone, Impact (data/fonts) else Lato Black. Detail pages: numbered
                         points + source path, host panel + bubble (page aside / signature). Host faces = REACTIONS →
                         expressions.PRESETS or showcase.HOST_FACES (suspicious, unimpressed, confused, sleepy = the
-                        worker's "eyes" control). caption = hook/body + gpu_summary() line + sources + ≤ 5 tags. State
+                        worker's "eyes" control). POSES: pose(item) = item "pose" (none = standing) → price words → POSE_FOR[reaction]
+                        (excited celebrating, suspicious arms_crossed, unimpressed shrug, sleepy relaxed …), only when the host has
+                        that pose made; showcase.host_image(pose=) crops the posed cut-out's upper part; weekly page: arms_crossed
+                        when inflation ≥ 50 else thumbs_up. caption = hook/body + gpu_summary() line + sources + ≤ 5 tags. State
                         data/release_watch/state.json, series.json (name, host, tagline, signature, gpu_test)
                         RUN FLOW (user's rules, 2026-12-07): ≤ 1 post a day, ideally every 1-3 days; the user picks the
                         story and approves the facts. cadence() / --status → next research | post_waiting (an item

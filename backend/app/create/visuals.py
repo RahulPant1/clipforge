@@ -100,6 +100,7 @@ def _png(picture) -> bytes:
 IDENTITY_ADAPTER = "ip-adapter-plus-face_sdxl_vit-h.safetensors"
 IDENTITY_ENCODER = "CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors"
 OUTFIT_ADAPTER = "ip-adapter-plus_sdxl_vit-h.safetensors"  # whole look: clothes, hair, palette
+POSE_CONTROLNET = "xinsir-openpose-sdxl-1.0.safetensors"  # Apache-2.0; poses.py draws the skeletons
 
 
 def identity_setup() -> str | None:
@@ -128,6 +129,12 @@ def flux_setup() -> str | None:
     return f"FLUX needs {', '.join(missing)}" if missing else None
 
 
+def pose_setup() -> str | None:
+    """None when SDXL can follow an OpenPose skeleton, else what is missing."""
+    path = settings.comfyui_dir.expanduser() / "ComfyUI/models/controlnet" / POSE_CONTROLNET
+    return None if path.is_file() else f"Poses need {POSE_CONTROLNET} in ComfyUI/models/controlnet"
+
+
 def upscale_setup() -> str | None:
     path = settings.comfyui_dir.expanduser() / "ComfyUI/models/upscale_models" / settings.upscale_model
     return None if path.is_file() else f"Upscaling needs {settings.upscale_model}"
@@ -142,12 +149,13 @@ def _upscaled(g: comfy.Graph, image) -> comfy.Node:
 
 def _workflow(prompt: str, seed: int, *, landscape: bool = False, reference: str | None = None,
               identity: str | None = None, model: str = "sdxl", upscale: bool = False,
-              outfit: str | None = None, denoise: float | None = None) -> comfy.Graph:
+              outfit: str | None = None, denoise: float | None = None, pose: str | None = None,
+              pose_strength: float = 0.9) -> comfy.Graph:
     """One still: SDXL Lightning (4 steps), or FLUX.1-schnell (GGUF UNet, T5 + CLIP-L, the FLUX VAE, a 16-channel
     latent, the simple scheduler) when asked and no face adapter is needed (it is SDXL-only). reference = img2img
     from that picture; identity/outfit = the face and whole-look adapters; upscale = a 2x still."""
     width, height = (HEIGHT, WIDTH) if landscape else (WIDTH, HEIGHT)
-    flux = model == "flux" and not identity
+    flux = model == "flux" and not identity and not pose
     g = comfy.Graph()
     if flux:
         unet = g.add("UnetLoaderGGUF", unet_name=settings.flux_unet)
@@ -159,6 +167,12 @@ def _workflow(prompt: str, seed: int, *, landscape: bool = False, reference: str
         diffusion, clip, vae = checkpoint[0], checkpoint[1], checkpoint[2]
     positive = g.add("CLIPTextEncode", clip=clip, text=prompt)
     negative = g.add("CLIPTextEncode", clip=clip, text="")
+    if pose:  # SDXL follows the skeleton (OpenPose ControlNet), the prompt + adapters give the character
+        applied = g.add("ControlNetApplyAdvanced", positive=positive, negative=negative,
+                        control_net=g.add("ControlNetLoader", control_net_name=POSE_CONTROLNET),
+                        image=g.add("LoadImage", image=pose), strength=pose_strength, start_percent=0.0,
+                        end_percent=1.0, vae=vae)
+        positive, negative = applied[0], applied[1]
     if reference:
         latent = g.add("VAEEncode", pixels=g.add("LoadImage", image=reference), vae=vae)
     else:
@@ -206,8 +220,13 @@ def _generate(client: comfy.Comfy, item: VisualPrompt) -> dict:
     outfit = None
     if identity and item.outfit_image:
         outfit = client.upload("outfit.png", image_path(item.outfit_image).read_bytes())
+    pose = None
+    if item.pose_image:
+        with Image.open(image_path(item.pose_image)) as skeleton:
+            pose = client.upload_image(ImageOps.fit(skeleton.convert("RGB"), dimensions), "pose.png")
     graph = _workflow(prompt, seed, landscape=landscape, reference=reference, identity=identity,
-                      model=model, upscale=upscale, outfit=outfit, denoise=item.denoise)
+                      model=model, upscale=upscale, outfit=outfit, denoise=item.denoise, pose=pose,
+                      pose_strength=item.pose_strength)
     if upscale:
         dimensions = (dimensions[0] * 2, dimensions[1] * 2)
     data = client.run(graph)
@@ -297,6 +316,8 @@ def generate(images: list[VisualPrompt], *, progress=None, judge=None, attempts:
     if any(settings.image_upscale if item.upscale is None else item.upscale for item in images) and upscale_setup():
         logging.info("%s: stills stay at 1x", upscale_setup())
         images = [item.model_copy(update={"upscale": False}) for item in images]
+    if any(item.pose_image for item in images) and pose_setup():
+        raise RuntimeError(pose_setup())
     nodes = identity or any((item.model or settings.image_model) == "flux" for item in images)
     results = []
     def render_remaining(client):

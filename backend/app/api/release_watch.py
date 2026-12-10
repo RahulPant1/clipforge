@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
+from ..create import poses
 from ..social import medium_article, newsletter_week, release_watch, showcase
 from .deps import SAFE_NAME, Services
 
@@ -43,6 +44,7 @@ class ItemPatch(BaseModel):
     body: str | None = None
     reaction: str | None = None
     prop: str | None = None
+    pose: str | None = None
     headline: str | None = None
 
 
@@ -58,7 +60,7 @@ def router(s: Services) -> APIRouter:
     @router.get("/api/release-watch")
     def list_items() -> dict:
         return {"series": release_watch.series(), "items": release_watch.items(), "hosts": showcase.host_choices(),
-                "reactions": list(release_watch.REACTIONS),
+                "reactions": list(release_watch.REACTIONS), "poses": [p["name"] for p in poses.choices()],
                 "props": {name: char for name, (char, _) in release_watch.PROPS.items()},
                 "inbox": str(release_watch.inbox()), "history": release_watch.history(),
                 "candidates": release_watch.candidates(), "cadence": release_watch.cadence()}
@@ -129,7 +131,8 @@ def router(s: Services) -> APIRouter:
             edited = release_watch.edit(ident, patch)
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
-        if patch.get("reaction") and entry["files"]:  # a new face: LivePortrait, so redraw under the GPU lock
+        # a new face or pose: LivePortrait, so redraw under the GPU lock
+        if (patch.get("reaction") or patch.get("pose") is not None) and entry["files"]:
             return s.gpu_work(lambda: release_watch.render(ident))
         return edited
 

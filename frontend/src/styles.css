@@ -1013,3 +1013,4 @@ main.rail-collapsed > aside { display: none; }
 .story-options > summary { cursor: pointer; }
 .character-studio .cast-tile span { color: var(--text, #e6e8ee); font-size: 13px; }
 .tt-thumb { width: 96px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px; display: block; }
+.expression.pose img { object-fit: contain; background: #e9ecf1; }

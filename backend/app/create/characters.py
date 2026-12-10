@@ -387,11 +387,13 @@ def choose(ident: str, variant: int, name: str | None = None, voice: str = "koko
 
 
 def from_description(name: str, description: str, voice: str = "kokoro:af_heart", height: float = 1.0,
-                     seed: int | None = None) -> CastMember:
+                     seed: int | None = None, style: str = STYLE) -> CastMember:
     """A new design character from words, like the starter designs."""
     if not name.strip() or len(description.strip()) < 10:
         raise ValueError("Name the character and describe them")
-    member = CastMember(id=_slug(name), name=name.strip()[:40], kind="animated", style=STYLE,
+    if style not in cast.styles():
+        raise ValueError(f"style: one of {', '.join(cast.styles())}")
+    member = CastMember(id=_slug(name), name=name.strip()[:40], kind="animated", style=style,
                         description=description.strip()[:350], voice=voice, design=True, height=height,
                         seed=seed if seed is not None else int(time.time()) % 100000)
     return composite.build_designs([member])[0]

@@ -174,6 +174,9 @@ export default function StoryStudio({ openId = null, seed = null }) {
         </div>}
         <label>Brief<textarea rows={3} value={brief} maxLength={1200} onChange={(e) => setBrief(e.target.value)}
           placeholder="A daughter and her father meet in the kitchen at night; she left home years ago…" /></label>
+        {new Set(cast.filter((m) => chosen.includes(m.id) && m.design).map((m) => m.style)).size > 1 &&
+          <p className="warn small">These characters are drawn in different styles (e.g. 3D and flat 2D): they will
+            look odd side by side in one shot.</p>}
         <div className="story-cast" role="group" aria-label="Characters">
           {cast.map((member) => (
             <button type="button" key={member.id} aria-pressed={chosen.includes(member.id)}

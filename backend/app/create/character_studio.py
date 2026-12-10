@@ -30,7 +30,7 @@ log = logging.getLogger(__name__)
 
 TEST_LINE = "Hi! I'm {name}. It's so nice to finally meet you!"
 TEST_SET = "a simple bright photo studio with a soft pastel backdrop"
-STUDIO_TASKS = ("describe", "variants", "choose", "from_description", "takes", "choose_take", "test_clip",
+STUDIO_TASKS = ("poses", "describe", "variants", "choose", "from_description", "takes", "choose_take", "test_clip",
                 "expressions")
 TAKES = 3  # designs from one description to pick from (the photo route makes three too)
 
@@ -60,10 +60,11 @@ def _save_sheet(record: dict) -> dict:
 
 def forget(ident: str) -> None:
     """A removed character's studio stills, expressions and sheet go too."""
-    from . import expressions
+    from . import expressions, poses
 
     record = sheet(ident)
     expressions.forget(ident)
+    poses.forget(ident)
     if record.get("test_still"):
         visuals.discard(record["test_still"])
     test_file(ident).unlink(missing_ok=True)
@@ -99,7 +100,7 @@ def takes_key(name: str) -> str:
 
 
 def make_takes(name: str, description: str, voice: str = "kokoro:af_heart", height: float = 1.0,
-               seed: int | None = None) -> dict:
+               seed: int | None = None, style: str = "") -> dict:
     """TAKES design sheets of one description (seeds next to each other) to pick from; nothing joins the cast yet.
     A second run for the same name replaces the first (its images are discarded)."""
     from .characters import STYLE
@@ -107,8 +108,11 @@ def make_takes(name: str, description: str, voice: str = "kokoro:af_heart", heig
     if not name.strip() or len(description.strip()) < 10:
         raise ValueError("Name the character and describe them")
     key = takes_key(name)
+    style = style or STYLE
+    if style not in cast.styles():
+        raise ValueError(f"style: one of {', '.join(cast.styles())}")
     seed = seed if seed is not None else int(time.time()) % 100000
-    members = [cast.CastMember(id=key, name=name.strip()[:40], kind="animated", style=STYLE,
+    members = [cast.CastMember(id=key, name=name.strip()[:40], kind="animated", style=style,
                                description=description.strip()[:350], voice=voice, design=True, height=height,
                                seed=seed + i) for i in range(TAKES)]
     made = visuals.generate([composite.design_prompt(member) for member in members])
@@ -122,7 +126,7 @@ def make_takes(name: str, description: str, voice: str = "kokoro:af_heart", heig
     for old in records.get(key, {}).get("takes", []):
         visuals.discard(old["id"])
     records[key] = {"key": key, "name": name.strip()[:40], "description": description.strip()[:350], "voice": voice,
-                    "height": height, "takes": [{"id": item["id"], "seed": member.seed}
+                    "height": height, "style": style, "takes": [{"id": item["id"], "seed": member.seed}
                                                 for item, member in zip(made, members, strict=True)]}
     _save_takes(records)
     return records[key]
@@ -189,7 +193,8 @@ def choose_take(key: str, index: int) -> cast.CastMember:
         del records[key]
         _save_takes(records)
         return built
-    member = cast.CastMember(id=_slug(record["name"]), name=record["name"], kind="animated", style=STYLE,
+    member = cast.CastMember(id=_slug(record["name"]), name=record["name"], kind="animated",
+                             style=record.get("style") or STYLE,
                              description=record["description"], voice=record["voice"], design=True,
                              height=record["height"], seed=chosen["seed"])
     built = composite.finish_designs([(member, chosen["id"])])[0]

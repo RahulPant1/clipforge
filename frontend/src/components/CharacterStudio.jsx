@@ -8,7 +8,7 @@ const BUSY = ['queued', 'running']
 const TASK_NAMES = {
   describe: 'Describing the photos', variants: 'Making three takes', choose: 'Building the character',
   from_description: 'Designing the character', test_clip: 'Making the talking test clip',
-  expressions: 'Making expressions', takes: 'Making three designs', choose_take: 'Building the character',
+  expressions: 'Making expressions', poses: 'Drawing poses', takes: 'Making three designs', choose_take: 'Building the character',
 }
 const PHOTO_SET = [
   ['Front face, eyes to the camera, glasses as usually worn', 'Required (1)', 'Face and features'],
@@ -32,6 +32,9 @@ function Height({ value, onChange }) {
 // Words added to the description: the design style itself is fixed (one look for every design character)
 const LOOKS = ['cute and round', 'tall and slim', 'small child', 'grown-up', 'elderly', 'animal', 'robot']
 
+const STYLE_LABELS = { animated3d: '3D animated', flat2d: 'Flat 2D', clay: 'Clay', comic: 'Comic ink', anime: 'Anime',
+  pixel: 'Pixel art', papercut: 'Paper cut-out' }
+
 function NewFromDescription({ voices, start, seed, matches }) {
   const [name, setName] = useState(seed?.name || '')
   const [description, setDescription] = useState(seed?.description || '')
@@ -39,6 +42,7 @@ function NewFromDescription({ voices, start, seed, matches }) {
   const [looks, setLooks] = useState([])
   const [voice, setVoice] = useState(seed?.voice || 'kokoro:af_heart')
   const [height, setHeight] = useState(seed?.height || 1)
+  const [style, setStyle] = useState(seed?.style && STYLE_LABELS[seed.style] ? seed.style : 'animated3d')
   const full = [looks.join(', '), description.trim(), outfit.trim() && `wearing ${outfit.trim()}`]
     .filter(Boolean).join(', ').slice(0, 350)
   const ready = name.trim() && description.trim().length >= 10
@@ -46,6 +50,9 @@ function NewFromDescription({ voices, start, seed, matches }) {
   return <div className="form">
     {seed && <p className="muted">A variation of {seed.from}: change the words, then make new designs.</p>}
     <label>Name<input value={name} maxLength={40} onChange={(event) => setName(event.target.value)} /></label>
+    <div className="row-btns" aria-label="Style"><span className="small muted">Style:</span>
+      {Object.entries(STYLE_LABELS).map(([key, label]) => <button key={key} type="button" className="btn ghost sm"
+        aria-pressed={style === key} onClick={() => setStyle(key)}>{label}</button>)}</div>
     <div className="row-btns">{LOOKS.map((look) => <button key={look} type="button" className="btn ghost sm"
       aria-pressed={looks.includes(look)} onClick={() => toggle(look)}>{look}</button>)}</div>
     <label>What they look like (face, hair, body)
@@ -62,9 +69,9 @@ function NewFromDescription({ voices, start, seed, matches }) {
     <p className="small muted">Sent as: {full || '…'}</p>
     <div className="row-btns">
       <button className="btn primary" disabled={!ready}
-        onClick={() => start(api.characterTakes({ name, description: full, voice, height }))}>Make 3 designs to pick from (~3-5 min)</button>
+        onClick={() => start(api.characterTakes({ name, description: full, voice, height, style }))}>Make 3 designs to pick from (~3-5 min)</button>
       <button className="btn ghost" disabled={!ready}
-        onClick={() => start(api.createCharacter({ name, description: full, voice, height }))}>Just one (~1-2 min)</button>
+        onClick={() => start(api.createCharacter({ name, description: full, voice, height, style }))}>Just one (~1-2 min)</button>
     </div>
   </div>
 }
@@ -200,6 +207,32 @@ function Likeness({ value }) {
 const STRENGTHS = [[0.7, 'Gentle'], [1, 'Normal'], [1.3, 'Strong']]
 
 // Expressions of the portrait: LivePortrait moves the portrait's own pixels, so the design never changes.
+function Poses({ member, choices, problem, start, busy }) {
+  const made = member.studio?.poses || {}
+  const any = Object.keys(made).length > 0
+  if (!choices?.length) return null
+  if (problem) return <p className="muted">Poses: {problem}</p>
+  return <div className="expressions">
+    <div className="row-btns">
+      <h4>Poses</h4>
+      <button className="btn" disabled={busy} onClick={() => start(api.characterPoses(member.id, []))}>
+        {any ? 'Redo all' : 'Make all poses'} (~3 min)</button>
+    </div>
+    <p className="muted">Whole-body poses for posters and Release Watch. Small details (goggles, logos) can drift a
+      little: Redo makes a new take of one pose.</p>
+    <div className="expression-grid">{choices.map((pose) => {
+      const done = made[pose.name]
+      return <figure key={pose.name} className="expression pose">
+        {done ? <a href={api.characterPoseUrl(member.id, pose.name, done.made)} download={`${member.id}-${pose.name}.png`}
+          title="Download (transparent PNG)"><img src={api.characterPoseUrl(member.id, pose.name, done.made)} alt={pose.label} /></a>
+          : <span className="story-blank" />}
+        <figcaption>{pose.label}{' '}<button className="btn sm ghost" disabled={busy}
+          onClick={() => start(api.characterPoses(member.id, [pose.name]))}>{done ? 'Redo' : 'Make'}</button></figcaption>
+      </figure>
+    })}</div>
+  </div>
+}
+
 function Expressions({ member, presets, problem, start, busy }) {
   const [strength, setStrength] = useState(1)
   const made = member.studio?.expressions || {}
@@ -235,7 +268,7 @@ function Expressions({ member, presets, problem, start, busy }) {
   </div>
 }
 
-function Character({ member, voices, usedIn, presets, problem, start, busy, onDeleted, onVary, onSaved, setError }) {
+function Character({ member, voices, usedIn, poseChoices, poseProblem, presets, problem, start, busy, onDeleted, onVary, onSaved, setError }) {
   const [line, setLine] = useState('')
   const studio = member.studio || {}
   const designed = member.design && member.images.length >= 2
@@ -270,6 +303,7 @@ function Character({ member, voices, usedIn, presets, problem, start, busy, onDe
       </figure>}
       {studio.test_clip && <video controls src={api.characterTestClipUrl(member.id, studio.test_asset)} className="test-clip" />}
       <Expressions member={member} presets={presets} problem={problem} start={start} busy={busy} />
+      <Poses member={member} choices={poseChoices} problem={poseProblem} start={start} busy={busy} />
     </>}
   </section>
 }
@@ -346,9 +380,9 @@ export default function CharacterStudio({ openId: initial = null }) {
         <span>{member.name}{member.design ? '' : ' · text only'}</span>
       </button>)}</div>
     </section>
-    {open && <Character key={open.id} member={open} voices={data.voices} usedIn={usedIn(open.id)} onSaved={load}
+    {open && <Character key={open.id} member={open} voices={data.voices} poseChoices={data.poses} poseProblem={data.poses_problem} usedIn={usedIn(open.id)} onSaved={load}
       onVary={() => { setMode('describe'); setVary({ from: open.name, name: `${open.name} 2`, description: open.description,
-        voice: open.voice, height: open.height }); window.scrollTo(0, 0) }} presets={data.expressions || []}
+        voice: open.voice, height: open.height, style: open.style }); window.scrollTo(0, 0) }} presets={data.expressions || []}
       problem={data.expressions_problem} start={start} busy={busyFor(open.id)}
       onDeleted={() => { setOpenId(null); load() }} setError={setError} />}
   </div>

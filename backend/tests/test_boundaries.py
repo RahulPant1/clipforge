@@ -35,6 +35,7 @@ PARTS = {
         # cast..face_id: Social's hosts; broll, caption_layout, shot_qa: Clips (B-roll, Autopilot, levels) and
         # Voice's convert; narration_review: Voice's dub
         "public": {"app.create.cast", "app.create.composite", "app.create.expressions", "app.create.face_id",
+                   "app.create.poses",
                    "app.create.broll", "app.create.caption_layout", "app.create.shot_qa",
                    "app.create.narration_review"},
     },
@@ -51,7 +52,7 @@ PARTS = {
     "social": {
         "uses": {"app.clips.audience", "app.clips.carousel", "app.clips.content", "app.clips.emoji",
                  "app.clips.history", "app.clips.voice", "app.create.cast", "app.create.composite",
-                 "app.create.expressions", "app.create.face_id",
+                 "app.create.expressions", "app.create.face_id", "app.create.poses",
                  "app.clips.transcribe", "app.voice.speakers"},  # Teen Taal: Whisper passes, voice hints
         "api": {"app.api.showcase", "app.api.release_watch", "app.api.teen_taal"},
     },

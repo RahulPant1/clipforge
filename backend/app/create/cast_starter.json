@@ -3,7 +3,13 @@
  "styles": {
   "photo": "cinematic film still, natural skin texture, soft practical lighting, 35mm photograph, shallow depth of field",
   "animated": "3D animated feature film still, stylized proportions, soft subsurface shading, expressive eyes, warm cinematic lighting",
-  "animated3d": "high-end 3D animated feature film still, stylized character design, appealing proportions, soft subsurface scattering, rich global illumination, crisp detailed textures, cinematic depth of field, warm color grading"
+  "animated3d": "high-end 3D animated feature film still, stylized character design, appealing proportions, soft subsurface scattering, rich global illumination, crisp detailed textures, cinematic depth of field, warm color grading",
+  "flat2d": "flat 2D vector illustration, clean bold shapes, solid colours, no gradients, crisp outlines, modern editorial cartoon",
+  "clay": "claymation stop-motion character, handmade plasticine texture, visible fingerprints, soft studio lighting, miniature set feel",
+  "comic": "retro comic book illustration, bold black ink outlines, halftone shading, flat bright colours, vintage print look",
+  "anime": "anime character illustration, clean cel shading, expressive large eyes, crisp line art, vibrant colours",
+  "pixel": "pixel art character sprite, 16-bit retro game style, limited palette, crisp square pixels",
+  "papercut": "layered paper cut-out character, craft paper textures, soft drop shadows between layers, handmade collage look"
  },
  "cast": [
   {

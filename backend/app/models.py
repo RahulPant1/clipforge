@@ -755,6 +755,8 @@ class VisualPrompt(BaseModel):
     identity_image: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")  # a cast portrait for the face adapter
     outfit_image: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")  # the character cut out on grey (outfit adapter)
     denoise: float | None = Field(None, ge=0.1, le=1.0)  # img2img strength from reference_image (None = 0.65)
+    pose_image: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")  # an OpenPose skeleton (poses.py): SDXL follows it
+    pose_strength: float = Field(0.9, ge=0.1, le=1.5)
     model: Literal["sdxl", "flux"] | None = None  # None = settings.image_model
     upscale: bool | None = None  # None = settings.image_upscale
     faces: list[FaceRef] = Field(default_factory=list, max_length=4)  # per-face identity pass, left to right
@@ -837,6 +839,7 @@ class CharacterDescription(BaseModel):
     description: str = Field(min_length=10, max_length=350)
     voice: str = Field("kokoro:af_heart", max_length=40)
     height: float = Field(1.0, gt=0.1, le=1.5)
+    style: str = Field("animated3d", max_length=20)  # a cast_starter "styles" key (Character Studio style chips)
 
 
 class CharacterChoice(BaseModel):
@@ -856,6 +859,10 @@ class CharacterEdit(BaseModel):
 
 class CharacterOutfit(BaseModel):
     outfit: str = Field(min_length=3, max_length=120)
+
+
+class CharacterPoses(BaseModel):
+    names: list[str] = Field(default_factory=list, max_length=12)  # empty = every pose
 
 
 class CharacterTakePick(BaseModel):

@@ -356,15 +356,46 @@ def _face(mood: str) -> dict | None:
     return {"controls": dict(face["controls"]), "pose": list(face["pose"])} if face else None
 
 
-def host_image(ident: str, mood: str, make: bool = True) -> tuple[Image.Image, str]:
-    """(RGBA upper body, the mood it shows). make=False never runs LivePortrait (a cached face or neutral)."""
+def _posed_upper(member, pose: str) -> Image.Image | None:
+    """The top `body` share of a pose cut-out (poses.py), None when that pose was never made. A pose with raised
+    arms keeps them: the crop starts at the top of the whole figure."""
+    from ..create import poses
+
+    cut = poses.cutout(member.id, pose)
+    if cut is None:
+        return None
+    box = cut.getchannel("A").point(lambda v: 255 if v > 128 else 0).getbbox()
+    if box is None:
+        return None
+    share = float(host_config(member.id).get("body") or UPPER)
+    share = min(max(share + 0.1, 0.3), 1.0)  # a little more: hands below the chest
+    upper = cut.crop((box[0], box[1], box[2], box[1] + int((box[3] - box[1]) * share)))
+    upper = upper.crop(upper.getbbox() or (0, 0, upper.width, upper.height))
+    if upper.height > HOST_MAX:
+        upper = upper.resize((max(1, round(upper.width * HOST_MAX / upper.height)), HOST_MAX), Image.LANCZOS)
+    return upper
+
+
+def host_image(ident: str, mood: str, make: bool = True, pose: str | None = None) -> tuple[Image.Image, str]:
+    """(RGBA upper body, the mood it shows). make=False never runs LivePortrait (a cached face or neutral).
+    pose = a made pose (poses.py) instead of the design's standing drawing; unmade → the design as before."""
     hosts = folder() / "hosts"
     face = drawn_faces.spec(ident)
-    if face is None and _face(mood) and (hosts / f"{ident}_{mood}.png").is_file():
-        return Image.open(hosts / f"{ident}_{mood}.png").convert("RGBA"), mood
-    neutral = hosts / f"{ident}_neutral.png"
     member = host_member(ident)
-    upper = Image.open(neutral).convert("RGBA") if neutral.is_file() else _upper_body(member)
+    posed = _posed_upper(member, pose) if pose else None
+    if posed is not None:  # the pose file's time in the key: a redone pose never reuses an older cached face
+        from ..create import poses
+
+        key = f"{ident}_{pose}_{int(poses.path(ident, pose).stat().st_mtime)}"
+    else:
+        key = ident
+    if face is None and _face(mood) and (hosts / f"{key}_{mood}.png").is_file():
+        return Image.open(hosts / f"{key}_{mood}.png").convert("RGBA"), mood
+    neutral = hosts / f"{key}_neutral.png"
+    if posed is not None:
+        upper = posed
+    else:
+        upper = Image.open(neutral).convert("RGBA") if neutral.is_file() else _upper_body(member)
     if not neutral.is_file():
         hosts.mkdir(parents=True, exist_ok=True)
         with atomic_output(neutral) as staged:
@@ -384,7 +415,7 @@ def host_image(ident: str, mood: str, make: bool = True) -> tuple[Image.Image, s
         log.warning("showcase: %s expression for %s failed: %s", mood, ident, e)
         return upper, "neutral"
     warped.putalpha(upper.getchannel("A"))
-    with atomic_output(hosts / f"{ident}_{mood}.png") as staged:
+    with atomic_output(hosts / f"{key}_{mood}.png") as staged:
         warped.save(staged, format="PNG")
     return warped, mood
 

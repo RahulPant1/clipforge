@@ -55,7 +55,7 @@ def test_render_and_api(monkeypatch):
     figure = Image.new("RGBA", (400, 500), (0, 0, 0, 0))
     figure.paste((230, 120, 60, 255), (100, 100, 300, 500))
     monkeypatch.setattr(showcase, "host_member", lambda ident: SimpleNamespace(id=ident, design=True))
-    monkeypatch.setattr(showcase, "host_image", lambda ident, mood, make=True: (figure.copy(), mood))
+    monkeypatch.setattr(showcase, "host_image", lambda ident, mood, make=True, pose=None: (figure.copy(), mood))
     nw.folder().mkdir(parents=True)
     (nw.folder() / "week-2026-12-07.json").write_text(json.dumps(WEEK))
     from app.main import create_app

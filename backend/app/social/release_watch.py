@@ -30,6 +30,7 @@ from PIL import Image, ImageDraw, ImageFont
 from ..clips import carousel, emoji
 from ..clips.content import IG_MAX_HASHTAGS, norm_tags
 from ..config import settings
+from ..create import poses
 from ..files import atomic_output
 from . import showcase
 
@@ -293,6 +294,8 @@ def check(item: dict, covered: dict[str, str] | None = None, history: list[dict]
         error("id", "lowercase letters, digits, dots and dashes (3-80), e.g. 2026-12-07-gemma-4")
     if item.get("kind") not in KINDS:
         error("kind", f"one of {', '.join(KINDS)}")
+    if item.get("pose") is not None and item.get("pose") != "none" and item.get("pose") not in poses.POSES:
+        error("pose", f"one of {', '.join(poses.POSES)}, none (or leave it out)")
     if item.get("reaction") is not None and item.get("reaction") not in REACTIONS:
         error("reaction", f"one of {', '.join(REACTIONS)} (or leave it out)")
     if item.get("prop") is not None and item.get("prop") not in PROPS:
@@ -1230,6 +1233,22 @@ def reaction(item: dict) -> str:
     return item.get("reaction") or DEFAULT_REACTION[item["kind"]]
 
 
+# the host's body follows the news like his face does (only poses made in Character Studio → Poses are used)
+POSE_FOR = {"excited": "celebrating", "happy": "thumbs_up", "shocked": "facepalm", "sly": "pointing",
+            "suspicious": "arms_crossed", "unimpressed": "shrug", "confused": "thinking", "sleepy": "relaxed"}
+
+
+def pose(item: dict) -> str:
+    """The item's pose ("none" = the standing design), else the reaction's; a price drop points at the number."""
+    chosen = item.get("pose")
+    if chosen:
+        return chosen
+    words = " ".join(str(item.get(k) or "") for k in ("headline", "why")).lower()
+    if any(w in words for w in ("price", "cheaper", "free tier", "costs less", "price cut")):
+        return "pointing"
+    return POSE_FOR.get(reaction(item), "thumbs_up")
+
+
 def render(ident: str, make_faces: bool = True) -> dict:
     """Draw an item's pages + caption (LivePortrait face when make_faces and installed). Status → rendered."""
     entry = get(ident)
@@ -1240,7 +1259,9 @@ def render(ident: str, make_faces: bool = True) -> dict:
         raise ValueError("Already posted")
     info = series()
     showcase.host_member(info["host"])
-    host, _ = showcase.host_image(info["host"], REACTIONS[reaction(entry["item"])], make=make_faces)
+    chosen = pose(entry["item"])
+    host, _ = showcase.host_image(info["host"], REACTIONS[reaction(entry["item"])], make=make_faces,
+                                  pose=None if chosen == "none" else chosen)
     with _lock:
         state = _state()["items"]
         episode = entry.get("episode") or 1 + max((s.get("episode") or 0 for s in state.values()), default=0)
@@ -1261,13 +1282,15 @@ def edit(ident: str, patch: dict) -> dict:
     item = entry["item"]
     if item is None:
         raise ValueError("The inbox file is not valid JSON")
-    words = {key: patch[key] for key in ("headline", "quote", "why", "hype", "hook", "body", "reaction", "prop")
+    words = {key: patch[key] for key in ("headline", "quote", "why", "hype", "hook", "body", "reaction", "prop", "pose")
              if patch.get(key) is not None}
     if words:
         changed = json.loads(json.dumps(item))
         changed.update({k: words[k] for k in ("headline", "quote", "why", "reaction") if k in words})
         if "prop" in words:
             changed["prop"] = words["prop"] or None  # "" = none
+        if "pose" in words:
+            changed["pose"] = words["pose"] or None  # "" = follow the reaction, "none" = standing
         if "hype" in words:
             changed["hype_check"] = {**changed.get("hype_check", {}), "text": words["hype"]}
         for key in ("hook", "body"):

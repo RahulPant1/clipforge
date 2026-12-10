@@ -187,7 +187,11 @@ function MediumArticle({ entry }) {
   </details>
 }
 
-function ItemEditor({ entry, reactions, props, onChanged }) {
+const POSE_LABELS = { pointing: 'Pointing', thumbs_up: 'Thumbs up', arms_crossed: 'Arms crossed', shrug: 'Shrug',
+  thinking: 'Thinking', holding_card: 'Holding a card', waving: 'Waving', facepalm: 'Facepalm', celebrating: 'Celebrating',
+  relaxed: 'Hands in pockets' }
+
+function ItemEditor({ entry, reactions, props, poses = [], onChanged }) {
   const item = entry.item
   const initial = () => ({ headline: item.headline, quote: item.quote, why: item.why, hype: item.hype_check?.text, hook: item.caption?.hook,
     body: item.caption?.body })
@@ -224,6 +228,11 @@ function ItemEditor({ entry, reactions, props, onChanged }) {
         onChange={(e) => run('prop', { prop: e.target.value })}>
         <option value="">Nothing</option>
         {Object.entries(props).map(([name, char]) => <option key={name} value={name}>{char} {name}</option>)}</select></label>
+      <label className="inline" title="Poses made in Characters → Poses; an unmade pose shows him standing">Pose
+        <select value={item.pose || ''} disabled={!!busy} onChange={(e) => run('face', { pose: e.target.value })}>
+          <option value="">Follows the face</option>
+          <option value="none">Standing (the design)</option>
+          {poses.map((p) => <option key={p} value={p}>{POSE_LABELS[p] || p}</option>)}</select></label>
       {busy === 'face' && <span className="small muted">Drawing the new face…</span>}
     </div>
     <label>Caption<textarea rows={10} readOnly value={entry.caption} /></label>
@@ -327,7 +336,7 @@ export default function ReleaseWatch({ openId: initial = null }) {
     {open && open.item && <section className="card">
       <div className="row-btns"><h3>{open.item.title}</h3><span className="muted">{open.episode ? `EP. ${String(open.episode).padStart(3, '0')} · ` : ''}{STATUS[open.status]}</span>
         <button className="btn sm ghost" onClick={() => setOpenId(null)}>Close</button></div>
-      <ItemEditor entry={open} reactions={data.reactions} props={data.props} onChanged={changed} />
+      <ItemEditor entry={open} reactions={data.reactions} props={data.props} poses={data.poses} onChanged={changed} />
     </section>}
     <details className="card" open><summary>Inbox · {data.items.length}</summary>
       {data.items.length === 0 && <p className="muted small">Nothing researched yet.</p>}

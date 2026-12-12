@@ -1031,3 +1031,8 @@ main.rail-collapsed > aside { display: none; }
 .dd-who { display: inline-flex; gap: 6px; align-items: center; }
 .dd-chip { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; background: #138883; color: #fff;
   padding: 1px 6px; border-radius: 4px; margin-right: 4px; }
+.dd-item > summary { cursor: pointer; list-style: none; flex-wrap: wrap; }
+.dd-item > summary::-webkit-details-marker { display: none; }
+.dd-item > summary h3 { margin: 0; }
+.dd-item > summary::before { content: '▸'; margin-right: 6px; }
+.dd-item[open] > summary::before { content: '▾'; }

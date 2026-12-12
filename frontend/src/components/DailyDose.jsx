@@ -123,10 +123,9 @@ function Item({ entry, formats, series, people, onChanged }) {
   const item = entry.item
   const drawn = entry.files.length > 0
   const open = entry.status !== 'published'
-  return <section className="card form">
-    <div className="row-btns"><h3>{item.heading}</h3>
+  return <details className="card form dd-item"><summary className="row-btns"><h3>{item.heading}</h3>
       <span className="muted">{formats[item.format] || item.format} · {entry.ok ? STATUS[entry.status] : 'Needs fixing'}
-        {item.researched_at && ` · researched ${item.researched_at}`}</span></div>
+        {item.researched_at && ` · researched ${item.researched_at}`}</span></summary>
     <Problems problems={entry.problems} />
     <details open={entry.status === 'queued'}><summary>The story: who says what</summary>
       {open && <Recast entry={entry} series={series} people={people} onChanged={onChanged} setError={setError} />}
@@ -163,7 +162,7 @@ function Item({ entry, formats, series, people, onChanged }) {
         <button className="btn ghost" disabled={!!busy} onClick={() => act('post', api.setDailyDose(entry.id, url.trim() ? { url } : { status: 'published' }))}>
           Mark posted</button></div>}
     </>}
-  </section>
+  </details>
 }
 
 function SeriesSettings({ series, characters, onSaved }) {

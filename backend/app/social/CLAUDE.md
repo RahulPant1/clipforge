@@ -67,14 +67,14 @@ Module notes (keep them current when you change a module):
                         its verbatim quote + link, then the voice lines → shown to the user for approval before the
                         hand-over; also "Check facts" per inbox item. UI: cadence banner, Backlog, Posted
     daily_dose.py       Daily Dose (Social → Daily Dose, DailyDose.jsx, api/daily_dose.py, skill daily-dose, docs/daily-dose-
-                        research.md): light India news / fun facts carousel told by a desi cast (series.json cast ≤ 4 design
-                        characters + anchor). Item = format (FORMATS: scene, sach_jhooth, numbers, samjhao, trending,
+                        research.md): Indian current affairs, politics and fun facts carousel told by a desi cast (series.json cast ≤ 4 design
+                        characters + fallback anchor; 1-2 per post). Item = format (FORMATS: scene, sach_jhooth, numbers, samjhao, trending,
                         aaj_ke_din, jugaad; panel count + own fields per format) + its OWN heading ≤ 44 + panels {lane
                         (LANES), title, fact, source, evidence, lines ≤ 2 (cast id, Hinglish ≤ 90, reaction)}. check():
                         daily_sources.json prefixes (official | sports | news | reference; money/science/weather warn when
                         not official), numbers in title/fact/claim/number/steps in THAT panel's evidence (rw.unsupported),
-                        lines/intro/caption in any quote, year in the quote, OFF_LIMITS words refused (party politics,
-                        communal, caste, crime/victims), CAREFUL (PM, CM, courts) = warning, a posted panel title refused,
+                        lines/intro/caption in any quote, year in the quote, OFF_LIMITS words refused (communal, caste,
+                        crime/victims), politics lane and CAREFUL (PM, CM, courts) surface review warnings, a posted panel title refused,
                         jugaad weekly. COMIC ("Dose Comic", 2026-12-10): a panel = a PAGE (2-3, no cover) of FRAMES
                         2-3 {cast 1-3 {who, reaction?, pose? (poses.POSES)}, lines ≤ 2 (who in that frame), narration ≤ 80
                         (numbers: that page's quote)}, fact optional per page but ≥ 1, stamp ≤ 14; _comic_page = compact
@@ -87,6 +87,16 @@ Module notes (keep them current when you change a module):
                         (2026 IT Rules: label synthetic content). STATUS queued (an option) → approved (Confirm in the app; render()
                         refuses anything else) → rendered → published | skipped. recast(id, old, new) swaps a character
                         everywhere (lines + frames, new must be in the cast) and puts it back to queued; speakers(item).
+                        2026-12-12 (posts kept short): MAX_STORY_CAST 3 speakers per item (error; item "anchor", the
+                        cover speaker, counts), > 1 page warns, the same set as last_cast() (newest posted) warns;
+                        scene 1-3, aaj_ke_din 1-2, comic 1-3 pages. cover_speaker() = item anchor → first speaker →
+                        series anchor (older files). Prompts in docs/daily-dose/prompts (PROMPT_NAMES write.md, appeal.md;
+                        prompt_text/save_prompt, API GET/PUT /api/daily-dose/prompts/{name}, Series settings → Prompts):
+                        the writer (Claude Code / Codex) writes from write.md and saves its own appeal review as the
+                        item's "editorial" (saved_editorial(), ignored when absent); editorial_review() = local Gemma
+                        second opinion with appeal.md; review_text() prints characters, pages and the verdict.
+                        edit_line / drop_character refuse an edit that adds an error; refine_prompt() = text to paste
+                        into Claude Code / Codex with the findings. Every edit → _changed() (back to queued).
                         DailyDose.jsx: options list, Script (who says what, page by page, character pictures from
                         host_choices "image"), Characters swap menu, Confirm → Generate. cadence(): ≤ 1 a day, WEEKDAY suggested format. State
                         data/daily_dose/{inbox,posts,state.json,series.json}; history = published (titles for repeats)

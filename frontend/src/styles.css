@@ -1036,3 +1036,5 @@ main.rail-collapsed > aside { display: none; }
 .dd-item > summary h3 { margin: 0; }
 .dd-item > summary::before { content: '▸'; margin-right: 6px; }
 .dd-item[open] > summary::before { content: '▾'; }
+.dd-line-body .btn.sm { margin-left: 6px; padding: 0 6px; }
+.dd-line-body .row-btns input { flex: 1; min-width: 200px; }

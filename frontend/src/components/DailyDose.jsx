@@ -3,7 +3,7 @@ import { api } from '../api.js'
 
 // Daily Dose: light India news and fun facts as a daily Instagram carousel, told by your desi cast. Research is done
 // OUTSIDE the app by Claude Code (/daily-dose) or Codex (docs/daily-dose-research.md): each post has its own heading
-// and one of eight formats (one a 2-3 page comic strip); every fact is a quote from an approved source; you approve, then draw and post.
+// and one of eight formats (one a 1-3 page comic strip); every fact is a quote from an approved source; you approve, then draw and post.
 const STATUS = { queued: 'Option · waiting for your OK', approved: 'Confirmed · ready to generate',
   rendered: 'Generated · ready to post', published: 'Posted', skipped: 'Skipped' }
 const REACTION = { excited: 'excited', happy: 'happy', shocked: 'shocked', sly: 'sly', suspicious: 'suspicious',
@@ -27,10 +27,61 @@ function Review({ id }) {
     </tbody></table></details>
 }
 
+const VERDICT = { ready_to_review: 'Ready for your review', revise: 'Revise the draft',
+  pick_another_story: 'Pick another story' }
+const FINDINGS = [['fun_fact', 'Fun fact'], ['instagram_hook', 'Instagram hook'], ['payoff', 'Payoff'],
+  ['cast', 'Cast'], ['revision', 'Suggested edit']]
+
+function Findings({ found, title }) {
+  return <div className="card" role="status">
+    <div className="small muted">{title}</div>
+    <strong>{VERDICT[found.verdict] || found.verdict}</strong>
+    {FINDINGS.map(([key, label]) => found[key] && <p key={key} className="small"><strong>{label}</strong> · {found[key]}</p>)}
+  </div>
+}
+
+// The writer's own appeal review (Claude Code / Codex, saved in the item), the local model's second opinion, and the
+// prompt to paste into Claude Code / Codex that revises the story with those findings.
+function EditorialReview({ id, item, disabled }) {
+  const [second, setSecond] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [note, setNote] = useState('')
+  const saved = item.editorial && VERDICT[item.editorial.verdict] ? item.editorial : null
+  async function run() {
+    setBusy(true); setError(''); setSecond(null)
+    try { setSecond(await api.dailyDoseEditorialReview(id)) }
+    catch (e) { setError(e.message) }
+    finally { setBusy(false) }
+  }
+  async function copyRefine() {
+    setError('')
+    try {
+      const { text } = await api.dailyDoseRefinePrompt(id, second || saved)
+      await navigator.clipboard.writeText(text)
+      setNote('Copied: paste it into Claude Code or Codex, then Reload here')
+    } catch (e) { setError(e.message) }
+  }
+  return <div>
+    {saved ? <Findings found={saved} title={`Instagram appeal · by ${saved.by || 'the writer'}`} />
+      : <p className="small muted">Instagram appeal: the writer has not saved a review for this story (older item).</p>}
+    {second && <Findings found={second} title="Second opinion · local Gemma" />}
+    <div className="row-btns">
+      <button type="button" className="btn ghost" disabled={disabled || busy} onClick={run}>
+        {busy ? 'Checking the story…' : 'Second opinion (local Gemma)'}
+      </button>
+      {(saved || second) && <button type="button" className="btn ghost" onClick={copyRefine}>Copy prompt to refine</button>}
+      {note && <span className="small muted">{note}</span>}
+    </div>
+    {error && <p className="banner error" role="alert">{error}</p>}
+  </div>
+}
+
 // who is in the story (lines and comic frames), in order of appearance
 function speakersOf(item) {
   const found = []
   const add = (who) => { if (who && !found.includes(who)) found.push(who) }
+  add(item.anchor)
   for (const panel of item.panels || []) {
     for (const t of panel.lines || []) add(t.who)
     for (const f of panel.frames || []) { for (const c of f.cast || []) add(c.who); for (const t of f.lines || []) add(t.who) }
@@ -45,11 +96,33 @@ function Face({ who, people, size = 44 }) {
       : <span className="dd-face-blank" style={{ width: size, height: size }}>?</span>}</span>
 }
 
-function Line({ turn, people, extra }) {
+function Line({ turn, people, extra, edit }) {
+  const [editing, setEditing] = useState(false)
+  const [words, setWords] = useState(turn.line)
+  const [who, setWho] = useState(turn.who)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { setWords(turn.line); setWho(turn.who) }, [turn.line, turn.who])
+  const save = () => {
+    setBusy(true)
+    edit.save(words, who !== turn.who ? who : null).then(() => setEditing(false)).finally(() => setBusy(false))
+  }
   return <div className="dd-line"><Face who={turn.who} people={people} />
-    <div><strong>{people[turn.who]?.name || turn.who}</strong>
+    <div className="dd-line-body"><strong>{people[turn.who]?.name || turn.who}</strong>
       {(turn.reaction || extra) && <span className="muted small"> · {[REACTION[turn.reaction], extra].filter(Boolean).join(' · ')}</span>}
-      <div>"{turn.line}"</div></div></div>
+      {edit && !editing && <button type="button" className="btn ghost sm" title="Edit this line" aria-label="Edit this line"
+        onClick={() => setEditing(true)}>✎</button>}
+      {editing ? <div className="row-btns">
+        <select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Speaker">
+          {edit.cast.map((id) => <option key={id} value={id}>{people[id]?.name || id}</option>)}</select>
+        <input value={words} maxLength={90} onChange={(e) => setWords(e.target.value)} aria-label="Line" />
+        <button type="button" className="btn sm" disabled={busy || !words.trim()} onClick={save}>Save</button>
+        <button type="button" className="btn ghost sm" onClick={() => { setEditing(false); setWords(turn.line); setWho(turn.who) }}>Cancel</button>
+      </div> : <div>"{turn.line}"</div>}</div></div>
+}
+
+// who talks on the cover: the item's own anchor, else its first speaker, else the series anchor (older items)
+function coverSpeaker(item, series) {
+  return item.anchor || speakersOf(item)[0] || series.anchor
 }
 
 function PageFacts({ item, panel }) {
@@ -66,30 +139,32 @@ function PageFacts({ item, panel }) {
 }
 
 // the story as it will be drawn: page by page, who says what
-function Script({ item, series, people }) {
+function Script({ item, series, people, edit }) {
   const comic = item.format === 'comic'
-  const lanes = { news: 'News', sports: 'Sports', trending: 'Trending', local: 'Local', money: 'Money & rules',
+  const lanes = { news: 'News', politics: 'Politics & policy', sports: 'Sports', trending: 'Trending', local: 'Local', money: 'Money & rules',
     science: 'Science', weather: 'Weather', history: 'History', offbeat: 'Offbeat' }
   let page = 1
   return <div className="dd-script">
     {!comic && <div className="dd-page"><div className="dd-page-head">Page {page++} · cover</div>
       <ol className="small">{item.panels.map((p, k) => <li key={k}>{item.format === 'sach_jhooth' ? p.claim : p.title}</li>)}</ol>
-      {series.anchor && <Line turn={{ who: series.anchor, line: item.intro || 'Chalo, aaj ki dose shuru karte hain!' }}
+      {coverSpeaker(item, series) && <Line turn={{ who: coverSpeaker(item, series), line: item.intro || 'Chalo, aaj ki dose shuru karte hain!' }}
         people={people} extra="pointing" />}</div>}
     {item.panels.map((panel, k) => <div key={k}>
       {item.format === 'sach_jhooth' && <div className="dd-page"><div className="dd-page-head">Page {page++} · the question</div>
         <div className="small">{panel.claim}</div>
-        {series.anchor && <Line turn={{ who: series.anchor, line: 'Tumhara guess kya hai? Comment mein likho!' }} people={people} />}</div>}
+        {coverSpeaker(item, series) && <Line turn={{ who: coverSpeaker(item, series), line: 'Tumhara guess kya hai? Comment mein likho!' }} people={people} />}</div>}
       <div className="dd-page">
         <div className="dd-page-head">Page {page++} · {lanes[panel.lane] || panel.lane} · <strong>{panel.title}</strong></div>
         <PageFacts item={item} panel={panel} />
-        {(panel.lines || []).map((t, n) => <Line key={n} turn={t} people={people} />)}
+        {(panel.lines || []).map((t, n) => <Line key={n} turn={t} people={people}
+          edit={edit && { cast: edit.cast, save: (line, who) => edit.save({ panel: k, index: n, line, who }) }} />)}
         {comic && (panel.frames || []).map((f, n) => <div key={n} className="dd-frame">
           <div className="dd-frame-head small"><strong>Frame {n + 1}</strong> · in it:
             {(f.cast || []).map((c) => <span key={c.who} className="dd-who"><Face who={c.who} people={people} size={28} />
               {people[c.who]?.name || c.who}{(c.pose || c.reaction) && <span className="muted"> ({[c.pose?.replace('_', ' '), c.reaction].filter(Boolean).join(', ')})</span>}</span>)}</div>
           {f.narration && <div className="dd-narration small">{f.narration}</div>}
-          {(f.lines || []).map((t, m) => <Line key={m} turn={{ ...t, reaction: (f.cast || []).find((c) => c.who === t.who)?.reaction }} people={people} />)}
+          {(f.lines || []).map((t, m) => <Line key={m} turn={{ ...t, reaction: (f.cast || []).find((c) => c.who === t.who)?.reaction }} people={people}
+            edit={edit && { cast: edit.cast, save: (line, who) => edit.save({ panel: k, frame: n, index: m, line, who }) }} />)}
         </div>)}
       </div></div>)}
     <div className="dd-page"><div className="dd-page-head">Caption</div>
@@ -102,12 +177,16 @@ function Recast({ entry, series, people, onChanged, setError }) {
   const used = speakersOf(entry.item)
   const cast = series.cast || []
   if (!used.length) return null
-  return <div className="row-btns small">Characters:
-    {used.map((who) => <label key={who} className="dd-who"><Face who={who} people={people} size={28} />
-      <select value={who} onChange={(e) => api.recastDailyDose(entry.id, who, e.target.value).then(onChanged).catch((err) => setError(err.message))}>
+  const drop = (who) => api.dropDailyDoseCharacter(entry.id, who).then(onChanged).catch((err) => setError(err.message))
+  return <div className="row-btns small"><strong>Characters</strong> ({used.length}/3):
+    {used.map((who) => <span key={who} className="dd-who"><Face who={who} people={people} size={28} />
+      <select aria-label={`Swap ${people[who]?.name || who}`} value={who}
+        onChange={(e) => api.recastDailyDose(entry.id, who, e.target.value).then(onChanged).catch((err) => setError(err.message))}>
         <option value={who}>{people[who]?.name || who}</option>
         {cast.filter((id) => !used.includes(id)).map((id) => <option key={id} value={id}>swap for {people[id]?.name || id}</option>)}
-      </select></label>)}
+      </select>
+      {used.length > 1 && <button type="button" className="btn ghost sm" title={`Remove ${people[who]?.name || who} from this story`}
+        aria-label={`Remove ${people[who]?.name || who}`} onClick={() => drop(who)}>✕</button>}</span>)}
   </div>
 }
 
@@ -127,10 +206,12 @@ function Item({ entry, formats, series, people, onChanged }) {
       <span className="muted">{formats[item.format] || item.format} · {entry.ok ? STATUS[entry.status] : 'Needs fixing'}
         {item.researched_at && ` · researched ${item.researched_at}`}</span></summary>
     <Problems problems={entry.problems} />
+    {open && <Recast entry={entry} series={series} people={people} onChanged={onChanged} setError={setError} />}
     <details open={entry.status === 'queued'}><summary>The story: who says what</summary>
-      {open && <Recast entry={entry} series={series} people={people} onChanged={onChanged} setError={setError} />}
-      <Script item={item} series={series} people={people} /></details>
+      <Script item={item} series={series} people={people}
+        edit={open && { cast: series.cast || [], save: (body) => api.editDailyDoseLine(entry.id, body).then(onChanged).catch((e) => { setError(e.message); throw e }) }} /></details>
     <Review id={entry.id} />
+    <EditorialReview key={JSON.stringify(item)} id={entry.id} item={item} disabled={!entry.ok || !!busy} />
     {error && <div className="banner error">{error}</div>}
     <div className="row-btns">
       {entry.ok && entry.status === 'queued' && <button className="btn" disabled={!!busy}
@@ -145,7 +226,7 @@ function Item({ entry, formats, series, people, onChanged }) {
         onClick={() => act('back', api.setDailyDose(entry.id, { status: 'queued' }))}>Bring back</button>}
     </div>
     {entry.status === 'approved' && <p className="small muted">Generate draws the pages on this laptop: each character's
-      face for its reaction (the first time ~10 s a face), poses when made. Nothing is posted.</p>}
+      face for its reaction and available poses. If the GPU is busy, try again after the active job finishes.</p>}
     {drawn && <>
       <div className="showcase-slides">
         {entry.files.map((name) => <a key={name} href={api.dailyDoseFile(entry.id, name, entry.caption.length)} target="_blank" rel="noreferrer">
@@ -184,15 +265,46 @@ function SeriesSettings({ series, characters, onSaved }) {
         with "Make a cast from a theme"):</span>
         <div className="row-btns">{characters.map((c) => <button key={c.id} type="button" className="btn ghost sm"
           aria-pressed={cast.includes(c.id)} onClick={() => toggle(c.id)}>{c.name}</button>)}</div></div>
-      <label>Anchor (on the cover) <select value={draft.anchor || ''} onChange={(e) => setDraft({ ...draft, anchor: e.target.value })}>
+      <label>Cover speaker when a story names none (each story's first speaker is used otherwise) <select value={draft.anchor || ''} onChange={(e) => setDraft({ ...draft, anchor: e.target.value })}>
         <option value="">pick one of the cast</option>
         {cast.map((id) => <option key={id} value={id}>{characters.find((c) => c.id === id)?.name || id}</option>)}</select></label>
       {field('signature', 'Signature (footer, right)')}
       {field('tagline', 'Caption last line')}
       <div className="row-btns"><button className="btn" onClick={save}>Save</button></div>
       {error && <div className="banner error">{error}</div>}
+      <Prompts />
     </div>
   </details>
+}
+
+// The two prompts Claude Code / Codex use (docs/daily-dose/prompts): read, improve and save them here; the next
+// /daily-dose run reads the saved text. appeal.md is also the local model's second-opinion rubric.
+function Prompts() {
+  const names = { 'write.md': 'Writing prompt (hook, script, Instagram appeal)', 'appeal.md': 'Instagram appeal rubric' }
+  const [open, setOpen] = useState('')
+  const [text, setText] = useState('')
+  const [saved, setSaved] = useState('')
+  const [note, setNote] = useState('')
+  const [error, setError] = useState('')
+  const show = (name) => {
+    setError(''); setNote('')
+    if (open === name) { setOpen(''); return }
+    api.dailyDosePrompt(name).then((r) => { setOpen(name); setText(r.text); setSaved(r.text) }).catch((e) => setError(e.message))
+  }
+  const save = () => api.saveDailyDosePrompt(open, text).then((r) => { setText(r.text); setSaved(r.text); setNote('Saved: the next /daily-dose run uses it') })
+    .catch((e) => setError(e.message))
+  return <div><strong>Prompts</strong>
+    <p className="small muted">Claude Code and Codex read these files each time they write a Daily Dose (docs/daily-dose/prompts).</p>
+    <div className="row-btns">{Object.entries(names).map(([name, label]) => <button key={name} type="button"
+      className="btn ghost sm" aria-pressed={open === name} onClick={() => show(name)}>{label}</button>)}</div>
+    {open && <div className="form">
+      <textarea rows={16} value={text} onChange={(e) => setText(e.target.value)} aria-label={names[open]} />
+      <div className="row-btns">
+        <button type="button" className="btn" disabled={text === saved} onClick={save}>Save</button>
+        <button type="button" className="btn ghost" onClick={() => navigator.clipboard.writeText(text).then(() => setNote('Copied'))}>Copy</button>
+        {note && <span className="small muted">{note}</span>}</div></div>}
+    {error && <div className="banner error">{error}</div>}
+  </div>
 }
 
 export default function DailyDose() {
@@ -210,10 +322,8 @@ export default function DailyDose() {
     <h2>{data.series.name || 'Daily Dose'}</h2>
     <div className={`rw-cadence ${c.next === 'research' ? 'go' : 'wait'}`}><strong>{label}.</strong> {c.message}
       {' '}Today's suggested format: <em>{c.suggested_name}</em> (the day's news can pick another).</div>
-    <p className="muted">Light India news and fun facts, told by your desi cast in Hinglish: a carousel with its own
-      heading every day. Formats: {Object.values(data.formats).join(' · ')}. Every fact is a quote from an approved
-      source; no politics, communal or caste topics, crime or its victims; the caption says the characters are
-      AI-generated.</p>
+    <p className="muted">Indian current affairs, politics, and fun facts in Hinglish. Review the source quotes and check Instagram
+      appeal before confirming a story.</p>
     <section className="card">
       <h3>Get today's dose</h3>
       <ul className="small">

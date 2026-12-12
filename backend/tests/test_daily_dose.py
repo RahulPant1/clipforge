@@ -89,7 +89,7 @@ def test_formats_need_their_own_fields():
 
 
 def test_off_limits_topics_unknown_cast_and_lengths_are_refused():
-    item = make_item(heading="Election results aur chai")
+    item = make_item(heading="Communal conflict")
     assert "topic" in errors(item)
     item = make_item()
     item["panels"][0]["lines"][0]["who"] = "stranger"
@@ -97,6 +97,13 @@ def test_off_limits_topics_unknown_cast_and_lengths_are_refused():
     assert "heading" in errors(make_item(heading="x" * 60))
     careful = make_item(intro="The Prime Minister cut the ribbon")
     assert any(p["field"] == "topic" and p["level"] == "warning" for p in dd.check(careful))
+
+
+def test_politics_is_allowed_and_flagged_for_review():
+    item = make_item(heading="Election results aur chai")
+    item["panels"][0]["lane"] = "politics"
+    assert errors(item) == {}
+    assert any(p["level"] == "warning" and "Politics & policy" in p["message"] for p in dd.check(item))
 
 
 def test_every_format_draws_and_the_caption_says_ai_generated(fresh):
@@ -138,6 +145,29 @@ def test_posting_records_history_refuses_a_repeat_and_the_api_works():
         assert c.put("/api/daily-dose/series", json={"anchor": "someone"}).status_code == 400
     repeat = make_item(id="2026-12-11-dose")
     assert "panels[0].title" in {p["field"] for p in dd.check(repeat, "2026-12-11-dose") if p["level"] == "error"}
+
+
+def test_editorial_review_uses_draft_and_requires_all_findings():
+    from unittest.mock import Mock
+
+    item = make_item()
+    model = Mock()
+    model.chat_json.return_value = {
+        "verdict": "revise",
+        "fun_fact": "The landing has a precise time.",
+        "instagram_hook": "The cover gives away the reveal.",
+        "payoff": "The last line could play off the time.",
+        "cast": "Two speakers can carry the joke.",
+        "revision": "Put the touchdown time on the last slide.",
+    }
+    assert dd.editorial_review(item, model) == {**model.chat_json.return_value, "by": "gemma"}
+    prompt, schema = model.chat_json.call_args.args
+    assert item["panels"][0]["evidence"] in prompt
+    assert dd.prompt_text("appeal.md").strip()[:60] in prompt  # one rubric, in docs/daily-dose/prompts
+    assert set(schema["required"]) == set(model.chat_json.return_value)
+    model.chat_json.return_value["payoff"] = " "
+    with pytest.raises(RuntimeError, match="incomplete result"):
+        dd.editorial_review(item, model)
 
 
 def test_the_research_procedure_matches_the_checker():
@@ -215,3 +245,87 @@ def test_swapping_a_character_rewrites_the_story_and_asks_for_the_ok_again():
         dd.recast(item["id"], "bunty", "stranger")  # not in the cast
     with pytest.raises(ValueError):
         dd.render(item["id"])  # waiting for the OK again
+
+
+def test_a_post_has_at_most_three_characters_one_page_is_enough_and_the_cast_rotates():
+    dd.save_series({"cast": ["bunty", "nani", "golu", "pinky"], "anchor": "bunty"})
+    four = make_item(panels=[panel(lines=[{"who": "bunty", "line": "Chand!"}, {"who": "nani", "line": "Arre!"}]),
+                             panel(title="Another one", lines=[{"who": "golu", "line": "Wah!"},
+                                                               {"who": "pinky", "line": "Sach?"}])])
+    assert "cast" in errors(four)
+    four["panels"][1]["lines"].pop()
+    assert "cast" not in errors(four)  # three is the most
+    warned = {p["field"] for p in dd.check(four) if p["level"] == "warning"}
+    assert "panels" in warned  # two pages: would one carry it?
+    one = make_item(panels=[panel()])
+    assert errors(one) == {} and "panels" not in {p["field"] for p in dd.check(one) if p["level"] == "warning"}
+    assert errors(make_item("comic", [comic_page(fact="The lander touched down at 6:04 pm.")])) == {}  # 1-page comic
+    assert dd.cover_speaker(one) == "bunty" and dd.cover_speaker({**one, "anchor": "nani"}) == "nani"
+    assert "anchor" in errors({**one, "anchor": "stranger"})
+    dd.inbox().mkdir(parents=True, exist_ok=True)
+    (dd.inbox() / "2026-12-09-old.json").write_text(json.dumps(one))
+    posted = [{"id": "2026-12-09-old", "titles": [], "format": "scene", "day": "2026-12-09"}]
+    assert dd.last_cast(None, posted) == ["bunty"]
+    again = {p["field"] for p in dd.check(make_item(panels=[panel()]), "2026-12-12-new", posted)
+             if p["level"] == "warning"}
+    assert "cast" in again
+
+
+def test_editing_lines_and_removing_a_character_keep_the_checks(fresh):
+    dd.save_series({"cast": ["bunty", "nani", "golu"], "anchor": "bunty"})
+    item = make_item("comic", [comic_page(fact="The lander touched down at 6:04 pm.")], id="2026-12-10-edit")
+    dd.inbox().mkdir(parents=True, exist_ok=True)
+    (dd.inbox() / f"{item['id']}.json").write_text(json.dumps(item))
+    dd.set_status(item["id"], "approved")
+    edited = dd.edit_line(item["id"], 0, 0, "Chand pe chai milegi?", frame=1, who="golu")
+    assert edited["status"] == "queued" and edited["ok"]
+    assert edited["item"]["panels"][0]["frames"][1]["lines"][0] == {"who": "golu", "line": "Chand pe chai milegi?"}
+    with pytest.raises(ValueError, match="evidence"):
+        dd.edit_line(item["id"], 0, 0, "Sirf 99 rupees!", frame=0)  # a number in no quote
+    with pytest.raises(ValueError):
+        dd.edit_line(item["id"], 5, 0, "x")
+    with pytest.raises(ValueError, match="frame"):
+        dd.drop_character(item["id"], "golu")  # frame 2 would say nothing, leaving one frame on the page
+    dropped = dd.drop_character(item["id"], "nani")
+    assert dd.speakers(dropped["item"]) == ["bunty", "golu"] and dropped["ok"]
+    with pytest.raises(ValueError):
+        dd.drop_character(item["id"], "stranger")
+
+
+def test_the_writers_appeal_review_shows_and_the_refine_prompt_carries_it():
+    item = make_item(editorial={"verdict": "revise", "fun_fact": "The touchdown time.", "instagram_hook": "Weak.",
+                                "payoff": "Flat.", "cast": "Nani adds nothing.", "revision": "Cut nani.",
+                                "by": "claude-code"})
+    text = dd.review_text(item)
+    assert "Instagram appeal (claude-code): **revise**" in text and "Characters: bunty" in text
+    assert "not reviewed yet" in dd.review_text(make_item())
+    dd.inbox().mkdir(parents=True, exist_ok=True)
+    (dd.inbox() / f"{item['id']}.json").write_text(json.dumps(item))
+    prompt = dd.refine_prompt(item["id"])
+    assert f"inbox/{item['id']}.json" in prompt and "Cut nani." in prompt and "prompts/write.md" in prompt
+    assert "Too long." in dd.refine_prompt(item["id"], {"verdict": "revise", "payoff": "Too long.", "by": "gemma"})
+    assert dd.saved_editorial({"editorial": {"verdict": "maybe"}}) is None  # older or bad files: ignored
+
+
+def test_the_prompts_api_reads_and_saves_only_the_two_prompts(tmp_path, monkeypatch):
+    for name in dd.PROMPT_NAMES:
+        (tmp_path / name).write_text(dd.prompt_text(name))
+    monkeypatch.setattr(dd, "PROMPTS", tmp_path)
+    item = make_item()
+    dd.inbox().mkdir(parents=True, exist_ok=True)
+    (dd.inbox() / f"{item['id']}.json").write_text(json.dumps(item))
+    from app.main import create_app
+
+    with TestClient(create_app(pipeline=lambda *a, **k: [], start_worker=False)) as c:
+        assert "skeptical editor" in c.get("/api/daily-dose/prompts/appeal.md").json()["text"]
+        assert c.get("/api/daily-dose/prompts/secrets.md").status_code == 404
+        assert c.get("/api/daily-dose/prompts/..%2F..%2FCLAUDE.md").status_code == 404
+        text = "You are an editor. " * 5
+        assert c.put("/api/daily-dose/prompts/appeal.md", json={"text": text}).status_code == 200
+        assert (tmp_path / "appeal.md").read_text().startswith("You are an editor.")
+        assert c.put("/api/daily-dose/prompts/appeal.md", json={"text": "short"}).status_code == 400
+        assert c.put("/api/daily-dose/prompts/other.md", json={"text": text}).status_code == 404
+        line = c.post(f"/api/daily-dose/{item['id']}/line", json={"panel": 0, "index": 0, "line": "Wah chand!"})
+        assert line.json()["item"]["panels"][0]["lines"][0]["line"] == "Wah chand!"
+        assert c.post(f"/api/daily-dose/{item['id']}/drop", json={"who": "bunty"}).status_code == 400  # the only one
+        assert "inbox/" in c.post(f"/api/daily-dose/{item['id']}/refine-prompt", json={}).json()["text"]

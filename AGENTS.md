@@ -6,7 +6,9 @@
 - **Daily Dose research** ("do today's Daily Dose", the India news carousel): follow `docs/daily-dose-research.md`
   exactly: `python -m app.social.daily_dose --status` first (stop on post_waiting / done_today), sweep every lane,
   list the options numbered with your recommendation and **wait for the user to pick a story and format**, write one
-  JSON file in `backend/data/daily_dose/inbox/`, `--check` it, show `--review` and **wait for approval**. Approved
+  JSON file in `backend/data/daily_dose/inbox/` from `docs/daily-dose/prompts/write.md` (one page by default, 1-2
+  characters, max 3, rotated), `--check` it, review it against `docs/daily-dose/prompts/appeal.md` and save that as
+  its `editorial` (`by`: codex), show `--review` and **wait for approval**. Approved
   sources: `backend/app/social/daily_sources.json`. Never post anywhere.
 - **Release Watch research** ("do the Release Watch research", today's AI release post for GPU Uncle): follow
   `docs/release-watch-research.md` exactly:

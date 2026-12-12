@@ -24,6 +24,26 @@ class RecastBody(BaseModel):
     new: str
 
 
+class LineBody(BaseModel):
+    panel: int
+    index: int
+    line: str
+    who: str | None = None
+    frame: int | None = None
+
+
+class DropBody(BaseModel):
+    who: str
+
+
+class PromptBody(BaseModel):
+    text: str
+
+
+class RefineBody(BaseModel):
+    findings: dict | None = None
+
+
 class StatusBody(BaseModel):
     status: str | None = None
     url: str | None = None
@@ -53,6 +73,21 @@ def router(s: Services) -> APIRouter:
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
 
+    @router.get("/api/daily-dose/prompts/{name}")
+    def get_prompt(name: str) -> dict:
+        if not SAFE_NAME.match(name) or name not in daily_dose.PROMPT_NAMES:
+            raise HTTPException(404, "No such prompt")
+        return {"name": name, "path": f"docs/daily-dose/prompts/{name}", "text": daily_dose.prompt_text(name)}
+
+    @router.put("/api/daily-dose/prompts/{name}")
+    def put_prompt(name: str, body: PromptBody) -> dict:
+        if not SAFE_NAME.match(name) or name not in daily_dose.PROMPT_NAMES:
+            raise HTTPException(404, "No such prompt")
+        try:
+            return {"name": name, "text": daily_dose.save_prompt(name, body.text)}
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+
     @router.get("/api/daily-dose/{ident}/review")
     def review(ident: str) -> dict:
         entry = entry_of(ident)
@@ -69,6 +104,16 @@ def router(s: Services) -> APIRouter:
                 raise HTTPException(400, str(e)) from None
         return s.gpu_work(work)  # the cast's faces: LivePortrait on the GPU
 
+    @router.post("/api/daily-dose/{ident}/editorial-review")
+    def editorial_review(ident: str) -> dict:
+        entry = entry_of(ident)
+        if not entry["ok"] or not entry["item"]:
+            raise HTTPException(400, "Fix the fact-check issues before running the editorial review")
+        try:
+            return s.gemma_review(lambda llm: daily_dose.editorial_review(entry["item"], llm))
+        except OSError:
+            raise HTTPException(502, "Could not reach the local Ollama model. Check that Ollama is running.") from None
+
     @router.patch("/api/daily-dose/{ident}")
     def patch_item(ident: str, body: StatusBody) -> dict:
         entry_of(ident)
@@ -84,6 +129,27 @@ def router(s: Services) -> APIRouter:
             return daily_dose.recast(ident, body.old, body.new)
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
+
+    def _edit(fn, *args, **kw) -> dict:
+        try:
+            return fn(*args, **kw)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+
+    @router.post("/api/daily-dose/{ident}/line")
+    def edit_line(ident: str, body: LineBody) -> dict:
+        entry_of(ident)
+        return _edit(daily_dose.edit_line, ident, body.panel, body.index, body.line, body.who, body.frame)
+
+    @router.post("/api/daily-dose/{ident}/drop")
+    def drop(ident: str, body: DropBody) -> dict:
+        entry_of(ident)
+        return _edit(daily_dose.drop_character, ident, body.who)
+
+    @router.post("/api/daily-dose/{ident}/refine-prompt")
+    def refine_prompt(ident: str, body: RefineBody) -> dict:
+        entry_of(ident)
+        return {"text": daily_dose.refine_prompt(ident, body.findings)}
 
     @router.get("/api/daily-dose/{ident}/files/{name}")
     def file(ident: str, name: str):

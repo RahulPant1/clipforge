@@ -707,43 +707,51 @@ When Claude Code can read your Gmail, `/release-watch` first lists the launches 
 
 ## Social: Daily Dose
 
-Social → Daily Dose is a daily Instagram carousel of light India news and fun facts, told by your own desi cast in
+Social → Daily Dose is a daily Instagram carousel of Indian current affairs, politics and fun facts, told by your own desi cast in
 Hinglish. Every post has its own heading (the day's news decides it) and one of eight formats:
 
 | Format | What it is |
 |---|---|
-| **Aaj Ka Scene** | 2–4 light headlines of the day, each with the cast's reactions |
+| **Aaj Ka Scene** | 1–3 light headlines of the day, each with the cast's reactions |
 | **Sach Ya Jhooth?** | a strange claim; people guess in the comments, then swipe for the answer stamp |
 | **Desi Numbers** | one striking official number, drawn big |
 | **Nani Samjhaao** | a new rule or deadline (UPI, tax, FASTag…) explained in 2–4 plain steps |
 | **Trending Kyun Hai?** | why something is trending in India today |
 | **Aaj Ke Din** | on this day in Indian history |
 | **Jugaad of the Week** | one clever invention or local fix (weekly) |
-| **Dose Comic** | a 2–3 page comic strip about one story: 2–3 frames a page, the cast in their poses and faces with speech bubbles, the checked fact in a "Sach baat" box, a punchline stamp at the end. No cover page |
+| **Dose Comic** | a 1–3 page comic strip about one story: 2–3 frames a page, the cast in their poses and faces with speech bubbles, the checked fact in a "Sach baat" box, a punchline stamp at the end. No cover page |
 
 - **Set up once:** make the cast in Create → Characters (for example "Make a cast from a theme"), then in Daily
-  Dose → **Series settings** pick up to 4 characters and the **anchor** who opens every post. Make their poses and
-  expressions too: the anchor points on the cover and each line uses the speaker's reaction face. A Dose Comic uses
+  Dose → **Series settings** pick up to 4 characters. Each post uses only 1–2 of them (never more than 3), rotating from
+  post to post, and the story's first speaker opens the cover (the **cover speaker** setting is only the fallback
+  for older posts). Make their poses and expressions too: the cover speaker points on the cover and each line uses the speaker's reaction face. A Dose Comic uses
   the poses the most (a pose that isn't made yet is drawn standing), so redo any weak pose before a comic day.
 - **Every day:** type `/daily-dose` in Claude Code (or ask Codex to "do today's Daily Dose"). The agent sweeps news,
-  sports, trending, local, money, science, weather, history and offbeat stories, asks which story and format to post
+  politics, sports, trending, local, money, science, weather, history and offbeat stories, asks which story and format to post
   (the weekday suggests one: Monday Nani Samjhaao … Sunday Jugaad), writes the item and shows every fact beside its
-  quote for your OK. You can also ask for several options at once ("make Daily Dose options from the last 15
+  quote for your OK. Posts are one page unless the story needs more. The agent also reviews its own draft for
+  **Instagram appeal** (the fact worth sharing, the first-page hook, the payoff, a cast with no idle speaker) and
+  revises it before you see it; its verdict shows on the option. You can also ask for several options at once ("make Daily Dose options from the last 15
   days"): each one waits on the screen.
 - **Review, Confirm, Generate:** each option shows **The story: who says what**: page by page, the facts with
-  their source, and every line with the speaker's picture, reaction and pose (comic frames too). Swap any
-  character for another cast member with the **Characters** menu. **Confirm this story** when it is right, then
+  their source, and every line with the speaker's picture, reaction and pose (comic frames too). In the
+  **Characters** row, swap a character for another cast member or remove them (✕); edit any line with ✎ (a
+  number in a line must still be in a quote). **Second opinion (local Gemma)** checks the appeal again, and **Copy
+  prompt to refine** gives a prompt to paste into Claude Code or Codex that revises the story with those findings.
+  Any change puts the story back to waiting for your OK. **Confirm this story** when it is right, then
   **Generate pages** draws it on this laptop (nothing is drawn before you confirm; **Not yet** takes it back). Then
   **Download pages + caption**, post it and **Mark posted**. Options you don't use stay for the next days, or **Skip**
   them.
 - **Sources:** official bodies (PIB, ISRO, IMD, RBI, NPCI, Railways…), official sports bodies, established news
+- **Prompts:** Series settings → **Prompts** shows the writing prompt and the Instagram appeal rubric that Claude
+  Code and Codex use (`docs/daily-dose/prompts/`). Edit and Save them to change how the next posts are written.
   outlets for trending and local stories, and reference pages for history (`backend/app/social/daily_sources.json`).
   Every number on a page must be in that story's quoted sentence.
 - **Kept out:** party politics and elections, communal or caste conflict, crime and its victims. Public figures may
   appear in a fact, but the jokes stay on the news, not the person. Every caption ends with "Characters are
   AI-generated."
 
-## Social: Teen Taal
+## Social: Podcast Stories
 
 Social → Teen Taal turns an episode of the *Teen Taal* podcast into complete stories, letters, anecdotes and host
 collections, each in Hindi and English, with Medium drafts. The full workflow is in docs/teen-taal.md.

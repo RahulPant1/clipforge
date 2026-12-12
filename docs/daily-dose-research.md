@@ -19,6 +19,13 @@ If the cast is empty, tell the user to pick it in Social → Daily Dose → Seri
 
 ## 2. Sweep the day, then let the user pick
 
+**Focus keywords first.** The user can name a few subjects: words after the command (`/daily-dose ISRO, Kohli`,
+"do today's Daily Dose about UPI and monsoon") and the saved list `--status` prints as `focus keywords:`. Use
+both. Search each keyword for today and yesterday first (news recency: the newest solid story wins), and lead
+the shortlist with the best keyword stories that pass every rule below. A keyword with no fresh, citable story
+gets "nothing today" in its line. Fill the rest of the shortlist from the lane sweep. With no keywords, the
+sweep alone decides.
+
 Look at **today and yesterday** (history: today's date in past years). Sweep every lane, every run:
 
 | `lane` | What to look for | Where to look first |
@@ -59,7 +66,7 @@ scares. Keep cast jokes about the situation.
 | `jugaad` | Jugaad of the Week (weekly): one clever invention or local fix | 1 |
 | `comic` | Dose Comic: a 1-3 page comic strip about one story, the cast talking it through; the fact shows in a "Sach baat" box (see prompts/write.md) | 1-3 pages |
 
-Show the user one line per lane (what you found or "nothing today"), then ask which story and format (Claude Code:
+Show the user one line per keyword, then one per lane (what you found or "nothing today"), then ask which story and format (Claude Code:
 one AskUserQuestion with up to 4 options, best first, marked "(Recommended)", each with format, lanes and a
 one-line pitch; Codex: a numbered list with your recommendation, then wait).
 

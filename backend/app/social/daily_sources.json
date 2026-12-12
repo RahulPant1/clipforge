@@ -276,6 +276,13 @@
    ]
   },
   {
+   "name": "Aaj Tak",
+   "kind": "news",
+   "prefixes": [
+    "aajtak.in/"
+   ]
+  },
+  {
    "name": "News18",
    "kind": "news",
    "prefixes": [

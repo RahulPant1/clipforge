@@ -97,6 +97,8 @@ Module notes (keep them current when you change a module):
                         second opinion with appeal.md; review_text() prints characters, pages and the verdict.
                         edit_line / drop_character refuse an edit that adds an error; refine_prompt() = text to paste
                         into Claude Code / Codex with the findings. Every edit → _changed() (back to queued).
+                        series.json "focus" (≤ MAX_FOCUS 6 keywords ≤ 40, Series settings, --status prints them):
+                        the research searches them first (plus words typed after /daily-dose), the lanes are the fallback.
                         DailyDose.jsx: options list, Script (who says what, page by page, character pictures from
                         host_choices "image"), Characters swap menu, Confirm → Generate. cadence(): ≤ 1 a day, WEEKDAY suggested format. State
                         data/daily_dose/{inbox,posts,state.json,series.json}; history = published (titles for repeats)

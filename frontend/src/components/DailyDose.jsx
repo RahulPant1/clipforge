@@ -250,7 +250,7 @@ function SeriesSettings({ series, characters, onSaved }) {
   const [draft, setDraft] = useState(series)
   const [error, setError] = useState('')
   useEffect(() => setDraft(series), [series])
-  const save = () => api.saveDailyDoseSeries(draft).then(onSaved).then(() => setError('')).catch((e) => setError(e.message))
+  const save = () => api.saveDailyDoseSeries({ ...draft, focus: (Array.isArray(draft.focus) ? draft.focus : String(draft.focus || '').split(',')).map((w) => w.trim()).filter(Boolean) }).then(onSaved).then(() => setError('')).catch((e) => setError(e.message))
   const field = (key, label) => <label>{label}
     <input value={draft[key] || ''} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })} /></label>
   const cast = draft.cast || []
@@ -268,6 +268,9 @@ function SeriesSettings({ series, characters, onSaved }) {
       <label>Cover speaker when a story names none (each story's first speaker is used otherwise) <select value={draft.anchor || ''} onChange={(e) => setDraft({ ...draft, anchor: e.target.value })}>
         <option value="">pick one of the cast</option>
         {cast.map((id) => <option key={id} value={id}>{characters.find((c) => c.id === id)?.name || id}</option>)}</select></label>
+      <label>Focus keywords (comma-separated, up to 6): the research looks for these first, then sweeps the usual lanes
+        <input value={Array.isArray(draft.focus) ? draft.focus.join(', ') : (draft.focus || '')} placeholder="e.g. ISRO, Virat Kohli, UPI"
+          onChange={(e) => setDraft({ ...draft, focus: e.target.value })} /></label>
       {field('signature', 'Signature (footer, right)')}
       {field('tagline', 'Caption last line')}
       <div className="row-btns"><button className="btn" onClick={save}>Save</button></div>

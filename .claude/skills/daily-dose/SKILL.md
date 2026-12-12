@@ -8,10 +8,12 @@ Follow `docs/daily-dose-research.md` exactly. It is the one procedure Codex uses
 1. In `backend/`, run `python -m app.social.daily_dose --status`. If `next:` is `post_waiting` or `done_today`,
    stop and tell the user why, unless they already said to go ahead. If the cast is empty, ask them to set it in
    Social → Daily Dose → Series settings. Then run `--covered` and `--sources`.
-2. Sweep EVERY lane in the doc (news, politics, sports, trending, local, money, science, weather, history, offbeat) for today
+2. Focus keywords: the words the user typed after /daily-dose (if any) plus `focus keywords:` from `--status`.
+   Search those first for today and yesterday and lead the shortlist with them; a keyword with no fresh, citable
+   story is "nothing today". Then sweep EVERY lane in the doc (news, politics, sports, trending, local, money, science, weather, history, offbeat) for today
    and yesterday with WebSearch. Read each page you will cite (web-fetch agent or WebFetch). A search snippet, social
    post or meme page is never a source. Skip anything the doc's "Never" list covers.
-3. Show one line per lane, then ask with AskUserQuestion which story and format to post (up to 4 options, best
+3. Show one line per keyword, then one per lane, then ask with AskUserQuestion which story and format to post (up to 4 options, best
    first, "(Recommended)" on the first; the weekday's suggested format from `--status` when the news fits it).
 4. Read `docs/daily-dose/prompts/write.md` (the writing prompt, Instagram appeal built in: one page by default,
    1-2 characters, never more than 3, rotate away from `--status`'s "last post used"). Write

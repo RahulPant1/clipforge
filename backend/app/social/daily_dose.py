@@ -73,7 +73,8 @@ CAREFUL = re.compile(r"\b(prime minister|chief minister|modi|governor|chief just
 AI_LABEL = "Characters are AI-generated."
 GUESS_LINE = "Tumhara guess kya hai? Comment mein likho!"
 DEFAULT_SERIES = {"name": "Daily Dose", "tagline": "Roz ki khabar, thodi masala ke saath",
-                  "signature": "ROZ KA DOSE", "cast": [], "anchor": ""}
+                  "signature": "ROZ KA DOSE", "cast": [], "anchor": "", "focus": []}
+MAX_FOCUS, FOCUS_LEN = 6, 40  # focus keywords: searched first by the research, the lanes are the fallback
 # queued = an option waiting for your OK · approved = you confirmed the story (Confirm in the app) · rendered = drawn
 STATUSES = ("queued", "approved", "rendered", "published", "skipped")
 
@@ -136,6 +137,10 @@ def save_series(patch: dict) -> dict:
         current["cast"] = cast
     if patch.get("anchor") is not None:
         current["anchor"] = str(patch["anchor"])
+    if patch.get("focus") is not None:
+        words = patch["focus"] if isinstance(patch["focus"], list) else str(patch["focus"]).split(",")
+        clean = [re.sub(r"\s+", " ", str(w)).strip()[:FOCUS_LEN] for w in words]
+        current["focus"] = list(dict.fromkeys(w for w in clean if w))[:MAX_FOCUS]
     if current.get("anchor") and current["anchor"] not in current.get("cast", []):
         raise ValueError("The anchor must be one of the cast")
     _write(folder() / "series.json", current)
@@ -1141,6 +1146,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"suggested format today: {status['suggested_format']} ({status['suggested_name']})")
         print(f"cast: {', '.join(info.get('cast') or []) or 'none (set it in Series settings)'} · anchor: "
               f"{info.get('anchor') or 'none'}")
+        focus = info.get("focus") if isinstance(info.get("focus"), list) else []
+        print(f"focus keywords: {', '.join(focus) or 'none (sweep the lanes)'}")
         before = last_cast()
         rest = [who for who in info.get("cast") or [] if who not in before]
         print(f"last post used: {', '.join(before) or 'nothing posted yet'} · use 1-2 of: "

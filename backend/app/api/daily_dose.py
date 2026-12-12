@@ -17,6 +17,7 @@ class SeriesBody(BaseModel):
     signature: str | None = None
     cast: list[str] | None = None
     anchor: str | None = None
+    focus: list[str] | None = None
 
 
 class RecastBody(BaseModel):

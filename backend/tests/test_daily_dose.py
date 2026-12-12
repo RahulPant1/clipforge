@@ -329,3 +329,13 @@ def test_the_prompts_api_reads_and_saves_only_the_two_prompts(tmp_path, monkeypa
         assert line.json()["item"]["panels"][0]["lines"][0]["line"] == "Wah chand!"
         assert c.post(f"/api/daily-dose/{item['id']}/drop", json={"who": "bunty"}).status_code == 400  # the only one
         assert "inbox/" in c.post(f"/api/daily-dose/{item['id']}/refine-prompt", json={}).json()["text"]
+
+
+def test_focus_keywords_are_saved_cleaned_and_listed(capsys):
+    saved = dd.save_series({"focus": ["  ISRO ", "Virat Kohli", "isro", "", "x" * 60, "a", "b", "c", "d"]})
+    assert saved["focus"][:2] == ["ISRO", "Virat Kohli"] and len(saved["focus"]) == dd.MAX_FOCUS
+    assert len(saved["focus"][3]) == dd.FOCUS_LEN
+    assert dd.save_series({"focus": "UPI, monsoon"})["focus"] == ["UPI", "monsoon"]
+    dd.main(["--status"])
+    assert "focus keywords: UPI, monsoon" in capsys.readouterr().out
+    assert dd.save_series({"focus": []})["focus"] == []

@@ -4,7 +4,8 @@
 - **Teen Taal episode extraction and drafting**: use [the shared workflow](docs/teen-taal.md). It covers starting an
   episode, resuming saved stages in either Claude Code or Codex, and producing the bilingual editorial bundle.
 - **Daily Dose research** ("do today's Daily Dose", the India news carousel): follow `docs/daily-dose-research.md`
-  exactly: `python -m app.social.daily_dose --status` first (stop on post_waiting / done_today), sweep every lane,
+  exactly: `python -m app.social.daily_dose --status` first (stop on post_waiting / done_today), search the user's
+  focus keywords first (words they give + `focus keywords:` from --status), then sweep every lane,
   list the options numbered with your recommendation and **wait for the user to pick a story and format**, write one
   JSON file in `backend/data/daily_dose/inbox/` from `docs/daily-dose/prompts/write.md` (one page by default, 1-2
   characters, max 3, rotated), `--check` it, review it against `docs/daily-dose/prompts/appeal.md` and save that as

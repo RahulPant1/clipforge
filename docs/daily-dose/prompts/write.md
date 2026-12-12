@@ -9,21 +9,23 @@ evidence (the research procedure, docs/daily-dose-research.md).
 
 1. **Lead with the most surprising verified detail.** Find the one thing in the evidence that makes someone say
    "arre, sach mein?". A famous name, an anniversary or a birthday alone is not a story: the specific detail is.
-2. **Page 1 gives a reason to swipe in its first line.** The heading and the first line set up a question, a
+2. **Name who or what it is about.** The person, place or thing the story is about is named in the heading or the
+   first line, and again in the caption hook. "Chess ka naya raja" or "record wala janamdin" alone hides the story.
+3. **Page 1 gives a reason to swipe in its first line.** The heading and the first line set up a question, a
    contrast or a tension that the next page answers.
-3. **One setup, one payoff.** The last line lands the joke or the takeaway without explaining it.
-4. **The joke belongs to this story.** If the same line would work for any celebrity or any news item, rewrite it
+4. **One setup, one payoff.** The last line lands the joke or the takeaway without explaining it.
+5. **The joke belongs to this story.** If the same line would work for any celebrity or any news item, rewrite it
    around this item's detail. Jokes stay on the situation, never on a person.
-5. **One page by default.** Add a second (or third) page only when the story truly needs a turn (setup → fact →
+6. **One page by default.** Add a second (or third) page only when the story truly needs a turn (setup → fact →
    punchline in a comic, a sach/jhooth reveal, two stories in a scene). Ask: would one page carry it? Usually yes.
-6. **1-2 characters.** One character can deliver an aside; two are enough for a setup and a reply. A third only
+7. **1-2 characters.** One character can deliver an aside; two are enough for a setup and a reply. A third only
    when their reaction changes the joke. **Never more than 3** (the checker refuses it). Every speaker must add
    something: no one who just agrees or repeats.
-7. **Rotate the cast.** `--status` prints who the last post used: pick 1-2 others when the story allows. The cover
+8. **Rotate the cast.** `--status` prints who the last post used: pick 1-2 others when the story allows. The cover
    speaker is the item's `anchor`, else its first speaker, so the face on the cover rotates too.
-8. **Read the Hinglish aloud.** Short, natural, how people actually talk. Dialogue stays clearly separate from the
+9. **Read the Hinglish aloud.** Short, natural, how people actually talk. Dialogue stays clearly separate from the
    reported fact.
-9. **The caption** repeats the hook in one line, states the fact plainly in 1-2 lines, and asks one easy question.
+10. **The caption** repeats the hook in one line, states the fact plainly in 1-2 lines, and asks one easy question.
 
 ## The file
 

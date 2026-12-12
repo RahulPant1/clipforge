@@ -7,6 +7,8 @@ Answer each point in one short sentence:
 - fun_fact: the specific verified detail worth sharing (from a panel's evidence). A famous name, an anniversary or
   a birthday alone is not enough. For current affairs, a concrete consequence or a surprising detail can carry it.
 - instagram_hook: does the heading and the first line of page 1 give an immediate reason to swipe?
+  Is the person, place or thing the story is about named in the heading or first line? If not, say so: that is a
+  revise.
 - payoff: does the last line land the joke or takeaway without explaining it? Is there one setup and one payoff,
   not disconnected jokes? Would the same joke work for any other story (then it is generic)?
 - cast: name any speaker who adds nothing. One or two characters are usually enough; more than three is never

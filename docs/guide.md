@@ -726,11 +726,14 @@ Hinglish. Every post has its own heading (the day's news decides it) and one of 
   post to post, and the story's first speaker opens the cover (the **cover speaker** setting is only the fallback
   for older posts). Make their poses and expressions too: the cover speaker points on the cover and each line uses the speaker's reaction face. A Dose Comic uses
   the poses the most (a pose that isn't made yet is drawn standing), so redo any weak pose before a comic day.
-- **Every day:** type `/daily-dose` in Claude Code (or ask Codex to "do today's Daily Dose"). The agent sweeps news,
+- **Hindi punchlines:** most lines are Hinglish in Latin letters. When a story's joke works best in Hindi, the
+  agent may write the punchline in Devanagari, drawn in a Hindi font (Nirmala UI from Windows, or Noto Sans
+  Devanagari). It's the agent's call per story, never a rule. Headings, facts and captions stay in Latin letters.
 - **Focus keywords:** to steer the research toward what you know is trending, type a few words after the command
   (`/daily-dose ISRO, Virat Kohli`) or save up to 6 in Series settings → **Focus keywords**. The agent looks for
   fresh stories on those first and falls back to its usual sweep when it finds none.
   politics, sports, trending, local, money, science, weather, history and offbeat stories, asks which story and format to post
+- **Every day:** type `/daily-dose` in Claude Code (or ask Codex to "do today's Daily Dose"). The agent sweeps news,
   (the weekday suggests one: Monday Nani Samjhaao … Sunday Jugaad), writes the item and shows every fact beside its
   quote for your OK. Posts are one page unless the story needs more. The agent also reviews its own draft for
   **Instagram appeal** (the fact worth sharing, the first-page hook, the payoff, a cast with no idle speaker) and
@@ -747,9 +750,9 @@ Hinglish. Every post has its own heading (the day's news decides it) and one of 
   them.
 - **Prompts:** Series settings → **Prompts** shows the writing prompt and the Instagram appeal rubric that Claude
   Code and Codex use (`docs/daily-dose/prompts/`). Edit and Save them to change how the next posts are written.
-  outlets for trending and local stories, and reference pages for history (`backend/app/social/daily_sources.json`).
 - **Sources:** official bodies (PIB, ISRO, IMD, RBI, NPCI, Railways…), official sports bodies, established news
   Every number on a page must be in that story's quoted sentence.
+  outlets for trending and local stories, and reference pages for history (`backend/app/social/daily_sources.json`).
 - **Kept out:** party politics and elections, communal or caste conflict, crime and its victims. Public figures may
   appear in a fact, but the jokes stay on the news, not the person. Every caption ends with "Characters are
   AI-generated."

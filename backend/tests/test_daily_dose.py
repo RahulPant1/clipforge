@@ -339,3 +339,24 @@ def test_focus_keywords_are_saved_cleaned_and_listed(capsys):
     dd.main(["--status"])
     assert "focus keywords: UPI, monsoon" in capsys.readouterr().out
     assert dd.save_series({"focus": []})["focus"] == []
+
+
+def test_a_hindi_punchline_is_drawn_in_a_devanagari_font_and_checked_like_any_line(monkeypatch):
+    from PIL import ImageDraw, ImageFont
+
+    from app.pipeline import fonts
+
+    devanagari = ImageFont.load_default(30)
+    asked = []
+    monkeypatch.setattr(fonts, "font_for", lambda text, family: "Nirmala UI" if fonts.script_of(text) else family)
+    monkeypatch.setattr(fonts, "pil_font", lambda family, size: asked.append((family, size)) or devanagari)
+    draw = ImageDraw.Draw(Image.new("RGB", (400, 200)))
+    font, _ = dd.rw._fitted(draw, "मेरे ज़माने में चाँद सिर्फ़ देखते थे", 380, (32, 28), 3, "black")
+    assert font is devanagari and asked[0][0] == "Nirmala UI"
+    asked.clear()
+    assert dd.rw._fitted(draw, "Chand pe chai!", 380, (32,), 2, "black")[0] is not devanagari and not asked
+    item = make_item()
+    item["panels"][0]["lines"][0]["line"] = "अरे वाह, चाँद पर चाय!"
+    assert errors(item) == {}
+    item["panels"][0]["lines"][0]["line"] = "यह तो हत्या का मामला है"
+    assert "topic" in errors(item)  # off-limits in Hindi too

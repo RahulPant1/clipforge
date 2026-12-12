@@ -68,6 +68,9 @@ OFF_LIMITS = re.compile(
     r"\b(communal|"
     r"riot|riots|lynch\w*|caste|casteist|dalit|temple dispute|mosque|masjid|blasphemy|conversion racket|rape|"
     r"murder\w*|suicide|molest\w*|acid attack|kidnap\w*|victim\w*|terror\w*)\b", re.I)
+# the same topics in Hindi (Devanagari has no \b word edges for matras: matched as word stems)
+OFF_LIMITS_HI = re.compile(r"(सांप्रदायिक|दंगा|दंगे|जातिवाद|जातिगत|दलित|मस्जिद|मंदिर विवाद|बलात्कार|हत्या|आत्महत्या|"
+                           r"अपहरण|तेज़ाब|तेजाब|पीड़ित|आतंक)")
 # allowed, but the cast's lines must stay about the news, never mock the person (a warning)
 CAREFUL = re.compile(r"\b(prime minister|chief minister|modi|governor|chief justice|supreme court)\b", re.I)
 AI_LABEL = "Characters are AI-generated."
@@ -325,7 +328,8 @@ def check(item: dict, ident: str | None = None, posted: list[dict] | None = None
         if invented:
             error(field, f"number(s) {', '.join(sorted(invented))} appear in no evidence quote")
     everything = " ".join([*words, *(v for _, v in lines)])
-    banned = sorted({m.group(0).lower() for m in OFF_LIMITS.finditer(everything)})
+    banned = sorted({m.group(0).lower() for m in OFF_LIMITS.finditer(everything)}
+                    | {m.group(0) for m in OFF_LIMITS_HI.finditer(everything)})
     if banned:
         error("topic", f"off-limits for this series ({', '.join(banned)}): no communal or caste "
                        "conflict, crime or its victims. Pick another story")

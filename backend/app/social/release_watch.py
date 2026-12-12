@@ -32,6 +32,7 @@ from ..clips.content import IG_MAX_HASHTAGS, norm_tags
 from ..config import settings
 from ..create import poses
 from ..files import atomic_output
+from ..pipeline import fonts
 from . import showcase
 
 W, H, M = 1080, 1350, 40
@@ -771,14 +772,25 @@ def _wrap(draw, text: str, font, width: int) -> list[str]:
     return carousel.wrap(draw, carousel.clean(text), font, width)
 
 
+def _text_font(text: str, size: int, kind: str = "bold"):
+    """The comic font, unless `text` is in an Indic script it can't draw (Hindi in Devanagari): then a font that can
+    (fonts.font_for: Nirmala UI, Noto Sans Devanagari…); Pillow's raqm layout joins the letters and matras."""
+    if fonts.script_of(text):
+        family = fonts.font_for(text, None)
+        found = fonts.pil_font(family, size) if family else None
+        if found is not None:
+            return found
+    return _font(size, kind)
+
+
 def _fitted(draw, text: str, width: int, sizes: tuple[int, ...], lines: int, kind: str = "bold"):
     """The biggest font whose wrap fits in `lines` lines."""
     for size in sizes:
-        font = _font(size, kind)
+        font = _text_font(text, size, kind)
         wrapped = _wrap(draw, text, font, width)
         if len(wrapped) <= lines:
             return font, wrapped
-    font = _font(sizes[-1], kind)
+    font = _text_font(text, sizes[-1], kind)
     return font, _wrap(draw, text, font, width)[:lines]
 
 

@@ -9,7 +9,8 @@ Answer each point in one short sentence:
 - instagram_hook: does the heading and the first line of page 1 give an immediate reason to swipe?
   Is the person, place or thing the story is about named in the heading or first line? If not, say so: that is a
   revise.
-- payoff: does the last line land the joke or takeaway without explaining it? Is there one setup and one payoff,
+- payoff: does the last line land the joke or takeaway without explaining it? If it is in Hindi (Devanagari), does
+  that make it land better than Hinglish would? If not, suggest the Hinglish version. Is there one setup and one payoff,
   not disconnected jokes? Would the same joke work for any other story (then it is generic)?
 - cast: name any speaker who adds nothing. One or two characters are usually enough; more than three is never
   right. Say whether fewer pages would tell it as well (one page is the default).

@@ -25,6 +25,11 @@ evidence (the research procedure, docs/daily-dose-research.md).
    speaker is the item's `anchor`, else its first speaker, so the face on the cover rotates too.
 9. **Read the Hinglish aloud.** Short, natural, how people actually talk. Dialogue stays clearly separate from the
    reported fact.
+   **A Hindi punchline, sometimes.** Lines are Hinglish in Latin letters by default. When the story itself is Hindi at
+   heart (a Hindi saying, a desi idiom, Dadi's natural voice, a joke that loses its bite in Roman letters), the
+   punchline (usually the last line) may be written in Devanagari. It is a judgement call, never a quota: most posts
+   won't need it, and one Hindi line in a post is plenty. The heading, fact, title and caption stay in Latin letters
+   (they are read at a glance and searched), and numbers use Western digits (32, not ३२).
 10. **The caption** repeats the hook in one line, states the fact plainly in 1-2 lines, and asks one easy question.
 
 ## The file

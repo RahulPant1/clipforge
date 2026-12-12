@@ -57,9 +57,15 @@ function Cadence({ cadence }) {
 function Backlog({ candidates, onChanged }) {
   const [error, setError] = useState('')
   const drop = (cid) => api.setReleaseWatchCandidate(cid, 'dropped').then(onChanged).catch((e) => setError(e.message))
+  const [copied, setCopied] = useState(null)
+  // Claude Code: the skill takes a backlog id (or a model name / maker) and goes straight to the draft
+  const copy = (cid) => navigator.clipboard.writeText(`/release-watch ${cid}`).then(() => setCopied(cid))
+    .catch(() => setError(`Could not copy. Type /release-watch ${cid} in Claude Code.`))
   return <details className="card" open={candidates.length > 0}><summary>Backlog · {candidates.length}</summary>
     <p className="small muted">Releases the agent found that you did not pick yet. Next time it offers them again with
-      its new finds, highest priority score first, and asks which one to post. Drop the ones you never want. They disappear 14 days after release.</p>
+      its new finds, highest priority score first, and asks which one to post. Drop the ones you never want. They disappear 14 days after release.
+      To post one now, <strong>Copy command</strong> and run it in Claude Code (a model name or maker works too:
+      <code>/release-watch Molmo 3</code>); the agent goes straight to writing it.</p>
     {candidates.length === 0 && <p className="muted small">Empty.</p>}
     <table className="showcase-table"><tbody>
       {candidates.map((c) => <tr key={c.cid}>
@@ -67,7 +73,10 @@ function Backlog({ candidates, onChanged }) {
           {' '}{c.maker} · released {c.released}</span>
           <div className="small">{c.pitch}</div></td>
         <td className="small"><a href={c.url} target="_blank" rel="noreferrer">official page</a></td>
-        <td><button className="btn sm ghost" onClick={() => drop(c.cid)}>Drop</button></td>
+        <td><div className="row-btns">
+          <button className="btn sm" title={`/release-watch ${c.cid}`} onClick={() => copy(c.cid)}>
+            {copied === c.cid ? 'Copied' : 'Copy command'}</button>
+          <button className="btn sm ghost" onClick={() => drop(c.cid)}>Drop</button></div></td>
       </tr>)}
     </tbody></table>
     {error && <div className="banner error">{error}</div>}

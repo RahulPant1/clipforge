@@ -653,7 +653,9 @@ reads top to bottom:
   2. **You pick the story.** The agent sweeps every area each run: LLMs, agents and coding agents, image and video,
      voice and music, embeddings and vision, local AI tools, and price or platform changes. It shows what it found
      in each, scores the releases by a fixed priority rubric, and asks which ONE to post, with its recommendation. The others go into the **Backlog** and are offered again on the
-     next days. **Drop** the ones you never want; they also disappear 14 days after release.
+     next days. **Drop** the ones you never want; they also disappear 14 days after release. To post one later,
+     **Copy command** copies a one-line command (`/release-watch molmo-3`) for Claude Code; typing a model name or
+     maker works too (`/release-watch Nano Banana`). The agent goes straight to writing that one.
   3. **You check the facts.** The agent writes the item and shows you every fact beside its official quote and link,
      then the headline, his line and the caption. Ask for changes until you approve. The same table is under **Check
      facts** on each inbox item.
@@ -732,8 +734,8 @@ Hinglish. Every post has its own heading (the day's news decides it) and one of 
 - **Focus keywords:** to steer the research toward what you know is trending, type a few words after the command
   (`/daily-dose ISRO, Virat Kohli`) or save up to 6 in Series settings → **Focus keywords**. The agent looks for
   fresh stories on those first and falls back to its usual sweep when it finds none.
-  politics, sports, trending, local, money, science, weather, history and offbeat stories, asks which story and format to post
 - **Every day:** type `/daily-dose` in Claude Code (or ask Codex to "do today's Daily Dose"). The agent sweeps news,
+  politics, sports, trending, local, money, science, weather, history and offbeat stories, asks which story and format to post
   (the weekday suggests one: Monday Nani Samjhaao … Sunday Jugaad), writes the item and shows every fact beside its
   quote for your OK. Posts are one page unless the story needs more. The agent also reviews its own draft for
   **Instagram appeal** (the fact worth sharing, the first-page hook, the payoff, a cast with no idle speaker) and
@@ -751,8 +753,8 @@ Hinglish. Every post has its own heading (the day's news decides it) and one of 
 - **Prompts:** Series settings → **Prompts** shows the writing prompt and the Instagram appeal rubric that Claude
   Code and Codex use (`docs/daily-dose/prompts/`). Edit and Save them to change how the next posts are written.
 - **Sources:** official bodies (PIB, ISRO, IMD, RBI, NPCI, Railways…), official sports bodies, established news
-  Every number on a page must be in that story's quoted sentence.
   outlets for trending and local stories, and reference pages for history (`backend/app/social/daily_sources.json`).
+  Every number on a page must be in that story's quoted sentence.
 - **Kept out:** party politics and elections, communal or caste conflict, crime and its victims. Public figures may
   appear in a fact, but the jokes stay on the news, not the person. Every caption ends with "Characters are
   AI-generated."

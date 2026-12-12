@@ -18,6 +18,7 @@ python -m app.social.release_watch --status    # last post, items waiting, backl
 python -m app.social.release_watch --covered   # everything posted or in the inbox: never repeat one
 python -m app.social.release_watch --backlog   # releases found earlier that the user did not pick yet
 python -m app.social.release_watch --sources   # the approved official sources
+python -m app.social.release_watch --find "<text>"  # backlog entries matching an id, model name or maker
 ```
 
 `next:` is one of:
@@ -29,6 +30,14 @@ python -m app.social.release_watch --sources   # the approved official sources
 The history (`data/release_watch/history.json`) keeps every post the user marked posted, even after its inbox file is
 deleted. The checker refuses an item with the same title (any spelling: "Qwen4-35B-A3B" = "Qwen 4 35B A3B") or the
 same main official page as a post in it.
+
+**The user named a backlog entry** (`/release-watch molmo-3`, "/release-watch Nano Banana", "draft MolmoWeb from the
+backlog", or the **Copy command** button in Social → Release Watch → Backlog): run `--find "<their words>"`.
+- One match: that is the pick. Skip the sweep, the shortlist and the question: read its official page, then go to
+  step 3 (sources) and step 4 (write the item). A post or an item already waiting still stops you unless they said
+  to go ahead; naming the entry counts as going ahead.
+- Several matches: ask which one (Claude Code: AskUserQuestion with the matches; Codex: a numbered list), then as above.
+- No match: say so, and treat their words as a lead: search for that release first in step 2, then sweep the lanes.
 
 ## 2. Find candidates, then let the user pick ONE
 

@@ -640,6 +640,39 @@ def add_shortlist(entries: list, researched_by: str = "") -> tuple[list[dict], l
     return added, refused
 
 
+def _words(text) -> list[str]:
+    return re.findall(r"[a-z0-9]+(?:\.[0-9]+)*", str(text or "").lower())
+
+
+def find_candidates(query: str) -> list[dict]:
+    """Backlog candidates matching what the user typed: a backlog id ("molmo-3"), a model or product name ("Molmo 3",
+    "nano banana"), a maker ("Ai2") or any mix. An exact id wins; else candidates holding every typed word (in the
+    title, maker, id or link), best first; else those holding most of them."""
+    query = str(query or "").strip()
+    open_ones = candidates()
+    exact = [c for c in open_ones if c["cid"] == query.lower()]
+    if exact or not query:
+        return exact
+    asked = _words(query)
+    if not asked:
+        return []
+    scored = []
+    for c in open_ones:
+        title = " ".join(_words(c.get("title")))
+        have = set(_words(" ".join(str(c.get(k, "")) for k in ("title", "maker", "cid", "url"))))
+        hits = sum(1 for w in asked if w in have or any(h.startswith(w) for h in have if len(w) >= 3))
+        if hits:
+            scored.append((hits == len(asked), " ".join(asked) in title, hits, c.get("score", 0), c))
+    if not scored:
+        return []
+    scored.sort(key=lambda t: t[:4], reverse=True)
+    full = [t[4] for t in scored if t[0]]
+    if full:
+        return full
+    best = scored[0][2]
+    return [t[4] for t in scored if t[2] == best and best * 2 >= len(asked)]
+
+
 def set_candidate(cid: str, status: str) -> dict:
     if status not in ("open", "dropped"):
         raise ValueError("open or dropped")
@@ -1417,6 +1450,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--status", action="store_true", help="last post, items waiting, backlog: may I research?")
     parser.add_argument("--covered", action="store_true", help="everything posted or in the inbox: never repeat it")
     parser.add_argument("--backlog", action="store_true", help="candidates found earlier and not picked yet")
+    parser.add_argument("--find", metavar="TEXT", help="backlog candidates matching an id, model name or maker")
     parser.add_argument("--sources", action="store_true", help="list the approved publishers")
     parser.add_argument("--shortlist", metavar="FILE", help="add a JSON list of candidates to the backlog")
     parser.add_argument("--by", default="", help="who researched (claude-code | codex), with --shortlist")
@@ -1437,6 +1471,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"host: {series()['host']} · sidekicks: {', '.join(kicks) or 'none (no exchange)'}")
     if args.covered:
         print("\n".join(covered()) or "nothing yet")
+    if args.find is not None:
+        found = find_candidates(args.find)
+        print(f"match: {len(found)}" + ("" if found else f" (nothing in the backlog matches {args.find!r})"))
+        for c in found:
+            print(f"{c['cid']} · score {c.get('score', '?')} · {c['title']} · {c['maker']} · "
+                  f"{LANES.get(c.get('lane'), c.get('lane', '?'))} · released {c['released']} · {c['url']}"
+                  f"\n    {c['pitch']}")
     if args.backlog:
         for c in candidates():
             print(f"{c['cid']} · score {c.get('score', '?')} · {c['title']} · {c['maker']} · "

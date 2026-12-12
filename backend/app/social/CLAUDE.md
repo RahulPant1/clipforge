@@ -65,7 +65,9 @@ Module notes (keep them current when you change a module):
                         candidates.json backlog (score order) → AskUserQuestion (Codex: asks and waits); a candidate whose
                         title reaches the inbox = taken; Drop in the UI. review() / --review FILE = each fact beside
                         its verbatim quote + link, then the voice lines → shown to the user for approval before the
-                        hand-over; also "Check facts" per inbox item. UI: cadence banner, Backlog, Posted
+                        hand-over; also "Check facts" per inbox item. find_candidates(text) / --find TEXT = backlog by id, model name or
+                        maker (exact id, else every word, else most words) → `/release-watch <id or name>` drafts it
+                        directly; the Backlog's Copy command copies `/release-watch <cid>`. UI: cadence banner, Backlog, Posted
     daily_dose.py       Daily Dose (Social → Daily Dose, DailyDose.jsx, api/daily_dose.py, skill daily-dose, docs/daily-dose-
                         research.md): Indian current affairs, politics and fun facts carousel told by a desi cast (series.json cast ≤ 4 design
                         characters + fallback anchor; 1-2 per post). Item = format (FORMATS: scene, sach_jhooth, numbers, samjhao, trending,

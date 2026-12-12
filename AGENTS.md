@@ -14,6 +14,8 @@
 - **Release Watch research** ("do the Release Watch research", today's AI release post for GPU Uncle): follow
   `docs/release-watch-research.md` exactly:
   - `python -m app.social.release_watch --status` first: stop when something is waiting to be posted or a post
+  - The user names a backlog entry (an id like `molmo-3`, a model name or maker): `python -m app.social.release_watch
+    --find "<words>"`; one match = that is the pick, go straight to writing it (the doc's "The user named a backlog entry").
     went out today, unless the user says otherwise.
   - Sweep every lane (LLMs, agents, image & video, voice & music, embeddings & vision, local AI tools, prices &
     platform updates), score candidates with the doc's priority rubric, shortlist the best 2-6 with `--shortlist`.

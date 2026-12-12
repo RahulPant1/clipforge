@@ -443,3 +443,18 @@ def test_exchange_needs_sidekicks_and_draws_a_last_page(tmp_path, monkeypatch):
     face = Image.new("RGBA", (200, 300), (200, 100, 50, 255))
     names = rw.render_pages(item, face, 3, date(2026, 12, 10), tmp_path, rw.series(), [face, face])
     assert names[-1] == f"page_{1 + len(item.get('pages') or []) + 1}.png"
+
+
+def test_a_backlog_entry_is_found_by_id_model_name_or_maker(host, capsys):
+    release_watch.add_shortlist([candidate(), candidate(title="Molmo 3", maker="Ai2", url="https://allenai.org/blog/m3",
+                                                        lane="embedding_vision"),
+                                 candidate(title="MolmoWeb 2", maker="Ai2", url="https://allenai.org/blog/mw2",
+                                           lane="agents")])
+    assert [c["cid"] for c in release_watch.find_candidates("molmo-3")] == ["molmo-3"]
+    assert [c["title"] for c in release_watch.find_candidates("Molmo 3")] == ["Molmo 3"]
+    assert {c["title"] for c in release_watch.find_candidates("ai2")} == {"Molmo 3", "MolmoWeb 2"}
+    assert {c["title"] for c in release_watch.find_candidates("molmo")} == {"Molmo 3", "MolmoWeb 2"}
+    assert [c["title"] for c in release_watch.find_candidates("tiny voice mistral")] == ["Tiny Voice 1"]
+    assert release_watch.find_candidates("gpt-9 turbo") == [] and release_watch.find_candidates("") == []
+    assert release_watch.main(["--find", "Molmo 3"]) == 0
+    assert "match: 1" in capsys.readouterr().out

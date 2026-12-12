@@ -5,6 +5,10 @@ description: Research today's Release Watch post for ClipForge (GPU Uncle's dail
 
 Follow `docs/release-watch-research.md` exactly. It is the one procedure Codex uses too.
 
+0. If the user named something after /release-watch (a backlog id like `molmo-3`, a model name, a maker), run
+   `python -m app.social.release_watch --find "<their words>"` in `backend/` and follow the doc's "The user named a
+   backlog entry": one match = that is the pick (skip steps 2-4, naming it counts as going ahead); several = ask
+   which; none = say so and search for it first in step 2.
 1. In `backend/`, run `python -m app.social.release_watch --status`. If `next:` is `post_waiting` or `done_today`,
    stop and tell the user why, unless they already said to go ahead. Then run `--covered`, `--backlog` and `--sources`.
 2. If the Gmail connector is available, first do the doc's "Newsletter tips" (label "AI News & Info", last 7

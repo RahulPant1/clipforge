@@ -14,6 +14,7 @@ export const RELEASE_WATCH = 'release-watch'
 export const SHOWCASE = 'showcase'
 export const TEEN_TAAL = 'teen-taal'
 export const DAILY_DOSE = 'daily-dose'
+export const MEDIUM_DRAFTS = 'medium-drafts'
 // shared screens: they keep the part you are in
 export const ACTIVITY = 'activity'
 export const READY = 'ready'
@@ -37,7 +38,8 @@ export const PART_SCREENS = {
   create: [{ id: IDEA, label: 'From an idea' }, { id: STORY, label: 'Stories' }, { id: EXPLAINER, label: 'Explainers' },
     { id: SCRIPT_SHORT, label: 'Narrated short' }, { id: CHARACTERS, label: 'Characters' }],
   voice: [{ id: SPEECH, label: 'Voice Library' }, { id: REVOICE, label: 'Re-voice a recording' }],
-  social: [{ id: RELEASE_WATCH, label: 'Release Watch' }, { id: DAILY_DOSE, label: 'Daily Dose' }, { id: TEEN_TAAL, label: 'Teen Taal' }],
+  social: [{ id: RELEASE_WATCH, label: 'Release Watch' }, { id: DAILY_DOSE, label: 'Daily Dose' }, { id: TEEN_TAAL, label: 'Teen Taal' },
+    { id: MEDIUM_DRAFTS, label: 'Medium drafts' }],
 }
 
 // Activity / "Needs you" kinds → part (backend parts.KIND_PART)

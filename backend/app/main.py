@@ -25,6 +25,7 @@ from .api import (
     dub,
     explainers,
     jobs,
+    medium_drafts,
     release_watch,
     revoice,
     showcase,
@@ -53,7 +54,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 # Mount order = matching order: keep it (a later router never shadows an earlier one's paths today, and the route
 # test compares every path's handler).
 AREAS = (system, brand, voices, activity, studio, stories, explainers, characters, revoice, showcase, release_watch,
-         teen_taal, daily_dose,
+         teen_taal, daily_dose, medium_drafts,
          jobs, transcript, clips, content, dub, discover)
 
 

@@ -5,7 +5,7 @@ import MediaCard from './MediaCard.jsx'
 import { isBusy } from '../util.js'
 import { useRecent, when } from '../recent.js'
 import {
-  CHARACTERS, EXPLAINER, IDEA, KIND_PART, LEARN_VIDEO, PART_INFO, RELEASE_WATCH, REVOICE, SCRIPT_SHORT, TEEN_TAAL, DAILY_DOSE,
+  CHARACTERS, EXPLAINER, IDEA, KIND_PART, LEARN_VIDEO, PART_INFO, RELEASE_WATCH, REVOICE, SCRIPT_SHORT, TEEN_TAAL, DAILY_DOSE, MEDIUM_DRAFTS,
   SPEECH, STORY, VIDEO_SHORTS,
 } from '../parts.js'
 
@@ -188,6 +188,8 @@ export function PartHome({ part, jobs, onChoose, onDelete, onDraft, onStory, onO
         {/* Daily tool post (SHOWCASE) is hidden until the user wants posts about ClipForge itself */}
         <Card title="Teen Taal" onClick={() => onChoose(TEEN_TAAL)}
           text="Episodes → stories, letters and anecdotes in Hindi and English, with Medium drafts." />
+        <Card title="Medium drafts" onClick={() => onChoose(MEDIUM_DRAFTS)}
+          text="Your stories and poems for Medium, drafted in your voice: read, edit, fill in your details, copy to Medium." />
       </div>
     </>}
   </div>

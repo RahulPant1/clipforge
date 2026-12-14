@@ -116,6 +116,12 @@ Module notes (keep them current when you change a module):
                         apart); copied() = 8-word run from ai_text(); repeats() = take vs earlier takes (3-gram Jaccard >
                         0.35). posts/<id>/medium.json; GET/PUT /api/release-watch/{id}/medium, medium.md; HTML for the
                         clipboard (picture added by hand: Medium can't fetch localhost). MediumArticle in ReleaseWatch.jsx
+    medium_drafts.py    Social → Medium drafts (MediumDrafts.jsx, api/medium_drafts.py): the user's own stories/poems as
+                        Markdown in docs/medium/drafts/NN-slug.md (ROOT = docs/medium; tests monkeypatch it), voice
+                        guide docs/medium/voice.md. drafts() / read() (kind poem|story, words, [your detail: …]
+                        PLACEHOLDERs), save() keeps a "# Title", create() = next number, publishable() = editor notes
+                        ("*Draft for …*") dropped + the "(Opening note for Medium: "…")" disclosure put first,
+                        draft_prompt() = text for Claude Code / Codex. The app never writes the poems itself
     teen_taal.py        Teen Taal episodes (docs/teen-taal.md; agents do extraction/writing in Claude Code or Codex, the
                         app never calls a cloud model). One folder per episode (YouTube id) under data_root() =
                         TEEN_TAAL_DIR or data/experiments/teen-taal; claude/ = the editorial bundle, progress.md = the

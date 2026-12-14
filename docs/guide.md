@@ -695,6 +695,15 @@ reads top to bottom:
     paste it into a new Medium story, then add the downloaded picture above its caption. Also **Download .md**,
     **Copy picture caption** and the five tags to use. Saved per item; the Instagram post is not changed.
 
+### Medium drafts (your stories and poems)
+**Social → Medium drafts** lists your own stories and poems for Medium, kept as files in `docs/medium/drafts/`. Pick
+one to read it as it will look; yellow **[your detail: …]** marks are places only you can fill (a memory, a name, a
+place). **Edit** changes the text in place; **Copy for Medium** copies it ready to paste into a new Medium story,
+without the editor notes and with the AI disclosure line first. **New draft**: say what it is about (a Teen Taal item
+works too, e.g. "e185-38, the rank-one boy from Kota"), pick poem or short story, and paste the copied prompt into
+Claude Code or Codex; it writes in your voice from **Your voice guide** (`docs/medium/voice.md`), which you can
+correct on the same screen. Or start a blank draft and write it yourself.
+
 ### Weekly hype meter (from your newsletters)
 Once a week, type `/newsletter-week` in Claude Code. It reads your Gmail label "AI News & Info" (read only), picks
 the 3-5 launches the most newsletters wrote about, and checks each claim on the maker's own page. GPU Uncle's page

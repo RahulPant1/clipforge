@@ -1,0 +1,7 @@
+[Unit]
+Description=Release Watch draft at 8:30 AM IST
+[Timer]
+OnCalendar=*-*-* 08:30:00 Asia/Kolkata
+Persistent=true
+[Install]
+WantedBy=timers.target

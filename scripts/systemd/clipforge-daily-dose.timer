@@ -1,0 +1,7 @@
+[Unit]
+Description=Daily Dose India scan at 8 AM IST
+[Timer]
+OnCalendar=*-*-* 08:00:00 Asia/Kolkata
+Persistent=true
+[Install]
+WantedBy=timers.target

@@ -26,7 +26,8 @@ Follow `docs/release-watch-research.md` exactly. It is the one procedure Codex u
 4. Show one line per lane (found / nothing new), then ask with AskUserQuestion which ONE to post (top 4 by score,
    "(Recommended)" on the first, each with score, lane, maker, date and pitch).
    If they pick none, stop. The others stay in the backlog.
-5. Write `backend/data/release_watch/inbox/<id>.json` for the chosen one, with verbatim evidence for every fact and
+5. Write `backend/data/release_watch/inbox/<id>.json` for the chosen one, in plain English (never romanized Hindi:
+   `--check` refuses it), with verbatim evidence for every fact and
    number. Run `--check <file>` until it prints `ok`.
 6. Run `--review <file>`, show the user its output as it is and ask "Approve" / "Change something". Apply changes,
    check and review again until they approve.

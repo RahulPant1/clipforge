@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
 from ..create import poses
-from ..social import medium_article, newsletter_week, release_watch, showcase
+from ..social import medium_article, newsletter_week, poster_design, release_watch, showcase
 from .deps import SAFE_NAME, Services
 
 
@@ -46,6 +46,7 @@ class ItemPatch(BaseModel):
     reaction: str | None = None
     prop: str | None = None
     pose: str | None = None
+    poster_host: str | None = None
     headline: str | None = None
 
 
@@ -119,10 +120,44 @@ def router(s: Services) -> APIRouter:
             raise HTTPException(404, "not found")
         return FileResponse(path, headers={"Cache-Control": "no-cache"})
 
+    @router.get("/api/release-watch/{ident}/design")
+    def design(ident: str) -> dict:
+        entry = entry_of(ident)
+        if not entry["ok"]:
+            raise HTTPException(400, "Fix the draft before choosing a design.")
+        choices, palette = poster_design.recommendations(release_watch, entry["item"])
+        return {"choices": choices, "palette": palette, "palettes": poster_design.PALETTES,
+                "design": entry.get("design")}
+
+    @router.post("/api/release-watch/{ident}/design/preview")
+    def design_preview(ident: str, layout: str = "auto", palette: str = "auto") -> dict:
+        entry_of(ident)
+        try:
+            return {"pages": poster_design.preview(release_watch, ident, {"layout": layout, "palette": palette})}
+        except (ValueError, KeyError, OSError) as error:
+            raise HTTPException(400, str(error)) from None
+
+    @router.put("/api/release-watch/{ident}/design")
+    def save_design(ident: str, layout: str = "auto", palette: str = "auto") -> dict:
+        entry = entry_of(ident)
+        if not entry["ok"]:
+            raise HTTPException(400, "Fix the draft before choosing a design.")
+        try:
+            return poster_design.save(release_watch, entry, {"layout": layout, "palette": palette})
+        except (ValueError, KeyError, OSError) as error:
+            raise HTTPException(400, str(error)) from None
+
     @router.post("/api/release-watch/{ident}/render")
     def render(ident: str) -> dict:
-        entry_of(ident)
-        return s.gpu_work(lambda: release_watch.render(ident))  # the host's face: LivePortrait on the GPU
+        entry = entry_of(ident)
+        design_changed = (entry["status"] == "rendered" and
+                          entry.get("design") != entry.get("rendered_design"))
+        def work() -> dict:
+            try:
+                return release_watch.render(ident, make_faces=not design_changed)
+            except ValueError as error:
+                raise HTTPException(400, str(error)) from None
+        return s.gpu_work(work)
 
     @router.patch("/api/release-watch/{ident}")
     def patch_item(ident: str, body: ItemPatch) -> dict:
@@ -133,7 +168,9 @@ def router(s: Services) -> APIRouter:
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
         # a new face or pose: LivePortrait, so redraw under the GPU lock
-        if (patch.get("reaction") or patch.get("pose") is not None) and entry["files"]:
+        new_look = (patch.get("reaction") or patch.get("pose") is not None
+                    or patch.get("poster_host") is not None)
+        if new_look and entry["files"]:
             return s.gpu_work(lambda: release_watch.render(ident))
         return edited
 

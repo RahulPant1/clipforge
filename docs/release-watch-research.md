@@ -242,9 +242,30 @@ common cards (8, 12, 16, 24, 48 GB) it fits:
 - The hype check is honest. Say what the maker only claims, what independent results exist (only if an official page
   links them), and what is missing (price, weights, availability).
 
+**The poster block (optional, `poster`).** Your pick for the designed cover, plus the facts it needs. The app
+recommends this layout first in Poster design (the user can still change it). Each fact row has `source` + a
+verbatim `evidence` quote, and every number it shows must be in that quote.
+```json
+"poster": {"layout": "comparison", "hero": 1, "takeaway": "One short so-what line (≤ 90)",
+           "compare": {"label": "What is compared (≤ 40)",
+                       "before": {"label": "≤ 30", "value": "≤ 12", "source": 0, "evidence": "verbatim quote"},
+                       "after":  {"label": "≤ 30", "value": "≤ 12", "source": 0, "evidence": "verbatim quote"}},
+           "timeline": [{"year": "2024", "text": "≤ 60", "source": 0, "evidence": "verbatim quote"}]}
+```
+- `layout`: number, comparison, hardware, diagram, impact, timeline, quiz, bulletin, field or comic. Pick the one
+  that makes the single most surprising fact readable at a glance; leave it out to let the app choose.
+- `hero` (Release Watch): the index of the stat for Big Number. Without it the stat the headline names is used,
+  else the first one. Pick the surprising stat, not just the size.
+- `takeaway`: the line under the big number ("so what?"); numbers must be in some quote.
+- `compare` unlocks Before and After (old vs new, total vs active, price before vs after). `timeline` (2-4 rows, in
+  year order) unlocks Timeline. Only add them when an official page gives both sides or every date.
+
 ## The host: GPU Uncle
 
 Same character every day; his face and what he holds change with the news. Write his lines in his voice:
+- **Language: plain English, everywhere.** Headline, quote, asides, the exchange and the caption are English, never
+  romanized Hindi (no "ab", "hai", "kya", "yaar"). `--check` refuses an item with Hinglish in it. (Daily Dose is the
+  Hinglish series; Release Watch is not.)
 - **Who he is:** a funny but technically sharp retired hardware uncle who has seen every "revolutionary" launch. He
   explains how things work and distrusts marketing.
 - **Running joke:** he is always worried about running out of GPU memory and about his one laptop.

@@ -17,6 +17,11 @@ python -m app.social.daily_dose --sources   # approved sources
 Stop on `post_waiting` (something is drawn or queued but not posted) or `done_today`, unless the user says go ahead.
 If the cast is empty, tell the user to pick it in Social → Daily Dose → Series settings first.
 
+The requested daily **scan only** is standing permission to research through either queue status.
+Report the status, leave the queue alone, and stop after the numbered shortlist. For ordinary drafting
+keep the queue gate above. Read the previous seven reports in backend/data/daily_dose/scans when available.
+Skip repeated stories and inbox items unless a genuinely different development changes the payoff.
+
 ## 2. Sweep the day, then let the user pick
 
 **Focus keywords first.** The user can name a few subjects: words after the command (`/daily-dose ISRO, Kohli`,
@@ -25,6 +30,26 @@ both. Search each keyword for today and yesterday first (news recency: the newes
 the shortlist with the best keyword stories that pass every rule below. A keyword with no fresh, citable story
 gets "nothing today" in its line. Fill the rest of the shortlist from the lane sweep. With no keywords, the
 sweep alone decides.
+
+**Search all five channel themes after focus keywords.** Read the search phrases and starting desks
+from `--sources` on every run. Combine them with place names, using Hindi and English and regional terms
+where useful. Include a smaller city or rural district and rotate states across reports. If a feed fails,
+try its section or search the approved publisher directly. Verify on an individual article or official record.
+
+| Theme | What earns a place |
+|---|---|
+| India Ka Jugaad | An everyday constraint and an ingenious workaround you can show in one frame |
+| Yeh Bhi Hota Hai? | An improbable incident with a checkable detail, like a GPS heart traced on foot |
+| Sarkari Twist | A rule or procedure with an unexpected real consequence. Verify its status and who it affects |
+| Mohalle Ki Breaking News | A neighbourhood detail that makes the location essential to the story |
+| Desi Logic | A recognisable habit with a specific twist, like a cinema audience doing the dubbing |
+
+Themes describe why someone would share it. Lanes describe where to search. Formats describe how to tell it.
+One search can cover multiple lanes and themes. Label each pick with one primary theme. Reject candidates
+that fit none. Among verified stories that pass the three checks below, rank by the strongest surprising
+detail, visual potential and story-specific payoff. Break ties in favour of fresher stories, themes and
+regions missing from recent reports. Never force one pick per theme. Give a compact coverage line listing
+any themes without a qualifying lead. Keep the numbered shortlist to four total.
 
 Look at **today and yesterday** (history: today's date in past years). Sweep every lane, every run:
 
@@ -41,10 +66,21 @@ Look at **today and yesterday** (history: today's date in past years). Sweep eve
 | `history` | on this day in India | Wikipedia "On this day" as a lead, then confirm the fact |
 | `offbeat` | jugaad, a clever invention, a strange-but-true record | news outlets |
 
-Lead with fresh developments that affect people's lives. For a shortlist or batch, use a majority of current
-stories when the evidence supports it. Mix politics or policy with other lanes such as local, money, science,
-sports or offbeat. Put a strong current-affairs option first. Offer at most one celebrity or birthday-led story
-in a shortlist, and use it only if the verified detail can carry the post. If a lane has no solid story, say so.
+### #someofithappensonlyinindia
+
+Exclude birthdays, anniversaries, commemorations and generic calendar events. Pass on routine launches,
+results, openings and celebrity updates. Look for a specific Indian scene with an unexpected turn, even
+in policy or sports. Search smaller cities and different states, using regional phrases as leads.
+A story must survive removing the famous name and the date. Check all three before shortlisting:
+
+- What did you expect, and what actually happened? Verify the twist on an approved article page.
+- What could a character draw or act out in one frame? Think of a specific object or interaction.
+- Can the cast land a short Hinglish line that would make no sense on an unrelated story?
+
+Prefer fresh, geographically varied stories. Show publication and actual event dates separately when
+different. Label jokes as original ideas, never as quotes. Include a source link, format and hook for each
+pick. Give one line per lane even when nothing qualifies. Up to four picks, zero is fine. Never fill slots
+with stale viral clips, generic news or invented details.
 
 For politics, make the hook the decision, result, or practical consequence. Give the event date when it matters.
 Distinguish a proposal, an announcement, a decision and a rule taking effect. Attribute disputed claims and use
@@ -70,9 +106,8 @@ Show the user one line per keyword, then one per lane (what you found or "nothin
 one AskUserQuestion with up to 4 options, best first, marked "(Recommended)", each with format, lanes and a
 one-line pitch; Codex: a numbered list with your recommendation, then wait).
 
-**Leads to scan first** (`--sources` lists them): NDTV Offbeat, News18 Viral, the Times of India RSS directory (odd
-news, city feeds), India Today trending, PIB's RSS and Google Trends India. A feed item is a lead: open the article
-and quote one sentence from it (or better, from the official body it mentions).
+Use the current `--sources` output for lead URLs and fallbacks. A lead or search result alone cannot
+support a fact. For Sarkari Twist prefer the actual circular, order or official release.
 
 **Satire is never a source.** The Fauxy, OpIndia's satire section, Faking News and The UnReal Times publish invented
 news; the checker refuses them. Don't copy or retell their jokes either (they are the writers' own work, and much of
@@ -106,6 +141,15 @@ python -m app.social.daily_dose --review data/daily_dose/inbox/<id>.json   # sho
 
 On `pick_another_story`, go back to the shortlist instead. Show the review (it ends with your appeal verdict) and
 ask "Approve" / "Change something"; apply changes, check, review the appeal and `--review` again until they approve.
+
+**Look of the post.** Then run `python -m app.social.daily_dose --layouts data/daily_dose/inbox/<id>.json`: it lists
+the cover layouts this item's material fits (best first, Classic always) and whether one image is possible. Ask with
+one AskUserQuestion (up to 4 options: the first 3 layouts it lists, "(Recommended)" on the first, and Classic), and
+when it says a single image is possible, a second question: "One image" (the story page carries the heading, no
+cover) or "Cover + page". Save the answers in the item's `poster` block (`"layout": "<id>"`, `"single": true`) and
+run `--check` again. Generate pages draws with that pick; Poster design → Compare layouts in the app can still change
+it before drawing.
+
 Then say it is waiting in Social → Daily Dose. The inbox item is the only file you write.
 
 **Several options at once** (when the user asks for options, e.g. "stories from the last 15 days"): write each as
@@ -114,3 +158,11 @@ the user reads them all in Social → Daily Dose, where each option shows its sc
 with the character's picture), can swap or remove a character and edit a line, and is **Confirm**ed
 before **Generate pages** draws it. Only a confirmed story is drawn; unconfirmed options stay for the next days or
 are skipped. Stories older than 15 days are left out unless the format is about the past (Aaj Ke Din).
+
+## Local scheduled scan
+
+The user timer `clipforge-daily-dose.timer` starts `scripts/daily-dose-scan.sh` at 08:00 IST,
+catching up when the WSL user manager resumes. Reports go to `backend/data/daily_dose/scans/YYYY-MM-DD.md`.
+One read-only Codex CLI run uses the signed-in account and live web search. A nonempty report prevents a
+repeat that day. Check failures with `journalctl --user -u clipforge-daily-dose.service`.
+Pause with `systemctl --user disable --now clipforge-daily-dose.timer`.

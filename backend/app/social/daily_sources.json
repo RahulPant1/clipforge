@@ -339,6 +339,7 @@
   },
   {
    "name": "India Today RSS (trending)",
+   "page": "https://www.indiatoday.in/trending-news",
    "lane": "trending",
    "url": "https://www.indiatoday.in/rss/1206551"
   },
@@ -351,6 +352,31 @@
    "name": "Google Trends India, daily",
    "lane": "trending",
    "url": "https://trends.google.com/trending?geo=IN"
+  },
+  {
+   "name": "Indian Express Cities",
+   "lane": "local",
+   "url": "https://indianexpress.com/section/cities/"
+  },
+  {
+   "name": "Hindustan Times Cities",
+   "lane": "local",
+   "url": "https://www.hindustantimes.com/cities/"
+  },
+  {
+   "name": "Indian Express Trends Desk",
+   "lane": "trending",
+   "url": "https://indianexpress.com/agency/trends-desk/"
+  },
+  {
+   "name": "Aaj Tak Trending",
+   "lane": "trending",
+   "url": "https://www.aajtak.in/trending"
+  },
+  {
+   "name": "PIB releases",
+   "lane": "politics",
+   "url": "https://www.pib.gov.in/allRel.aspx"
   }
  ],
  "never": {
@@ -362,5 +388,52 @@
    "fakingnews.firstpost.com/",
    "unrealtimes.com/"
   ]
- }
+ },
+ "themes": [
+  {
+   "name": "India Ka Jugaad",
+   "angle": "An everyday problem solved with an unexpected tool or trick.",
+   "search": "low-cost fix, repurposed, देसी जुगाड़, कबाड़ से",
+   "leads": [
+    "Indian Express Cities",
+    "Aaj Tak Trending"
+   ]
+  },
+  {
+   "name": "Yeh Bhi Hota Hai?",
+   "angle": "An unlikely incident with a detail readers can verify.",
+   "search": "unusual contest, unlikely record, अनोखा मुकाबला",
+   "leads": [
+    "India Today RSS (trending)",
+    "Indian Express Trends Desk"
+   ]
+  },
+  {
+   "name": "Sarkari Twist",
+   "angle": "A surprising everyday consequence of paperwork or a public rule.",
+   "search": "municipal notice, unusual circular, सरकारी आदेश, नगर निगम",
+   "leads": [
+    "PIB releases",
+    "Hindustan Times Cities"
+   ]
+  },
+  {
+   "name": "Mohalle Ki Breaking News",
+   "angle": "A local story that only makes sense in that neighbourhood.",
+   "search": "market, village, local train, गली, मोहल्ला",
+   "leads": [
+    "Hindustan Times Cities",
+    "Indian Express Cities"
+   ]
+  },
+  {
+   "name": "Desi Logic",
+   "angle": "A familiar Indian habit with a funny twist.",
+   "search": "wedding, cinema, auto, UPI, बारात, परिवार",
+   "leads": [
+    "Aaj Tak Trending",
+    "Indian Express Trends Desk"
+   ]
+  }
+ ]
 }

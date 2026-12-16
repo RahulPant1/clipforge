@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
-from ..social import daily_dose, showcase
+from ..social import daily_dose, poster_design, showcase
 from .deps import SAFE_NAME, Services
 
 
@@ -94,16 +94,45 @@ def router(s: Services) -> APIRouter:
         entry = entry_of(ident)
         return {"rows": daily_dose.review(entry["item"]) if entry["item"] else []}
 
+    @router.get("/api/daily-dose/{ident}/design")
+    def design(ident: str) -> dict:
+        entry = entry_of(ident)
+        if not entry["ok"]:
+            raise HTTPException(400, "Fix the draft before choosing a design.")
+        choices, palette = poster_design.recommendations(daily_dose, entry["item"])
+        return {"choices": choices, "palette": palette, "palettes": poster_design.PALETTES,
+                "design": entry.get("design")}
+
+    @router.post("/api/daily-dose/{ident}/design/preview")
+    def design_preview(ident: str, layout: str = "auto", palette: str = "auto") -> dict:
+        entry_of(ident)
+        try:
+            return {"pages": poster_design.preview(daily_dose, ident, {"layout": layout, "palette": palette})}
+        except (ValueError, KeyError, OSError) as error:
+            raise HTTPException(400, str(error)) from None
+
+    @router.put("/api/daily-dose/{ident}/design")
+    def save_design(ident: str, layout: str = "auto", palette: str = "auto") -> dict:
+        entry = entry_of(ident)
+        if not entry["ok"]:
+            raise HTTPException(400, "Fix the draft before choosing a design.")
+        try:
+            return poster_design.save(daily_dose, entry, {"layout": layout, "palette": palette})
+        except (ValueError, KeyError, OSError) as error:
+            raise HTTPException(400, str(error)) from None
+
     @router.post("/api/daily-dose/{ident}/render")
     def render(ident: str) -> dict:
-        entry_of(ident)
+        entry = entry_of(ident)
+        design_changed = (entry["status"] == "rendered" and
+                          entry.get("design") != entry.get("rendered_design"))
 
         def work() -> dict:
             try:
-                return daily_dose.render(ident)
+                return daily_dose.render(ident, make_faces=not design_changed)
             except ValueError as e:
                 raise HTTPException(400, str(e)) from None
-        return s.gpu_work(work)  # the cast's faces: LivePortrait on the GPU
+        return s.gpu_work(work)  # serialize page exports; initial generation can use LivePortrait
 
     @router.post("/api/daily-dose/{ident}/editorial-review")
     def editorial_review(ident: str) -> dict:

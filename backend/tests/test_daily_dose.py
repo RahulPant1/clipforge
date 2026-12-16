@@ -360,3 +360,82 @@ def test_a_hindi_punchline_is_drawn_in_a_devanagari_font_and_checked_like_any_li
     assert errors(item) == {}
     item["panels"][0]["lines"][0]["line"] = "यह तो हत्या का मामला है"
     assert "topic" in errors(item)  # off-limits in Hindi too
+
+
+def test_quiz_design_keeps_question_and_reveal_pages(tmp_path):
+    from PIL import Image
+
+    item = make_item("sach_jhooth")
+    item["panels"] = [item["panels"][0]]
+    item["panels"][0].update(claim="Did the lander touch down?", answer=True)
+    title, choices = dd.design_content(item)
+    assert title == item["heading"]
+    assert choices == {"quiz": ("", ["Did the lander touch down?"])}
+    face = Image.new("RGBA", (280, 360), "#CC8844")
+    pages = dd.render_pages(item, face, [[face]], dd.date(2026, 12, 10), tmp_path,
+                            design={"layout": "quiz", "palette": "paper"})
+    assert pages == ["page_1.png", "page_2.png", "page_3.png"]
+    with Image.open(tmp_path / pages[0]) as cover:
+        assert cover.size == (1080, 1350)
+
+
+@pytest.mark.parametrize("layout", ["comic_splash", "whiteboard"])
+def test_illustrated_steps_and_two_speakers(tmp_path, layout):
+    story = panel(steps=["Read the time on the screen."] * 4)
+    story["lines"].append({"who": "nani", "line": "Chai bhi ready hai!"})
+    item = make_item("samjhao", [story])
+    first = Image.new("RGBA", (280, 360), "#CC8844")
+    second = Image.new("RGBA", (280, 360), "#442288")
+    pages = dd.render_pages(item, first, [[first, second]], dd.date(2026, 12, 10), tmp_path,
+                            design={"layout": layout, "palette": "original"})
+    with Image.open(tmp_path / pages[1]) as slide:
+        assert slide.getpixel((830, 420)) == (204, 136, 68)
+        assert slide.getpixel((240, 1100)) == (68, 34, 136)
+
+
+def test_channel_themes_and_discovery_sources():
+    names = {theme["name"] for theme in dd.cadence()["themes"]}
+    assert names == {"India Ka Jugaad", "Yeh Bhi Hota Hai?", "Sarkari Twist",
+                     "Mohalle Ki Breaking News", "Desi Logic"}
+    desks = {lead["name"]: lead for lead in dd.leads()}
+    for theme in dd.themes():
+        assert theme["search"] and theme["leads"]
+        for name in theme["leads"]:
+            lead = desks[name]
+            assert dd.publisher(lead.get("page", lead["url"]))
+        item = make_item(theme=theme["name"])
+        assert not errors(item)
+        assert theme["name"] in dd.review_text(item)
+    assert "theme" in errors(make_item(theme="Birthdays"))
+    assert not errors(make_item())
+
+
+@pytest.mark.parametrize("design", [None, {"layout": "bulletin", "palette": "paper"},
+                                    {"layout": "marquee", "palette": "original"}])
+def test_single_image_post(tmp_path, design):
+    """poster.single on a one-page news post: one image with the heading, no cover, whatever the layout."""
+    item = make_item("trending", [panel()])
+    item["poster"] = {"single": True}
+    assert errors(item) == {}
+    face = Image.new("RGBA", (280, 360), "#CC8844")
+    pages = dd.render_pages(item, face, [[face]], dd.date(2026, 12, 10), tmp_path, design=design)
+    assert pages == ["page_1.png"]
+    with Image.open(tmp_path / pages[0]) as page:
+        assert page.size == (1080, 1350)
+    quiz = make_item("sach_jhooth")
+    quiz["poster"] = {"single": True}
+    assert not dd.single_image(quiz)
+
+
+def test_layout_picked_while_writing_is_used_on_first_draw():
+    from app.social import poster_design
+
+    item = make_item("trending", [panel()])
+    item["poster"] = {"layout": "marquee"}
+    module = dd.daily_dose_module()
+    assert poster_design.selected(module, {"item": item}, None)["layout"] == "marquee"
+    assert poster_design.selected(module, {"item": item, "rendered_design": {"layout": "classic"}}, None) is None
+    item["poster"] = {"layout": "classic"}
+    assert poster_design.selected(module, {"item": item}, None) is None
+    item["poster"] = {"layout": "nope"}
+    assert "poster.layout" in errors(item)

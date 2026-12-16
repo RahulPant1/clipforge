@@ -33,7 +33,7 @@ from ..config import settings
 from ..create import poses
 from ..files import atomic_output
 from ..pipeline import fonts
-from . import showcase
+from . import comic_posters, poster_design, showcase
 
 W, H, M = 1080, 1350, 40
 SOURCES = Path(__file__).resolve().parent / "release_sources.json"
@@ -282,6 +282,26 @@ def _days_ago(record: dict) -> int:
     return (date.today() - _posted_day(record)).days
 
 
+# Release Watch is written in English (GPU Uncle's lines too). Two or more of these in one field = romanized Hindi.
+HINGLISH = {"hai", "hain", "kya", "nahi", "nahin", "bhai", "yaar", "toh", "bhi", "abhi", "kar", "karta", "karti",
+            "karo", "raha", "rahi", "mera", "meri", "mujhe", "aur", "pehle", "ab", "ki", "ka", "ke", "ko", "se", "mein",
+            "chalayega", "accha", "matlab", "wala", "wali", "kursi", "nazar", "diya", "lekin", "sab", "kuch"}
+SKIP_TEXT = {"sources", "evidence", "url", "id", "released", "researched_at", "researched_by", "maker", "title"}
+
+
+def _written(value, field=""):
+    """(field, text) for every line the reader sees; quotes from sources and names are left out."""
+    if isinstance(value, str):
+        yield field, value
+    elif isinstance(value, dict):
+        for key, inner in value.items():
+            if key not in SKIP_TEXT:
+                yield from _written(inner, f"{field}.{key}" if field else key)
+    elif isinstance(value, list):
+        for k, inner in enumerate(value):
+            yield from _written(inner, f"{field}[{k}]")
+
+
 def check(item: dict, covered: dict[str, str] | None = None, history: list[dict] | None = None) -> list[dict]:
     """Problems with an item: [{level: error|warning, field, message}]. Errors block drawing. covered = other inbox
     items' titles; history = everything posted (a repeat of either is an error)."""
@@ -459,6 +479,12 @@ def check(item: dict, covered: dict[str, str] | None = None, history: list[dict]
             problems.append({"level": "warning", "field": "maker", "message":
                              f"{record.get('maker')} was posted {_days_ago(record)} day(s) ago: vary the maker "
                              "if another story is as good"})
+    problems += poster_design.check_poster(item, poster_design.quotes(item), unsupported)
+    for field, value in _written(item):
+        words = set(re.findall(r"[a-z]+", value.casefold())) & HINGLISH
+        if len(words) >= 2:
+            problems.append({"level": "error", "field": field, "message":
+                             f"write it in English, not romanized Hindi ({', '.join(sorted(words))})"})
     return problems
 
 
@@ -1308,17 +1334,55 @@ def _exchange_page(item: dict, talk: list[dict], faces: list[Image.Image], episo
     return img
 
 
+def _poster_gpu(item):
+    local = item["local"]
+    need = need_gb(local)
+    if need is None:
+        return None
+    basis = "Maker’s figure" if local.get("vram_gb") else f"Estimate at {local['bits']}-bit"
+    return f"{need} GB", [basis, local["text"]]
+
+
+def design_content(item):
+    return poster_design.content("release-watch", item, _poster_gpu(item))
+
+
 def render_pages(item: dict, host: Image.Image, episode: int, day: date, out_dir: Path,
-                 info: dict | None = None, exchange: list[Image.Image] | None = None) -> list[str]:
+                 info: dict | None = None, exchange: list[Image.Image] | None = None,
+                 *, detail_hosts: list[Image.Image] | None = None, design: dict | None = None,
+                 summary_host: Image.Image | None = None) -> list[str]:
     info = info or series()
     details = item.get("pages") or []
     talk = item.get("exchange") if exchange else None
-    total = 1 + len(details) + (1 if talk else 0)
-    pages = [_one_pager(item, host, episode, day, info)]
-    pages += [_detail_page(item, page, host, episode, day, info, k, total)
-              for k, page in enumerate(details, 2)]
-    if talk:
-        pages.append(_exchange_page(item, talk, exchange, episode, day, info, total, total))
+    total = 1 + len(details) + (1 if talk else 0) + bool(design)
+    figures = detail_hosts if detail_hosts is not None else [host] * len(details)
+    if design:
+        painter = poster_renderer()
+        cover = poster_design.render_cover(painter, design_content, item, design, host)
+        detail = details[0] if details else {}
+        cards = [(f"Fact {i}", point["text"]) for i, point in enumerate(detail.get("points", []), 1)]
+        clever = (item.get("clever") or {}).get("text")
+        layout = design["layout"]
+        if layout not in ("whiteboard", "diagram") and clever:
+            cards.insert(0, ("The clever bit", clever))
+        if layout not in ("comic_splash", "impact", "bulletin", "marquee", "scrapbook", "front_page"):
+            cards.insert(0, ("Why care?", item["why"]))
+        speech = detail.get("aside")
+        if not speech and cards and not cards[0][0].startswith("Fact "):
+            speech = cards.pop(0)[1]
+        second = comic_posters.page(
+            painter, design, item["title"], detail.get("title") or "At a glance",
+            summary_host or host, role=1, cards=cards, stats=item["stats"], local=item["local"],
+            hype=item["hype_check"], info=info, speech=speech or info.get("signature", ""),
+            diagram=(item.get("clever") or {}).get("diagram") if layout == "comic_splash" else None,
+            sources=item["sources"], page_label="2 / 2")
+        pages = [cover, second]
+    else:
+        pages = [_one_pager(item, host, episode, day, info)]
+        pages += [_detail_page(item, page, figure, episode, day, info, k, total)
+                  for k, (page, figure) in enumerate(zip(details, figures, strict=True), 2)]
+        if talk:
+            pages.append(_exchange_page(item, talk, exchange, episode, day, info, total, total))
     out_dir.mkdir(parents=True, exist_ok=True)
     names = []
     for k, picture in enumerate(pages, 1):
@@ -1332,13 +1396,21 @@ def render_pages(item: dict, host: Image.Image, episode: int, day: date, out_dir
     return names
 
 
-def caption(item: dict, info: dict | None = None) -> str:
+def caption(item: dict, info: dict | None = None, *, compact=False) -> str:
     info = info or series()
     local = item["local"]
     test = carousel.clean(info.get("gpu_test") or "GPU check")
     lines = [item["caption"]["hook"], item["caption"]["body"], f"{test}: {gpu_summary(local)} {local['text']}",
              "Sources:\n" + "\n".join(f"{publisher_of(s['url'])}: {s['url']}" for s in item["sources"]),
              carousel.clean(info.get("tagline", ""))]
+    if compact:
+        extra = []
+        for section in (item.get("pages") or [])[1:]:
+            extra.append("\n".join([section["title"], *("• " + p["text"] for p in section["points"]),
+                                    section.get("aside") or ""]).strip())
+        if item.get("exchange"):
+            extra.append("\n".join(f"{turn['who']}: {turn['line']}" for turn in item["exchange"]))
+        lines[2:2] = extra
     body = "\n\n".join(line for line in lines if line)
     inline = {tag.lower() for tag in re.findall(r"#\w+", body)}
     tags = [t for t in norm_tags(item["caption"].get("hashtags"), 30) if t.lower() not in inline]
@@ -1366,15 +1438,53 @@ def pose(item: dict) -> str:
     return POSE_FOR.get(reaction(item), "thumbs_up")
 
 
+def _detail_poses(pages: list[dict], available: set[str], cover: str) -> list[str | None]:
+    used = {cover}
+    chosen = []
+    for page in pages:
+        title = page["title"].casefold()
+        if re.search(r"\b(scores?|benchmarks?|numbers?|results?|prices?|costs?|speed|performance)\b", title):
+            options = ("pointing", "holding_card", "thinking")
+        elif re.search(r"\b(use|uses|using|workflow|build|start|try|examples?|applications?)\b", title):
+            options = ("holding_card", "thinking", "pointing")
+        else:
+            options = ("thinking", "holding_card", "pointing")
+        saved = [name for name in options if name in available]
+        name = next((name for name in saved if name not in used), saved[0] if saved else None)
+        chosen.append(name)
+        if name:
+            used.add(name)
+    return chosen
+
+
+def release_watch_module():
+    import sys
+
+    return sys.modules[__name__]
+
+
+def poster_renderer():
+    import sys
+
+    return sys.modules[__name__]
+
+
 def render(ident: str, make_faces: bool = True) -> dict:
+    return _render(ident, make_faces)
+
+
+def _render(ident: str, make_faces: bool, preview=None, selection=None) -> dict:
     """Draw an item's pages + caption (LivePortrait face when make_faces and installed). Status → rendered."""
     entry = get(ident)
     if not entry["ok"]:
         raise ValueError("Fix the item first: " + "; ".join(f"{p['field']}: {p['message']}" for p in entry["problems"]
                                                             if p["level"] == "error"))
-    if entry["status"] == "published":
+    if preview is None and entry["status"] == "published":
         raise ValueError("Already posted")
+    design = poster_design.selected(release_watch_module(), entry, selection)
     info = series()
+    if entry["item"].get("poster_host"):
+        info = {**info, "host": entry["item"]["poster_host"]}
     showcase.host_member(info["host"])
     chosen = pose(entry["item"])
     host, _ = showcase.host_image(info["host"], REACTIONS[reaction(entry["item"])], make=make_faces,
@@ -1383,12 +1493,35 @@ def render(ident: str, make_faces: bool = True) -> dict:
         state = _state()["items"]
         episode = entry.get("episode") or 1 + max((s.get("episode") or 0 for s in state.values()), default=0)
     day = _date(entry.get("rendered_on")) or date.today()
-    cast_faces = exchange_faces(entry["item"], info, host, make_faces)
-    files = render_pages(entry["item"], host, episode, day, post_dir(ident), info, cast_faces)
-    words = caption(entry["item"], info)
+    item = entry["item"]
+    cast_faces = None if design else exchange_faces(item, info, host, make_faces)
+    detail_hosts = None
+    summary_host = None
+    if (item.get("pages") or design) and not item.get("pose"):
+        available = {name for name in poses.POSES if poses.path(info["host"], name).is_file()}
+        figures = {None: host, chosen: host}
+        detail_hosts = []
+        pages_for_poses = item.get("pages") or []
+        if design:
+            pages_for_poses = pages_for_poses[:1] or [{"title": "Key numbers"}]
+        for name in _detail_poses(pages_for_poses, available, chosen):
+            if name not in figures:
+                figures[name] = showcase.host_image(info["host"], REACTIONS[reaction(item)], make=False, pose=name)[0]
+            detail_hosts.append(figures[name])
+        if design:
+            summary_host = detail_hosts[0]
+    words = caption(item, info, compact=bool(design))
+    if design and len(words) > 2200:
+        raise ValueError("Extra sections exceed the caption limit. Shorten the draft or choose Classic.")
+    files = render_pages(item, host, episode, day, preview or post_dir(ident), info, cast_faces,
+                         detail_hosts=detail_hosts, design=design, summary_host=summary_host)
+    if preview is not None:
+        return {"files": files}
     with atomic_output(post_dir(ident) / "caption.txt") as staged:
         staged.write_text(words + "\n", encoding="utf-8")
-    _store(ident, status="rendered", episode=episode, rendered_on=day.isoformat(), files=files, caption=words,
+    saved_design = entry.get("design") or design
+    _store(ident, status="rendered", design=saved_design, rendered_design=saved_design, poster_used=design,
+           episode=episode, rendered_on=day.isoformat(), files=files, caption=words,
            version=int(entry.get("version") or 0) + 1)
     return get(ident)
 
@@ -1400,11 +1533,18 @@ def edit(ident: str, patch: dict) -> dict:
     item = entry["item"]
     if item is None:
         raise ValueError("The inbox file is not valid JSON")
-    words = {key: patch[key] for key in ("headline", "quote", "why", "hype", "hook", "body", "reaction", "prop", "pose")
-             if patch.get(key) is not None}
+    editable = ("headline", "quote", "why", "hype", "hook", "body", "reaction", "prop", "pose", "poster_host")
+    words = {key: patch[key] for key in editable if patch.get(key) is not None}
     if words:
         changed = json.loads(json.dumps(item))
         changed.update({k: words[k] for k in ("headline", "quote", "why", "reaction") if k in words})
+        if "poster_host" in words:
+            host_id = words["poster_host"]
+            if host_id and host_id not in {host["id"] for host in showcase.host_choices()}:
+                raise ValueError("Choose a saved design character.")
+            changed["poster_host"] = host_id or None
+            if host_id != item.get("poster_host"):
+                changed["pose"] = None
         if "prop" in words:
             changed["prop"] = words["prop"] or None  # "" = none
         if "pose" in words:
@@ -1431,6 +1571,8 @@ def edit(ident: str, patch: dict) -> dict:
         fields["url"] = str(patch["url"] or "").strip()[:500]
         if fields["url"] and entry["files"]:
             fields["status"] = "published"
+    if fields.get("status") == "published" and entry.get("design") != entry.get("rendered_design"):
+        raise ValueError("Draw the pages with the saved design first")
     if fields.get("status") == "published" and entry["status"] != "published":
         fields["published_at"] = round(time.time())
     if fields:

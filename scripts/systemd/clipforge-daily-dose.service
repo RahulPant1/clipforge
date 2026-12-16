@@ -1,0 +1,8 @@
+[Unit]
+Description=ClipForge Daily Dose: research shortlist, then 2-3 checked draft options in the inbox
+[Service]
+Type=oneshot
+ExecStart=/bin/bash %h/clipforge/scripts/daily-dose-scan.sh
+ExecStart=/bin/bash %h/clipforge/scripts/social-auto-draft.sh daily-dose
+TimeoutStartSec=60min
+UMask=0077

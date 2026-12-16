@@ -64,7 +64,7 @@ def save(item) -> None:
 
 
 @pytest.fixture
-def host(monkeypatch):
+def host(monkeypatch, tmp_path):
     """A drawn stand-in host (tests have no design sheets and never run LivePortrait); records the faces asked for."""
     figure = Image.new("RGBA", (400, 500), (0, 0, 0, 0))
     figure.paste((230, 120, 60, 255), (100, 100, 300, 500))
@@ -76,7 +76,16 @@ def host(monkeypatch):
 
     monkeypatch.setattr(showcase, "host_member", lambda ident: SimpleNamespace(id=ident, name="GPU Uncle", design=True))
     monkeypatch.setattr(showcase, "host_image", image)
+    monkeypatch.setattr(release_watch.poses, "path", lambda ident, name: tmp_path / f"{ident}-{name}.png")
     return asked
+
+
+def test_detail_poses_use_saved_art_that_matches_each_page():
+    pages = [{"title": "How it scores"}, {"title": "How you can use it"}, {"title": "The trade-off"}]
+    assert release_watch._detail_poses(pages, {"pointing", "holding_card", "thinking"}, "thumbs_up") == [
+        "pointing", "holding_card", "thinking",
+    ]
+    assert release_watch._detail_poses(pages, set(), "thumbs_up") == [None, None, None]
 
 
 @pytest.fixture(autouse=True)
@@ -458,3 +467,113 @@ def test_a_backlog_entry_is_found_by_id_model_name_or_maker(host, capsys):
     assert release_watch.find_candidates("gpt-9 turbo") == [] and release_watch.find_candidates("") == []
     assert release_watch.main(["--find", "Molmo 3"]) == 0
     assert "match: 1" in capsys.readouterr().out
+
+
+def test_poster_preview_and_selection_keep_review_and_caption(host):
+    from app.social import poster_design
+
+    item = make_item()
+    save(item)
+    ident = item["id"]
+    initial = release_watch.get(ident)
+    selection = {"layout": "diagram", "palette": "night"}
+    pages = poster_design.preview(release_watch, ident, selection)
+    assert len(pages) == 2
+    assert release_watch.get(ident) == initial
+    assert not release_watch.post_dir(ident).exists()
+
+    poster_design.save(release_watch, initial, selection)
+    entry = release_watch.render(ident, make_faces=False)
+    assert entry["design"] == entry["rendered_design"] == selection
+    assert entry["review"] == initial["review"]
+    assert entry["caption"] == release_watch.caption(item)
+    assert len(entry["files"]) == 2
+    with pytest.raises(ValueError, match="different source material"):
+        poster_design.resolve(release_watch, item, {"layout": "comparison"})
+
+
+def test_poster_block_is_checked_and_unlocks_layouts():
+    from app.social import poster_design
+
+    quote = "Number of Parameters: 35B with 3B activated"
+    item = make_item()
+    item["poster"] = {"layout": "comparison", "hero": 0, "takeaway": "Only 3B of 35B work at once",
+                      "compare": {"label": "Parameters",
+                                  "before": {"label": "Total", "value": "35B", "source": 0, "evidence": quote},
+                                  "after": {"label": "Working", "value": "3B", "source": 0, "evidence": quote}},
+                      "timeline": [{"year": "2025", "text": "First version", "source": 0,
+                                    "evidence": "released in 2025"},
+                                   {"year": "2026", "text": "Second version", "source": 0, "evidence": "out in 2026"}]}
+    assert not [p for p in release_watch.check(item) if p["field"].startswith("poster")]
+    _, choices = release_watch.design_content(item)
+    assert next(iter(choices)) == "comparison" and "timeline" in choices
+    assert poster_design.options(choices, ["comparison"] * 3)[0]["id"] == "comparison"  # the writer's pick stays first
+
+    item["poster"]["compare"]["after"]["value"] = "4B"
+    item["poster"]["takeaway"] = "Runs 99x faster"
+    item["poster"]["timeline"].reverse()
+    item["poster"]["layout"] = "poster"
+    fields = {p["field"] for p in release_watch.check(item) if p["level"] == "error"}
+    assert {"poster.compare.after", "poster.takeaway", "poster.timeline", "poster.layout"} <= fields
+
+
+def test_every_layout_draws_and_fits(host):
+    from app.social import poster_design
+
+    quote = "Number of Parameters: 35B with 3B activated"
+    item = make_item()
+    item["poster"] = {"compare": {"before": {"label": "Total", "value": "35B", "source": 0, "evidence": quote},
+                                  "after": {"label": "Working", "value": "3B", "source": 0, "evidence": quote}},
+                      "timeline": [{"year": "2025", "text": "First version", "source": 0, "evidence": "in 2025"},
+                                   {"year": "2026", "text": "Second version", "source": 0, "evidence": "in 2026"}]}
+    _, choices = release_watch.design_content(item)
+    assert {"number", "comparison", "timeline", "diagram", "impact", "bulletin", "comic"} <= set(choices)
+    figure = release_watch.showcase.host_image("gpu-uncle", "happy", make=False)[0]
+    for layout in choices:
+        for palette in poster_design.PALETTES:
+            page = poster_design.render_cover(release_watch, release_watch.design_content, item,
+                                              {"layout": layout, "palette": palette}, figure)
+            assert page.size == (release_watch.W, release_watch.H)
+    assert poster_design.hero_stat({**item, "poster": {"hero": 2}}) is item["stats"][2]
+
+
+def test_comic_splash_moves_the_character_between_slides(host):
+    from app.social import poster_design
+
+    item = make_item()
+    save(item)
+    initial = release_watch.get(item["id"])
+    choice = {"layout": "comic_splash", "palette": "original"}
+    poster_design.save(release_watch, initial, choice)
+    drawn = release_watch.render(item["id"], make_faces=False)
+    assert drawn["design"] == drawn["rendered_design"] == choice
+    assert drawn["review"] == initial["review"]
+    assert drawn["files"] == ["page_1.png", "page_2.png"]
+    folder = release_watch.post_dir(item["id"])
+    with Image.open(folder / "page_1.png") as cover, Image.open(folder / "page_2.png") as facts:
+        assert cover.getpixel((240, 420)) == (230, 120, 60)
+        assert facts.getpixel((830, 270)) == (230, 120, 60)
+
+
+def test_two_slides_keep_extra_sections_in_export_caption(host):
+    from app.social import poster_design
+
+    item = make_item()
+    item["pages"].append({**item["pages"][0], "title": "Extra details", "aside": "More to explore."})
+    save(item)
+    poster_design.save(release_watch, release_watch.get(item["id"]), {"layout": "lab_bench", "palette": "original"})
+    drawn = release_watch.render(item["id"], make_faces=False)
+    assert drawn["files"] == ["page_1.png", "page_2.png"]
+    assert "Extra details" in drawn["caption"] and "More to explore." in drawn["caption"]
+    assert "Extra details" not in release_watch.caption(item)
+
+
+def test_release_watch_is_written_in_english():
+    from app.social import release_watch as rw
+
+    item = {"headline": "DeepSeek ab mouse bhi chalayega?", "quote": "My GPU can finally breathe!",
+            "pages": [{"aside": "Kursi abhi bhi meri hai."}], "sources": [{"evidence": "ab hai kya"}],
+            "maker": "Ka Se Labs"}
+    fields = {field for field, text in rw._written(item)
+              if len(set(rw.re.findall(r"[a-z]+", text.casefold())) & rw.HINGLISH) >= 2}
+    assert fields == {"headline", "pages[0].aside"}

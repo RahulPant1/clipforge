@@ -8,7 +8,8 @@ evidence (the research procedure, docs/daily-dose-research.md).
 ## Instagram appeal, built in (write to this, then check it with appeal.md)
 
 1. **Lead with the most surprising verified detail.** Find the one thing in the evidence that makes someone say
-   "arre, sach mein?". A famous name, an anniversary or a birthday alone is not a story: the specific detail is.
+   "arre, sach mein?". Exclude birthday, anniversary and generic event stories. Show the specific Indian scene,
+   a visual detail and a surprising turn. Reserve one caption hashtag for #someofithappensonlyinindia.
 2. **Name who or what it is about.** The person, place or thing the story is about is named in the heading or the
    first line, and again in the caption hook. "Chess ka naya raja" or "record wala janamdin" alone hides the story.
 3. **Page 1 gives a reason to swipe in its first line.** The heading and the first line set up a question, a
@@ -40,6 +41,7 @@ evidence (the research procedure, docs/daily-dose-research.md).
 {
   "id": "2026-12-10-chand-chai",
   "format": "scene",
+  "theme": "Yeh Bhi Hota Hai?",
   "heading": "Chand pe chai?",
   "intro": "Aaj ki dose mein ek sawaal!",
   "anchor": "<cast id, optional: who talks on the cover>",
@@ -60,6 +62,7 @@ evidence (the research procedure, docs/daily-dose-research.md).
 
 | Field | Rules |
 |---|---|
+| `theme` | For each new draft, copy the selected primary channel theme exactly from `--sources`. Keep it separate from the format and lane. |
 | `heading` | ≤ 44, the day's own heading (never the format name), Hinglish welcome |
 | `intro` | optional, ≤ 90: the cover speaker's bubble |
 | `anchor` | optional, a cast id: who talks on the cover (default: the first speaker). Counts as a character |
@@ -70,6 +73,7 @@ evidence (the research procedure, docs/daily-dose-research.md).
 | `panels[].frames` (comic) | see "Dose Comic" below |
 | `caption` | `hook` ≤ 125, `body` ≤ 600, ≤ 5 hashtags. The app adds the sources and "Characters are AI-generated." |
 | `editorial` | your own review against appeal.md, saved after `--check` prints ok (see below) |
+| `poster` | optional: your pick for the designed cover. `layout` (the user picks it after approval from `--layouts`: classic, number, comparison, quiz, timeline, impact, field, bulletin, comic, diagram, marquee, front_page, arcade, scrapbook, comic_splash, lab_bench, whiteboard, split_screen), `single` true = one image, no cover (one-page news formats only), `takeaway` ≤ 90 (the so-what line under a big number), `compare` {`label`, `before`, `after`: {`label` ≤ 30, `value` ≤ 12, `source`, `evidence`}} for Before and After, `timeline` 2-4 rows {`year`, `text` ≤ 60, `source`, `evidence`} in year order for Timeline. Every number in it must be in its own quote. Add compare/timeline only when the sources give both sides or every date |
 
 ## Dose Comic (`format: "comic"`)
 

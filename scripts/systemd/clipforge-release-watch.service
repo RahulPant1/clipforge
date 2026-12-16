@@ -1,0 +1,7 @@
+[Unit]
+Description=ClipForge Release Watch: research and one checked English draft in the inbox
+[Service]
+Type=oneshot
+ExecStart=/bin/bash %h/clipforge/scripts/social-auto-draft.sh release-watch
+TimeoutStartSec=45min
+UMask=0077

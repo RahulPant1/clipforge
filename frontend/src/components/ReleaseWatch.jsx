@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import PosterDesign from './PosterDesign.jsx'
+import { Fragment, useEffect, useState } from 'react'
 import { api } from '../api.js'
 
 // Release Watch: GPU Uncle's daily AI release one-pager (+ up to 3 detail pages). The research is done OUTSIDE the
@@ -56,31 +57,60 @@ function Cadence({ cadence }) {
 
 function Backlog({ candidates, onChanged }) {
   const [error, setError] = useState('')
+  const [openId, setOpenId] = useState(null)
+  const [copiedId, setCopiedId] = useState(null)
   const drop = (cid) => api.setReleaseWatchCandidate(cid, 'dropped').then(onChanged).catch((e) => setError(e.message))
-  const [copied, setCopied] = useState(null)
-  // Claude Code: the skill takes a backlog id (or a model name / maker) and goes straight to the draft
-  const copy = (cid) => navigator.clipboard.writeText(`/release-watch ${cid}`).then(() => setCopied(cid))
-    .catch(() => setError(`Could not copy. Type /release-watch ${cid} in Claude Code.`))
   return <details className="card" open={candidates.length > 0}><summary>Backlog · {candidates.length}</summary>
-    <p className="small muted">Releases the agent found that you did not pick yet. Next time it offers them again with
-      its new finds, highest priority score first, and asks which one to post. Drop the ones you never want. They disappear 14 days after release.
-      To post one now, <strong>Copy command</strong> and run it in Claude Code (a model name or maker works too:
-      <code>/release-watch Molmo 3</code>); the agent goes straight to writing it.</p>
+    <p className="small muted">Choose <strong>Prepare draft</strong> for a one-line command to run in Claude Code
+      (or Codex). When the draft is ready, refresh Release Watch and open it in the Inbox.</p>
     {candidates.length === 0 && <p className="muted small">Empty.</p>}
     <table className="showcase-table"><tbody>
-      {candidates.map((c) => <tr key={c.cid}>
-        <td><strong>{c.title}</strong> <span className="small muted">score {c.score} · {LANES[c.lane] || c.lane} ·
+      {candidates.map((c) => <Fragment key={c.cid}><tr>
+        <td><strong>{c.title}</strong> <span className="small muted rw-row-meta">score {c.score} · {LANES[c.lane] || c.lane} ·
           {' '}{c.maker} · released {c.released}</span>
           <div className="small">{c.pitch}</div></td>
         <td className="small"><a href={c.url} target="_blank" rel="noreferrer">official page</a></td>
         <td><div className="row-btns">
-          <button className="btn sm" title={`/release-watch ${c.cid}`} onClick={() => copy(c.cid)}>
-            {copied === c.cid ? 'Copied' : 'Copy command'}</button>
-          <button className="btn sm ghost" onClick={() => drop(c.cid)}>Drop</button></div></td>
-      </tr>)}
+          <button className="btn sm ghost" aria-expanded={openId === c.cid}
+            aria-label={`${openId === c.cid ? 'Close' : 'Prepare draft for'} ${c.title}`}
+            onClick={() => setOpenId(openId === c.cid ? null : c.cid)}>
+            {openId === c.cid ? 'Close' : 'Prepare draft'}
+          </button>
+          <button className="btn sm ghost" onClick={() => drop(c.cid)}>Drop</button>
+        </div></td>
+      </tr>
+      {openId === c.cid && <tr><td colSpan={3}>
+        <section className="form" aria-label={`${c.title} backlog details`}>
+          <h3>{c.title}</h3>
+          <p>{c.pitch}</p>
+          <p>Run this in Claude Code (or ask Codex the same). The agent reads the official page, writes the Inbox item
+            with a quote for every fact, and shows it to you for approval. A model name or a maker works too:
+            <code>/release-watch {c.title}</code>.</p>
+          <label>Command<input readOnly value={draftCommand(c)} onFocus={(e) => e.target.select()} /></label>
+          <div className="row-btns">
+            <button className="btn sm" onClick={async () => {
+              setError('')
+              try {
+                await navigator.clipboard.writeText(draftCommand(c))
+                setCopiedId(c.cid)
+              } catch {
+                setError('Could not copy. Select the command and copy it manually.')
+              }
+            }}>{copiedId === c.cid ? 'Copied' : 'Copy command'}</button>
+            <a className="btn sm ghost" href={c.url} target="_blank" rel="noreferrer">
+            Open official source
+          </a></div>
+        </section>
+      </td></tr>}
+      </Fragment>)}
     </tbody></table>
     {error && <div className="banner error">{error}</div>}
   </details>
+}
+
+// Claude Code: the skill takes a backlog id (or a model name / maker) and goes straight to the draft
+function draftCommand(candidate) {
+  return `/release-watch ${candidate.cid}`
 }
 
 function History({ history }) {
@@ -209,7 +239,7 @@ const POSE_LABELS = { pointing: 'Pointing', thumbs_up: 'Thumbs up', arms_crossed
   thinking: 'Thinking', holding_card: 'Holding a card', waving: 'Waving', facepalm: 'Facepalm', celebrating: 'Celebrating',
   relaxed: 'Hands in pockets' }
 
-function ItemEditor({ entry, reactions, props, poses = [], onChanged }) {
+function ItemEditor({ entry, reactions, props, poses = [], hosts = [], onChanged }) {
   const item = entry.item
   const initial = () => ({ headline: item.headline, quote: item.quote, why: item.why, hype: item.hype_check?.text, hook: item.caption?.hook,
     body: item.caption?.body })
@@ -228,16 +258,17 @@ function ItemEditor({ entry, reactions, props, poses = [], onChanged }) {
   const copy = () => navigator.clipboard.writeText(entry.caption).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) })
   const reaction = item.reaction || ''
   const drawn = entry.files.length > 0
+  const designStale = JSON.stringify(entry.design || null) !== JSON.stringify(entry.rendered_design || null)
   return <div className="form">
     <FactCheck rows={entry.review || []} />
-    {drawn && <>
-    <div className="showcase-slides">
-      {entry.files.map((name) => <a key={name} href={api.releaseWatchFile(entry.id, name, entry.version)} target="_blank" rel="noreferrer">
-        <img src={api.releaseWatchFile(entry.id, name, entry.version)} alt={name} loading="lazy" /></a>)}
-    </div>
-    <div className="row-btns">
-      <a className="btn" href={api.releaseWatchZip(entry.id)}>Download pages + caption</a>
-      <button className="btn ghost" onClick={copy}>{copied ? 'Copied' : 'Copy caption'}</button>
+    {entry.status !== 'published' && <details open={!drawn}>
+      <summary>Character, expression and pose</summary>
+      <div className="row-btns">
+        <label className="inline">Character <select value={item.poster_host || ''} disabled={!!busy}
+          onChange={(e) => run('face', { poster_host: e.target.value })}>
+          <option value="">Series default</option>
+          {hosts.map((host) => <option key={host.id} value={host.id}>{host.name}</option>)}
+        </select></label>
       <label className="inline">Face <select value={reaction} disabled={!!busy}
         onChange={(e) => run('face', { reaction: e.target.value })}>
         {!reaction && <option value="">Default for this kind</option>}
@@ -246,12 +277,23 @@ function ItemEditor({ entry, reactions, props, poses = [], onChanged }) {
         onChange={(e) => run('prop', { prop: e.target.value })}>
         <option value="">Nothing</option>
         {Object.entries(props).map(([name, char]) => <option key={name} value={name}>{char} {name}</option>)}</select></label>
-      <label className="inline" title="Poses made in Characters → Poses; an unmade pose shows him standing">Pose
+      <label className="inline" title="Auto chooses saved poses by page. A manual pose applies to the whole post.">Pose
         <select value={item.pose || ''} disabled={!!busy} onChange={(e) => run('face', { pose: e.target.value })}>
-          <option value="">Follows the face</option>
+          <option value="">Auto by page</option>
           <option value="none">Standing (the design)</option>
           {poses.map((p) => <option key={p} value={p}>{POSE_LABELS[p] || p}</option>)}</select></label>
-      {busy === 'face' && <span className="small muted">Drawing the new face…</span>}
+      {busy === 'face' && <span className="small muted">Updating the character…</span>}
+      </div>
+    </details>}
+    <PosterDesign key={entry.id} series="release-watch" entry={entry} disabled={!!busy} onChanged={() => onChanged(entry)} />
+    {drawn && <>
+    <div className="showcase-slides">
+      {entry.files.map((name) => <a key={name} href={api.releaseWatchFile(entry.id, name, entry.version)} target="_blank" rel="noreferrer">
+        <img src={api.releaseWatchFile(entry.id, name, entry.version)} alt={name} loading="lazy" /></a>)}
+    </div>
+    <div className="row-btns">
+      {!designStale && <a className="btn" href={api.releaseWatchZip(entry.id)}>Download pages + caption</a>}
+      <button className="btn ghost" onClick={copy}>{copied ? 'Copied' : 'Copy caption'}</button>
     </div>
     <label>Caption<textarea rows={10} readOnly value={entry.caption} /></label>
     </>}
@@ -272,7 +314,7 @@ function ItemEditor({ entry, reactions, props, poses = [], onChanged }) {
     </details>
     {drawn && <div className="row-btns">
       <input value={url} placeholder="Link to the Instagram post" onChange={(e) => setUrl(e.target.value)} />
-      <button className="btn ghost" disabled={!!busy} onClick={() => run('post', { url, status: 'published' })}>Mark posted</button>
+      <button className="btn ghost" disabled={!!busy || designStale} onClick={() => run('post', { url, status: 'published' })}>Mark posted</button>
       {entry.status === 'published' && <button className="btn ghost" disabled={!!busy}
         onClick={() => run('post', { status: 'rendered', url: '' })}>Not posted after all</button>}
     </div>}
@@ -332,13 +374,13 @@ export default function ReleaseWatch({ openId: initial = null }) {
   const open = data.items.find((e) => e.id === openId)
   const host = data.hosts.find((h) => h.id === data.series.host)
   const changed = (entry) => { setOpenId(entry.id); return load() }
-  return <div className="form showcase">
+  return <div className="form showcase release-watch">
     <h2>Release Watch</h2>
     <Cadence cadence={data.cadence} />
     <p className="muted">{host ? host.name : 'Your host'} reacts to one AI release a day: a one-pager plus up to three
       detail pages and a caption. Every fact on the page is a quote from the maker's own blog, docs or model card.</p>
     <section className="card">
-      <h3>Get today's release</h3>
+      <details><summary>How to research a release</summary>
       <p className="small">ClipForge does not go online for this. Research it with an agent, then press Reload. The
         agent first checks the rhythm above (one post a day at most, ideally every 1-3 days), then shows you a
         shortlist and asks which release to post, then shows you every fact beside its official quote for your OK:</p>
@@ -348,15 +390,17 @@ export default function ReleaseWatch({ openId: initial = null }) {
       </ul>
       <p className="small muted">The agent follows docs/release-watch-research.md, uses only the approved sources in
         backend/app/social/release_sources.json and saves one file into {data.inbox}.</p>
-      <div className="row-btns"><button className="btn ghost" onClick={load}>Reload</button></div>
+      </details>
+      <div className="row-btns"><button className="btn ghost" onClick={load}>Refresh Release Watch</button></div>
       {error && <div className="banner error">{error}</div>}
     </section>
     {open && open.item && <section className="card">
       <div className="row-btns"><h3>{open.item.title}</h3><span className="muted">{open.episode ? `EP. ${String(open.episode).padStart(3, '0')} · ` : ''}{STATUS[open.status]}</span>
         <button className="btn sm ghost" onClick={() => setOpenId(null)}>Close</button></div>
-      <ItemEditor entry={open} reactions={data.reactions} props={data.props} poses={data.poses} onChanged={changed} />
+      <ItemEditor entry={open} reactions={data.reactions} props={data.props} poses={data.poses} hosts={data.hosts} onChanged={changed} />
     </section>}
     <details className="card" open><summary>Inbox · {data.items.length}</summary>
+      {data.items.some((e) => e.ok && e.status !== 'published') && <p className="small muted">Drawing uses the local GPU. If it is busy, try again after the active job finishes.</p>}
       {data.items.length === 0 && <p className="muted small">Nothing researched yet.</p>}
       <table className="showcase-table"><tbody>
         {data.items.map((e) => <tr key={e.id}>

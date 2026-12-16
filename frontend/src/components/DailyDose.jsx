@@ -1,3 +1,4 @@
+import PosterDesign from './PosterDesign.jsx'
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
 
@@ -190,6 +191,51 @@ function Recast({ entry, series, people, onChanged, setError }) {
   </div>
 }
 
+const dateLabel = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
+})
+
+function reviewWeeks(entries) {
+  const weeks = new Map()
+  for (const entry of entries) {
+    const day = entry.item?.researched_at
+    const date = new Date(`${day}T00:00:00Z`)
+    const valid = Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day
+    if (valid) date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7)
+    const key = valid ? date.toISOString().slice(0, 10) : ''
+    if (!weeks.has(key)) {
+      const start = valid ? dateLabel.format(date) : ''
+      date.setUTCDate(date.getUTCDate() + 6)
+      weeks.set(key, { key, label: valid ? `${start} – ${dateLabel.format(date)}` : 'Extraction date unknown',
+        count: 0, days: new Map() })
+    }
+    const week = weeks.get(key)
+    const dayKey = valid ? day : ''
+    if (!week.days.has(dayKey)) week.days.set(dayKey, [])
+    week.days.get(dayKey).push(entry)
+    week.count++
+  }
+  return [...weeks.values()].sort((a, b) => b.key.localeCompare(a.key))
+}
+
+function ReviewList({ entries, ...props }) {
+  const weeks = reviewWeeks(entries)
+  return <details className="dd-review" open>
+    <summary>Options to review · {entries.length}</summary>
+    <p className="small muted">Newest extraction dates first. Skip hides a story until you bring it back.</p>
+    {weeks.map((week, index) => <details key={week.key} className="card dd-week" open={index === 0}>
+      <summary>{week.label} · {week.count}</summary>
+      {[...week.days.keys()].sort().reverse().map((day, dayIndex) => <details key={day} className="dd-day" open={dayIndex === 0}>
+        <summary>{day ? <time dateTime={day}>{dateLabel.format(new Date(day))}</time> : 'Undated'}
+          {' · '}{week.days.get(day).length}</summary>
+        {week.days.get(day).map(entry => entry.item
+          ? <Item key={entry.id} entry={entry} {...props} />
+          : <div key={entry.id} className="banner error">{entry.id} · Invalid story file</div>)}
+      </details>)}
+    </details>)}
+  </details>
+}
+
 function Item({ entry, formats, series, people, onChanged }) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -201,18 +247,27 @@ function Item({ entry, formats, series, people, onChanged }) {
   }
   const item = entry.item
   const drawn = entry.files.length > 0
+  const designStale = JSON.stringify(entry.design || null) !== JSON.stringify(entry.rendered_design || null)
   const open = entry.status !== 'published'
-  return <details className="card form dd-item"><summary className="row-btns"><h3>{item.heading}</h3>
+  const skipped = entry.status === 'skipped'
+  return <div className="dd-story">
+    <button type="button" className="btn ghost sm dd-skip" disabled={!!busy}
+      aria-label={`${skipped ? 'Bring back' : 'Skip'} ${item.heading}`}
+      onClick={() => act('skip', api.setDailyDose(entry.id, { status: skipped ? 'queued' : 'skipped' }))}>
+      {busy === 'skip' ? 'Saving…' : skipped ? 'Bring back' : 'Skip'}
+    </button>
+    {error && <div className="banner error" role="alert">{error}</div>}
+    <details className="card form dd-item"><summary className="row-btns"><h3>{item.heading}</h3>
       <span className="muted">{formats[item.format] || item.format} · {entry.ok ? STATUS[entry.status] : 'Needs fixing'}
-        {item.researched_at && ` · researched ${item.researched_at}`}</span></summary>
+        {item.theme && ` · ${item.theme}`}{item.researched_at && ` · researched ${item.researched_at}`}</span></summary>
     <Problems problems={entry.problems} />
     {open && <Recast entry={entry} series={series} people={people} onChanged={onChanged} setError={setError} />}
     <details open={entry.status === 'queued'}><summary>The story: who says what</summary>
       <Script item={item} series={series} people={people}
         edit={open && { cast: series.cast || [], save: (body) => api.editDailyDoseLine(entry.id, body).then(onChanged).catch((e) => { setError(e.message); throw e }) }} /></details>
     <Review id={entry.id} />
+    <PosterDesign key={entry.id} series="daily-dose" entry={entry} disabled={!!busy} onChanged={onChanged} />
     <EditorialReview key={JSON.stringify(item)} id={entry.id} item={item} disabled={!entry.ok || !!busy} />
-    {error && <div className="banner error">{error}</div>}
     <div className="row-btns">
       {entry.ok && entry.status === 'queued' && <button className="btn" disabled={!!busy}
         onClick={() => act('ok', api.setDailyDose(entry.id, { status: 'approved' }))}>Confirm this story</button>}
@@ -220,30 +275,27 @@ function Item({ entry, formats, series, people, onChanged }) {
         onClick={() => act('draw', api.drawDailyDose(entry.id))}>{busy === 'draw' ? 'Generating…' : drawn ? 'Generate again' : 'Generate pages'}</button>}
       {entry.status === 'approved' && <button className="btn ghost" disabled={!!busy}
         onClick={() => act('undo', api.setDailyDose(entry.id, { status: 'queued' }))}>Not yet</button>}
-      {open && entry.status !== 'skipped' && <button className="btn ghost" disabled={!!busy}
-        onClick={() => act('skip', api.setDailyDose(entry.id, { status: 'skipped' }))}>Skip</button>}
-      {entry.status === 'skipped' && <button className="btn ghost"
-        onClick={() => act('back', api.setDailyDose(entry.id, { status: 'queued' }))}>Bring back</button>}
     </div>
     {entry.status === 'approved' && <p className="small muted">Generate draws the pages on this laptop: each character's
       face for its reaction and available poses. If the GPU is busy, try again after the active job finishes.</p>}
     {drawn && <>
       <div className="showcase-slides">
-        {entry.files.map((name) => <a key={name} href={api.dailyDoseFile(entry.id, name, entry.caption.length)} target="_blank" rel="noreferrer">
-          <img src={api.dailyDoseFile(entry.id, name, entry.caption.length)} alt={name} loading="lazy" /></a>)}
+        {entry.files.map((name) => <a key={name} href={api.dailyDoseFile(entry.id, name, entry.version || entry.caption.length)} target="_blank" rel="noreferrer">
+          <img src={api.dailyDoseFile(entry.id, name, entry.version || entry.caption.length)} alt={name} loading="lazy" /></a>)}
       </div>
       <div className="row-btns">
-        <a className="btn" href={api.dailyDoseZip(entry.id)}>Download pages + caption</a>
+        {!designStale && <a className="btn" href={api.dailyDoseZip(entry.id)}>Download pages + caption</a>}
         <button className="btn ghost" onClick={() => navigator.clipboard.writeText(entry.caption).then(() => setCopied(true))}>
           {copied ? 'Copied' : 'Copy caption'}</button>
       </div>
       <label>Caption<textarea rows={8} readOnly value={entry.caption} /></label>
       {open && <div className="row-btns">
         <input placeholder="Link to the Instagram post" value={url} onChange={(e) => setUrl(e.target.value)} />
-        <button className="btn ghost" disabled={!!busy} onClick={() => act('post', api.setDailyDose(entry.id, url.trim() ? { url } : { status: 'published' }))}>
+        <button className="btn ghost" disabled={!!busy || designStale} onClick={() => act('post', api.setDailyDose(entry.id, url.trim() ? { url } : { status: 'published' }))}>
           Mark posted</button></div>}
     </>}
   </details>
+  </div>
 }
 
 function SeriesSettings({ series, characters, onSaved }) {
@@ -269,7 +321,7 @@ function SeriesSettings({ series, characters, onSaved }) {
         <option value="">pick one of the cast</option>
         {cast.map((id) => <option key={id} value={id}>{characters.find((c) => c.id === id)?.name || id}</option>)}</select></label>
       <label>Focus keywords (comma-separated, up to 6): the research looks for these first, then sweeps the usual lanes
-        <input value={Array.isArray(draft.focus) ? draft.focus.join(', ') : (draft.focus || '')} placeholder="e.g. ISRO, Virat Kohli, UPI"
+        <input value={Array.isArray(draft.focus) ? draft.focus.join(', ') : (draft.focus || '')} placeholder="e.g. local trains, UPI, jugaad"
           onChange={(e) => setDraft({ ...draft, focus: e.target.value })} /></label>
       {field('signature', 'Signature (footer, right)')}
       {field('tagline', 'Caption last line')}
@@ -325,26 +377,27 @@ export default function DailyDose() {
     <h2>{data.series.name || 'Daily Dose'}</h2>
     <div className={`rw-cadence ${c.next === 'research' ? 'go' : 'wait'}`}><strong>{label}.</strong> {c.message}
       {' '}Today's suggested format: <em>{c.suggested_name}</em> (the day's news can pick another).</div>
-    <p className="muted">Indian current affairs, politics, and fun facts in Hinglish. Review the source quotes and check Instagram
-      appeal before confirming a story.</p>
+    <details className="card">
+      <summary>What we look for · #someofithappensonlyinindia</summary>
+      <ul>{c.themes?.map(theme => <li key={theme.name}><strong>{theme.name}</strong> — {theme.angle}</li>)}</ul>
+      <p className="small muted">Search all five themes. Skip birthdays and routine events. Shortlist only stories
+        with a verified twist and a joke that fits the scene.</p>
+    </details>
     <section className="card">
       <h3>Get today's dose</h3>
       <ul className="small">
         <li><strong>Claude Code</strong>: open this project and type <code>/daily-dose</code></li>
         <li><strong>Codex</strong>: ask it to "do today's Daily Dose" (it follows AGENTS.md)</li>
       </ul>
-      <p className="small muted">The agent sweeps news, sports, trending, local, money, science, weather, history and
+      <p className="small muted">The agent sweeps news, politics, sports, trending, local, money, science, weather, history and
         offbeat stories, asks you which story and format, shows every fact beside its quote for your OK and saves one
         file into {data.inbox}.</p>
       <div className="row-btns"><button className="btn ghost" onClick={load}>Reload</button></div>
       {error && <div className="banner error">{error}</div>}
     </section>
-    {waiting.length > 0 && <h3>Options to review · {waiting.length}</h3>}
-    {waiting.length > 1 && <p className="small muted">Read each story, swap a character if you like, then Confirm the
-      one to post today and Generate its pages. The others stay here for the next days (or Skip them).</p>}
-    {waiting.map((entry) => entry.item && <Item key={entry.id} entry={entry} formats={data.formats} series={data.series}
-      people={people} onChanged={load} />)}
-    {skipped.length > 0 && <details className="card"><summary>Skipped · {skipped.length}</summary>
+    {waiting.length > 0 && <ReviewList entries={waiting} formats={data.formats} series={data.series}
+      people={people} onChanged={load} />}
+    {skipped.length > 0 && <details className="card"><summary>Skipped archive · {skipped.length}</summary>
       {skipped.map((entry) => entry.item && <Item key={entry.id} entry={entry} formats={data.formats} series={data.series}
         people={people} onChanged={load} />)}</details>}
     {data.items.length === 0 && <p className="muted small">Nothing researched yet: run /daily-dose.</p>}

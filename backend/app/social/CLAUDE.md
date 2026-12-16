@@ -71,7 +71,8 @@ Module notes (keep them current when you change a module):
     daily_dose.py       Daily Dose (Social → Daily Dose, DailyDose.jsx, api/daily_dose.py, skill daily-dose, docs/daily-dose-
                         research.md): Indian current affairs, politics and fun facts carousel told by a desi cast (series.json cast ≤ 4 design
                         characters + fallback anchor; 1-2 per post). Item = format (FORMATS: scene, sach_jhooth, numbers, samjhao, trending,
-                        aaj_ke_din, jugaad; panel count + own fields per format) + its OWN heading ≤ 44 + panels {lane
+                        aaj_ke_din, jugaad; theme from daily_sources.json for new drafts (also in --sources, cadence
+                        and the appeal check, optional on older drafts); panel count + own fields per format) + its OWN heading ≤ 44 + panels {lane
                         (LANES), title, fact, source, evidence, lines ≤ 2 (cast id, Hinglish ≤ 90, reaction)}. check():
                         daily_sources.json prefixes (official | sports | news | reference; money/science/weather warn when
                         not official), numbers in title/fact/claim/number/steps in THAT panel's evidence (rw.unsupported),
@@ -107,6 +108,22 @@ Module notes (keep them current when you change a module):
                         DailyDose.jsx: options list, Script (who says what, page by page, character pictures from
                         host_choices "image"), Characters swap menu, Confirm → Generate. cadence(): ≤ 1 a day, WEEKDAY suggested format. State
                         data/daily_dose/{inbox,posts,state.json,series.json}; history = published (titles for repeats)
+    comic_posters.py    character-led cover, evidence and verdict pages for Release Watch and Daily Dose.
+                        Eight native Pillow templates with full-width character scenes, illustrated stats, diagrams,
+                        numbered facts and two-speaker replies. Non-Classic Release Watch designs use a two-slide
+                        export with additional sections and exchanges in the caption. Design references
+                        and preview instructions in docs/poster-layouts.md.
+    poster_design.py    shared CPU cover templates for Release Watch and Daily Dose. Eligibility uses checked draft
+                        fields. Design selection lives in item state, previews use temporary files and cached faces,
+                        and render records the selected design for reuse and rotation.
+                        2026-12-12 review: header = series · maker / lane (never the layout name); rows measured then
+                        centred a little above the middle, boxes sized to their text, indent only beside a marker;
+                        comic = host panel + rw._bubble; hardware = 5 tier chips + "On an 8 GB card: runs / too big".
+                        item "poster" (optional, the writer's pick): layout (ranked first by options()), hero (stat
+                        index; else hero_stat() = the stat the headline names), takeaway ≤ 90, compare {label, before,
+                        after: value/label/source/evidence} → comparison, timeline 2-4 dated rows → timeline.
+                        check_poster() runs inside both checkers (numbers via rw.unsupported, quotes() = every
+                        evidence). test_every_layout_draws_and_fits draws every layout × palette.
     medium_article.py   Release Watch → Medium article (Medium's AI policy: disclose AI help at the start, mostly-AI
                         writing not distributed / not paywalled, AI images captioned): NO model text. Facts = the item's
                         verbatim evidence quotes (distinct source+quote, stat value+label as bold leads, linked); research
@@ -127,18 +144,26 @@ Module notes (keep them current when you change a module):
                         TEEN_TAAL_DIR or data/experiments/teen-taal; claude/ = the editorial bundle, progress.md = the
                         handoff log. File stages: status, slices (raw.txt per item + uncovered.txt: only the extractor
                         reads the whole transcript), short (30 s-3 min anecdotes, worth >= 3, >= 2 per host), archive,
-                        index, check, catalog. CLI: `python -m app.social.teen_taal` or scripts/teen_taal.py (wrapper)
+                        index, check, catalog. packet: standalone item context, review preflight, reviewed revisions
+                        and diffs; status shows shortlist progress. CLI: `python -m app.social.teen_taal` or scripts/teen_taal.py
+                        Story quality (2026-12-14, docs/teen-taal/story-review.md: 14 of 23 drafts read like reports):
+                        story test at shortlist, sources keep dialogue + the frame up to 2 min before the span,
+                        "Craft inside the facts" in brief/05-write.md, a 12-point storytelling score in 06-review.md.
+                        Rewrites sit beside the originals as story.en.v2.md + additions.v2.md (English only).
     teen_taal_audio.py  the local audio stages: prepare (yt-dlp, Whisper turbo, voice hints from hosts.json via
                         voice.speakers), second_pass (whole episode again with VAD off, merged only into holes and
                         thin lines (< 6 chars/s over > 12 s), marked "+"; E185: 186 lines in 53 windows, ~20 min),
                         repair (item spans, VAD off). Heavy imports inside the functions. say() writes to SINK (a
                         ContextVar) when the app runs a stage, else prints
-    teen_taal_library.py the screen (Social → Teen Taal, TeenTaal.jsx, api/teen_taal.py): episodes(), detail(), STAGES
+    teen_taal_library.py the screen (Social → Podcast Stories, TeenTaal.jsx, api/teen_taal.py): episodes(), detail(), STAGES
                         with done-detection from FILES (a stage done in Claude Code / Codex reads the same; an undone stage
                         before a done one = "skipped": E20 predates some), read_file() (claude/ only, SAFE parts, .md/.txt/
                         .json), search(), prompt() = docs/teen-taal/prompts/<stage>.md filled by str.format (literal braces
                         doubled), create() (YouTube link → folder + claude/episode.json), queued/run (claude/run.json with
                         the log; one stage per episode at a time → 409; GPU stages inside gpu_work(wait=True)),
+                        import_podcast() saves reusable show and language metadata on the episode and queues
+                        single-pass transcription through the Podcast Stories API. Other shows use a smaller stage list
+                        and neutral agent handoffs. outcomes() saves optional post counts per item.
                         clip_path() (≤ 300 s wav cached in claude/audio-clips), set_listening() (claude/listening.json).
                         status() per item: story | collection (anecdotes/selection.json, thoughts/<host>) | possible
                         (worth >= 3) | thin; prompt(stage="write", items) = prompts/write.md for chosen items (Opus).

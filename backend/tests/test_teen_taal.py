@@ -214,3 +214,30 @@ def test_collection_membership_comes_from_covered_ids(root):
         assert statuses == {"e7-01": "story", "e7-02": "possible"}
     (work / "items" / "e7-01-lost-buffalo" / "story.en.md").unlink()
     assert lib.podcast_stories()["results"][0]["status"]["kind"] == "collection"
+
+
+def test_short_selection_caps_per_host_and_slices_late_items(root, monkeypatch):
+    """E100: 29 anecdotes selected (the writer kept 19) and e100-63, added by the checker after slicing, had no
+    folder. The selection keeps the best few per host, skips ones that do not land, and slices what it picks."""
+    monkeypatch.setattr(workflow, "SHORT_PER_HOST", 2)
+    work = root / "abcdefghijk"
+    editorial = work / "claude"
+
+    def item(n, teller, worth, completeness=4):
+        start = n * 120
+        return {**ITEM, "id": f"e7-{n:02d}", "teller": teller, "title_en": f"Story {n}", "worth": worth,
+                "completeness": completeness,
+                "spans": [[f"0:{start // 60:02d}:{start % 60:02d}", f"0:{start // 60:02d}:59"]]}
+
+    items = [item(1, "Taau", 3), item(2, "Taau", 5), item(3, "Taau", 4), item(4, "Taau", 5, completeness=2),
+             item(5, "Sardar", 4), item(6, "Sardar", 4), item(7, "Khancha", 4)]
+    (editorial / "inventory.final.json").write_text(json.dumps({"items": items}), encoding="utf-8")
+    (work / "transcript.labeled.txt").write_text(
+        "\n".join(f"[0:{n * 2:02d}:10] Taau: line {n}" for n in range(1, 8)) + "\n", encoding="utf-8")
+    selection = json.loads(workflow.output_short_selection(work).read_text(encoding="utf-8"))
+    # best two by worth, in time order; e7-04 does not land; one Khancha item is not a collection
+    assert selection == {"Taau": ["e7-02", "e7-03"], "Sardar": ["e7-05", "e7-06"]}
+    for ident in ("e7-02", "e7-03", "e7-05", "e7-06"):
+        [raw] = (editorial / "items").glob(f"{ident}-*/raw.txt")
+        assert ident in raw.read_text(encoding="utf-8")
+    assert not list((editorial / "items").glob("e7-04-*"))

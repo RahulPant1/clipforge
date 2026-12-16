@@ -73,24 +73,36 @@ def item_folder(editorial: Path, folders: dict[str, Path], item: dict) -> Path:
 
 
 SHORT_MIN, SHORT_MAX = 30, 180  # seconds: shorter ones may slip, longer ones stand alone
+SHORT_PER_HOST = 8  # E100: 29 picked, the writer kept 19; a collection of the best few reads better
 
 
 def output_short_selection(work: Path) -> Path:
-    """Short anecdotes/stories (30 s-3 min, worth >= 3, not shortlisted) grouped by teller, >= 2 per host ->
-    claude/anecdotes/selection.json for the per-host collection pieces."""
+    """Short anecdotes/stories (30 s-3 min, worth >= 3, complete enough to land: completeness >= 3, not shortlisted)
+    grouped by teller, >= 2 per host, the best SHORT_PER_HOST per host in time order ->
+    claude/anecdotes/selection.json for the per-host collection pieces. Their raw.txt slices are written again from
+    the checked inventory: the checker may have added or moved items after the first slices (E100: e100-63 was
+    selected with no folder)."""
     editorial = work / "claude"
     _, items = inventory(editorial / "inventory.final.json")
     shortlist = editorial / "shortlist.json"
     selected = set(load_json(shortlist).get("selected", [])) if shortlist.is_file() else set()
-    by_host: dict[str, list[str]] = {}
+    by_host: dict[str, list[dict]] = {}
     for item in items:
         length = sum(seconds(b) - seconds(a) for a, b in item["spans"])
         if (item["type"] in ("anecdote", "story") and SHORT_MIN <= length <= SHORT_MAX and item["worth"] >= 3
-                and item["id"] not in selected):
-            by_host.setdefault(item.get("teller") or "?", []).append(item["id"])
-    chosen = {host: ids for host, ids in by_host.items() if len(ids) >= 2 and host != "?"}
+                and item["completeness"] >= 3 and item["id"] not in selected):
+            by_host.setdefault(item.get("teller") or "?", []).append(item)
+    order = {item["id"]: n for n, item in enumerate(items)}
+    chosen = {}
+    for host, found in by_host.items():
+        if len(found) < 2 or host == "?":
+            continue
+        best = sorted(found, key=lambda i: (-i["worth"], -i["completeness"], order[i["id"]]))[:SHORT_PER_HOST]
+        chosen[host] = sorted((i["id"] for i in best), key=order.get)
     path = editorial / "anecdotes" / "selection.json"
     write_text(path, json.dumps(chosen, ensure_ascii=False, indent=1) + "\n")
+    if chosen:
+        output_slices(work, {i for ids in chosen.values() for i in ids})
     return path
 
 

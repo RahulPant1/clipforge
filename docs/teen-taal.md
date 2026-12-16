@@ -157,8 +157,10 @@ Give writers disjoint item folders. Every chosen item gets `story.hi.md`, `story
 For host thoughts, keep every strong thought in the source library. If a host has a coherent episode theme, make one paired collection in `claude/thoughts/<host>/` with the same draft, additions and review files and the timestamp of each thought. Record why collections were omitted or seeded for a future cross-episode essay in the review summary.
 
 **Short anecdotes (every episode, after the shortlist).** `python scripts/teen_taal.py short "$EPISODE"` selects
-anecdotes and stories of 30 s-3 min with worth ≥ 3 that are not shortlisted, grouped by teller (≥ 2 per host) →
-`claude/anecdotes/selection.json`. Shorter ones may slip (they stay in the inventory and archive). One Opus agent
+anecdotes and stories of 30 s-3 min with worth ≥ 3 and completeness ≥ 3 that are not shortlisted, grouped by
+teller (≥ 2 per host, the best 8 at most) →
+`claude/anecdotes/selection.json`, and rewrites those items' `raw.txt` from the checked inventory (items the
+checker added or moved get fresh slices). Shorter ones may slip (they stay in the inventory and archive). One Opus agent
 writes one collection per host in `claude/anecdotes/<host>/` (source.hi/en for each item, then story.hi/en +
 additions) following `docs/teen-taal/brief/08-anecdotes.md`, reading only those items'
 `raw.txt`. The Sonnet review covers these pieces too. Cost: ~60-100k tokens an episode.

@@ -143,7 +143,8 @@ Module notes (keep them current when you change a module):
                         app never calls a cloud model). One folder per episode (YouTube id) under data_root() =
                         TEEN_TAAL_DIR or data/experiments/teen-taal; claude/ = the editorial bundle, progress.md = the
                         handoff log. File stages: status, slices (raw.txt per item + uncovered.txt: only the extractor
-                        reads the whole transcript), short (30 s-3 min anecdotes, worth >= 3, >= 2 per host), archive,
+                        reads the whole transcript), short (30 s-3 min anecdotes, worth >= 3, completeness >= 3, >= 2 and at most 8 per host,
+                        best first; re-slices what it picks, E100 lost e100-63 to a stale slice), archive,
                         index, check, catalog. packet: standalone item context, review preflight, reviewed revisions
                         and diffs; status shows shortlist progress. CLI: `python -m app.social.teen_taal` or scripts/teen_taal.py
                         Story quality (2026-12-14, docs/teen-taal/story-review.md: 14 of 23 drafts read like reports):

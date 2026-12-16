@@ -103,3 +103,22 @@ def test_prepare_fetches_a_feed_file_directly(tmp_path, monkeypatch):
     monkeypatch.setattr(pf, "download", download)
     audio.prepare(tmp_path, "https://cdn.example.org/1.mp3", None)
     assert fetched == ["https://cdn.example.org/1.mp3"]
+
+
+def test_youtube_prepare_keeps_the_episodes_own_metadata(tmp_path, monkeypatch):
+    (tmp_path / "transcript.labeled.txt").write_text("[00:00:01] A: already transcribed\n" * 40)
+    ours = {"title": "Zakir Khan", "show_title": "The Slow Interview", "language": "hi",
+            "draft_languages": ["hi", "en"], "code": "zk", "guest": "Zakir Khan"}
+    (tmp_path / "episode.info.json").write_text(json.dumps(ours))
+
+    def yt_dlp(*args, **kwargs):  # writes its whole info dump over the file, as the real one does
+        (tmp_path / "episode.info.json").write_text(json.dumps(
+            {"id": "abcdefghijk", "title": "From Indore… | The Slow Interview", "channel": "Neelesh Misra",
+             "language": "en", "formats": [{"url": "x"}] * 500, "webpage_url": "https://www.youtube.com/watch?v=abcdefghijk"}))
+        (tmp_path / "episode.m4a").write_bytes(b"m4a")
+
+    monkeypatch.setattr(audio.subprocess, "run", yt_dlp)
+    audio.prepare(tmp_path, "https://www.youtube.com/watch?v=abcdefghijk", None)
+    meta = json.loads((tmp_path / "episode.info.json").read_text())
+    assert {k: meta[k] for k in ours} == ours  # the episode's own fields win (title, language…)
+    assert meta["channel"] == "Neelesh Misra" and "formats" not in meta

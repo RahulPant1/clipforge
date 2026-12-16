@@ -1,4 +1,4 @@
-You are the independent reviewer for Teen Taal Season 2 Episode {number}, {url}. Use the shared workflow in either tool.
+You are the independent reviewer for {episode}, {url}. Use the shared workflow in either tool.
 
 Episode folder: {folder}/claude
 Read first: {repo}/docs/teen-taal/brief/06-review.md (follow it) and 08-anecdotes.md.

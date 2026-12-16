@@ -222,7 +222,7 @@ def info(work: Path) -> dict:
     meta = _json(work / "episode.info.json", {}) or {}
     saved = _json(work / "claude" / "episode.json", {}) or {}
     items = _inventory(work)
-    code = saved.get("code") or (items[0]["id"].split("-")[0] if items else "")
+    code = saved.get("code") or meta.get("code") or (items[0]["id"].split("-")[0] if items else "")
     number = saved.get("number") or (int(code[1:]) if code[1:].isdigit() else None)
     return {"id": work.name, "title": saved.get("title") or meta.get("title") or work.name,
             "url": saved.get("url") or meta.get("webpage_url") or f"https://www.youtube.com/watch?v={work.name}",
@@ -453,23 +453,47 @@ def search(query: str, limit: int = 100) -> list[dict]:
     return out[:limit]
 
 
-ITEM_ID = re.compile(r"^e\d+-\d+$")
+ITEM_ID = tt.ITEM_ID  # one rule for every show (e185-07, zk-03)
 
 
-def prompt(ident: str, stage: str, items: list[str] | None = None) -> dict:
+TEEN_TAAL_HOSTS = "Hosts said on air: Kamlesh (Taau), Kuldeep (Sardar), Asif (Khancha)."
+TEEN_TAAL_SPEAKERS = "Speaker names are voice hints (Taau = Kamlesh, Sardar = Kuldeep, Khancha = Asif)."
+UNKNOWN_SPEAKERS = ('Speaker names are voice hints where present; "?" = unknown: tell the speakers apart by content '
+                    "(the show brief says how).")
+
+
+def show_words(work: Path, show: str, meta: dict) -> dict:
+    """What a stage prompt says about the show: the episode's name, language, hosts and which brief to read."""
+    if show == "teen-taal":
+        return {"episode": f"Teen Taal Season 2 Episode {meta['number'] or '?'}", "language": "Hindi",
+                "hosts": TEEN_TAAL_HOSTS, "speaker_note": TEEN_TAAL_SPEAKERS,
+                "show_brief": f"{REPO}/docs/teen-taal/brief/00-show.md"}
+    saved = _json(work / "episode.info.json", {}) or {}
+    show_title = saved.get("show_title") or show.replace("-", " ").title()
+    guest = f" Guest: {saved['guest']}." if saved.get("guest") else ""
+    brief = work.parent / "show.md"
+    return {"episode": f"{show_title}: {meta['title']}",
+            "language": "English" if saved.get("language") == "en" else "Hindi",
+            "hosts": f"Hosts and guests: see the show brief.{guest}", "speaker_note": UNKNOWN_SPEAKERS,
+            "show_brief": f"{brief.resolve()} (the show brief, read INSTEAD of the Teen Taal part of "
+                          f"{REPO}/docs/teen-taal/brief/00-show.md, whose input-file and ground rules still apply)"}
+
+
+def prompt(ident: str, stage: str, items: list[str] | None = None, show: str = "teen-taal") -> dict:
     """The agent prompt for a stage, or stage "write" = Medium stories for the chosen items."""
     if stage == "write":
-        if not items or len(items) > 20 or not all(ITEM_ID.match(i) for i in items):
+        if not items or len(items) > 20 or not all(ITEM_ID.fullmatch(i) for i in items):
             raise ValueError("choose 1-20 items")
     elif stage not in AGENT:
         raise ValueError(f"{stage} is not an agent stage")
-    work = work_dir(ident)
+    work = podcast_dir(show, ident)
     meta = info(work)
     template = (PROMPTS / f"{stage}.md").read_text(encoding="utf-8")
     model = "Opus" if stage == "write" else next(s[3] for s in STAGES if s[0] == stage)
     return {"stage": stage, "model": model, "text": template.format(
         folder=str(work.resolve()), repo=str(REPO), code=meta["code"] or f"e{meta['number'] or ''}",
-        number=meta["number"] or "?", url=meta["url"], items=", ".join(items or []), code_folder=work.name)}
+        number=meta["number"] or "?", url=meta["url"], items=", ".join(items or []), code_folder=work.name,
+        **show_words(work, show, meta))}
 
 
 # ------------------------------------------------------------------ new episodes and local runs

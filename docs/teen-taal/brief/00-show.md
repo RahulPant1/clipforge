@@ -1,5 +1,8 @@
 # The show and the input (read first, every stage)
 
+**Another show?** Read `backend/data/experiments/<show>/show.md` for the show itself instead of the Teen Taal part
+below; the input-file rules and ground rules here still apply.
+
 **Teen Taal** (तीन ताल) is a weekly Hindi comedy podcast by Aaj Tak Radio, about 2-3 hours an episode. Three hosts:
 - **Taau** (ताऊ, said on air as "कमलेश ताऊ"): the elder, rustic Haryanvi wit, life wisdom, stories from his village
   and family.

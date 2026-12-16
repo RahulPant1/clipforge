@@ -1,7 +1,7 @@
-Write the per-host short-anecdote collections for Teen Taal Season 2 Episode {number}, {url}. Hosts said on air: Kamlesh (Taau), Kuldeep (Sardar), Asif (Khancha).
+Write the per-host short-anecdote collections for {episode}, {url}. {hosts}
 
 Episode folder: {folder}/claude
-Read first: {repo}/docs/teen-taal/brief/00-show.md, 05-write.md and 08-anecdotes.md (your task; follow it).
+Read first: {show_brief}, 05-write.md and 08-anecdotes.md (your task; follow it).
 Inputs: anecdotes/selection.json ({{host: [ids]}}), inventory.final.json and check-notes.md for those ids, and each id's items/<id>-*/raw.txt. Read nothing else.
 IMPORTANT: add nothing the source does not say, including small intensifiers and colour. Keep open what the source leaves open.
 Credit line ends "…edited by [your name]." / "[आपका नाम]".

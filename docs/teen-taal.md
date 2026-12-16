@@ -5,7 +5,7 @@ Use this runbook in either Claude Code or Codex. An agent can switch mid-episode
 ## Where things are
 
 - **Data** (ignored by git): `backend/data/experiments/teen-taal/<YouTube id>/`, one folder per episode, E20 included
-  (`o5h31atKCUU`). The root keeps `hosts.json` (voice profiles), `CATALOG.md`, `REPORT.md` and the voice samples.
+  (`o5h31atKCUU`). The root keeps `hosts.json` (voice profiles), `REPORT.md` and the voice samples. `backend/data/experiments/CATALOG.md` lists every item of every show.
 - **Agent briefs** (in git): `docs/teen-taal/brief/`: 00-show (read first, every stage), 01-extract, 03-check,
   04-source, 05-write, 06-review, 07-thoughts, 08-anecdotes. Give an agent the brief of its stage.
 
@@ -45,6 +45,40 @@ writers ~250k each (each searched the full transcript): ~1.25M before review. Th
 `2026-12-09 · stage 2 check · Claude Code Sonnet · done · inventory.final.json, check-notes.md · open: e129-12 ending`.
 A tool picking the episode up reads `status`, then `progress.md`, then the stage notes, and continues from the first
 stage not marked done. A stage is restartable: it rewrites only its own outputs, never deletes another stage's. During extraction, save candidate items and the next unread timestamp incrementally. If a session ends mid-episode, resume at that timestamp and reopen only enough preceding context to finish an item that crosses the boundary.
+
+## Run it unattended (all stages, through usage limits)
+
+`python -m app.social.podcast_run <show> <episode>` (from backend/; `<show>` is `teen-taal` or the folder under
+data/experiments, `<episode>` the episode folder) runs every stage the episode still needs, in order: local stages
+here, agent stages through `claude -p` with the stage prompt and its model (the table above), working in the repo with
+Read/Write/Edit/Glob/Grep/Bash allowed. It reads what is done from the files, so it can be stopped and started again.
+- `--until review` stops after that stage; `--dry-run` names the next stage and stops.
+- On a usage limit it sleeps until the reset the CLI names (+5 min; 1 h when it names none, or `--wait-until 04:15`)
+  and resumes the same Claude session.
+- A stage whose files still do not show it done after its call stops the run (read claude/progress.md).
+- Every agent call appends tokens (input, output, cache read/write), cost and minutes to `claude/usage.jsonl`;
+  `--usage` prints them per stage.
+- It runs GPU stages itself, outside the app's queue: don't start it while the app is rendering.
+- Medium stories (stage `write`) and the storyteller's edit stay manual: they need your choice of items.
+
+## Other shows (not Teen Taal)
+
+The same stages run for any podcast or interview show. Each show is a folder under `backend/data/experiments/`
+(`slow-interview/`, `cyrus-says/`…) with its own brief, `<show>/show.md`, which every agent reads **instead of**
+`docs/teen-taal/brief/00-show.md`; the stage briefs 01-08 apply as written. Start an episode with:
+
+```bash
+python scripts/teen_taal.py new slow-interview "https://www.youtube.com/watch?v=<id>" \
+  --title "<episode title>" --code zk --guest "<guest>" --name <guest-slug>-<id>
+conda run --no-capture-output -n clipforge python scripts/teen_taal.py prepare backend/data/experiments/slow-interview/<name> \
+  --url "https://www.youtube.com/watch?v=<id>"
+```
+
+`new` writes `episode.info.json` (title, show, link, language, draft languages, item code, guest) and the first
+`progress.md` line, and a `show.md` template when the show has none: fill it before extraction. `--code` is the
+episode's item code: lowercase letters and digits, no hyphen; items are `<code>-01`, `<code>-02`… (Teen Taal keeps
+`e<episode number>`). `--language en` makes an English-only bundle. `prepare` keeps these fields and adds only a few of
+yt-dlp's (title, channel, date, duration). An RSS show is imported from Social → Podcast Stories instead.
 
 ## Start or resume an episode
 
@@ -175,7 +209,7 @@ python scripts/teen_taal.py check "$EPISODE"
 python scripts/teen_taal.py catalog
 ```
 
-The episode index links edited source pairs, transcript archives, draft pairs, additions and reviews. The data-root `CATALOG.md` is searchable by English or Hindi title, host, episode and item type. `check` validates the artifact bundle, including bilingual sources and reviews for the shortlist and retrievable source material for every retained item. The written editorial checks establish what was confirmed in the source material.
+The episode index links edited source pairs, transcript archives, draft pairs, additions and reviews. `catalog` writes `backend/data/experiments/CATALOG.md`, one table over every show (Show column), searchable by show, English or Hindi title, host or guest, episode and item type; `catalog <folder>` writes one for that folder only. `check` validates the artifact bundle, including bilingual sources and reviews for the shortlist and retrievable source material for every retained item. The written editorial checks establish what was confirmed in the source material.
 
 ## 6. A piece in Rahul's own voice (every episode)
 

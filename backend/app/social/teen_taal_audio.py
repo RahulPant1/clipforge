@@ -252,6 +252,9 @@ def second_pass(work: Path) -> Path:
     return path
 
 
+YTDLP_KEEP = ("id", "title", "channel", "upload_date", "duration", "webpage_url", "language")
+
+
 def prepare(work: Path, url: str | None, hosts_file: Path | None, rebuild: bool = False) -> None:
     work.mkdir(parents=True, exist_ok=True)
     try:
@@ -265,11 +268,18 @@ def prepare(work: Path, url: str | None, hosts_file: Path | None, rebuild: bool 
             say(f"Downloading {url}")
             podcast_feed.download(url, work)
             return prepare(work, None, hosts_file, rebuild)
+        info = work / "episode.info.json"
+        ours = load_json(info) if info.is_file() else {}
         subprocess.run(
             [sys.executable, "-m", "yt_dlp", "--no-playlist", "--write-info-json",
              "-f", "bestaudio[ext=m4a]/bestaudio", "-o", str(work / "episode.%(ext)s"), "--", url],
             check=True,
         )
+        # yt-dlp writes its whole info dump (~700 KB of formats) over the file: keep a few of its fields and let the
+        # episode's own (show title, language, draft languages, code, guest) win.
+        theirs = load_json(info) if info.is_file() else {}
+        write_text(info, json.dumps({**{k: theirs[k] for k in YTDLP_KEEP if k in theirs}, **ours},
+                                    ensure_ascii=False, indent=2) + "\n")
         audio = find_audio(work)
     if url and not (work / "episode.info.json").exists():
         write_text(work / "episode.info.json", json.dumps({"webpage_url": url}) + "\n")

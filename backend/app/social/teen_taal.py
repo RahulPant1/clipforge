@@ -10,6 +10,7 @@ import difflib
 import json
 import re
 import subprocess
+from datetime import date
 from pathlib import Path
 from urllib.parse import quote
 
@@ -33,7 +34,10 @@ def data_root() -> Path:
     return Path(settings.teen_taal_dir or settings.data_dir / "experiments" / "teen-taal")
 
 
-ITEM_ID = re.compile(r"e\d+-\d+\Z")
+# <show code>-<number>: Teen Taal's e185-07, or another show's own code (zk-03). The code never holds a hyphen:
+# item folders are "<code>-<number>-<slug>".
+ITEM_ID = re.compile(r"[a-z][a-z0-9]{0,11}-\d+\Z")
+CODE = re.compile(r"[a-z][a-z0-9]{0,11}\Z")
 HEADINGS = {"anecdote": "Anecdotes", "story": "Stories", "letter": "Letters", "comment": "Comments",
             "thought": "Thoughts"}
 SOURCE_FILES = ("source.hi.md", "source.en.md", "notes.md")
@@ -345,16 +349,89 @@ def output_index(work: Path) -> Path:
     return path
 
 
+def podcast_root() -> Path:
+    """data/experiments: one folder per show (teen-taal, slow-interview…), each with one folder per episode."""
+    return settings.data_dir / "experiments"
+
+
+SHOW_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,40}\Z")
+YOUTUBE = re.compile(r"(?:v=|youtu\.be/|/shorts/|/live/)([\w-]{11})")
+SHOW_TEMPLATE = """# {title}: the show brief (read first, every stage; it replaces docs/teen-taal/brief/00-show.md)
+
+Fill this in once per show; every episode of it reads it. Episode details (the guest, the setting) are in each
+episode's episode.info.json ("guest", "notes").
+
+- **What the show is**: [format, language, usual length, where it is published]
+- **Host(s)**: [name as said on air, role; how to tell them apart in the transcript]
+- **Guests / listeners**: [who else speaks; how letters or comments appear, if any]
+- **Usual flow**: [intro, segments, teaser at the start to skip, ads]
+- **Item ID code**: `{code}-NN` (set per episode in episode.info.json "code").
+
+Item types, boundaries, scores and the transcript rules are as in docs/teen-taal/brief/ (01-extract onwards), read
+for this show. Ground rules: never invent; unclear = [?]; private people by first name; credit the show with the
+episode link and the timestamp.
+"""
+
+
+def new_episode(show: str, url: str, *, title: str, code: str, language: str = "hi", guest: str = "",
+                name: str | None = None, root: Path | None = None) -> Path:
+    """A podcast episode folder for any show but Teen Taal: <root>/<show>/<name>/ with episode.info.json (title,
+    show, official link, language, item code, guest) and the first progress.md line. The show brief <show>/show.md
+    is written as a template when the show has none. Run prepare next."""
+    root = root or podcast_root()
+    if show == "teen-taal":
+        raise ValueError("Teen Taal episodes are folders under the teen-taal root, named by YouTube id")
+    if not SHOW_NAME.fullmatch(show):
+        raise ValueError("show: lowercase letters, digits and hyphens (slow-interview)")
+    if not CODE.fullmatch(code):
+        raise ValueError("code: lowercase letters and digits, no hyphen (zk, e2)")
+    if language not in ("hi", "en"):
+        raise ValueError("language: hi or en")
+    if not url.startswith("https://"):
+        raise ValueError("url: the official https link to the episode")
+    match = YOUTUBE.search(url)
+    name = name or (match.group(1) if match else None)
+    if not name or not re.fullmatch(r"[\w-]{1,60}", name):
+        raise ValueError("name the episode folder (--name), e.g. zakir-khan-<video id>")
+    work = root / show / name
+    if (work / "episode.info.json").exists():
+        raise ValueError(f"{work} already exists")
+    (work / "claude").mkdir(parents=True, exist_ok=True)
+    meta = {"title": title.strip(), "show_title": "", "webpage_url": url, "language": language,
+            "draft_languages": ["hi", "en"] if language == "hi" else ["en"], "code": code}
+    if guest.strip():
+        meta["guest"] = guest.strip()
+    brief = root / show / "show.md"
+    if brief.is_file():
+        first = brief.read_text(encoding="utf-8").splitlines()[0]
+        meta["show_title"] = first.lstrip("# ").split(":")[0].strip()
+    else:
+        meta["show_title"] = show.replace("-", " ").title()
+        write_text(brief, SHOW_TEMPLATE.format(title=meta["show_title"], code=code))
+    write_text(work / "episode.info.json", json.dumps(meta, ensure_ascii=False, indent=2) + "\n")
+    write_text(work / "claude" / "progress.md",
+               f"{date.today():%Y-%m-%d} · stage 0 new · {meta['show_title']}: {meta['title']} · {url} · "
+               f"code {code} · read {brief} first\n")
+    return work
+
+
 def output_catalog(root: Path) -> Path:
-    output = ["# Teen Taal catalog", "",
-              "Search these rows by English or Hindi title, host, listener, or item type.", "",
-              "| Episode | ID | Type | Teller or writer | Time | Worth | Complete | Title | Source |",
-              "|---|---|---|---|---|---:|---:|---|---|"]
-    paths = sorted({*root.glob("claude/inventory.final.json"), *root.glob("*/claude/inventory.final.json")})
+    """CATALOG.md under root: an episode folder, a show folder, or the podcast root with every show (Show column)."""
+    paths = sorted({*root.glob("claude/inventory.final.json"), *root.glob("*/claude/inventory.final.json"),
+                    *root.glob("*/*/claude/inventory.final.json")})
     if not paths:
         raise ValueError(f"No completed episode inventories under {root}")
+    shows = {path.relative_to(root).parts[0] for path in paths if len(path.relative_to(root).parts) == 4}
+    output = ["# Podcast Stories catalog" if shows else "# Teen Taal catalog", "",
+              "Search these rows by show, English or Hindi title, host, guest, listener, or item type.", "",
+              "| Show | Episode | ID | Type | Teller or writer | Time | Worth | Complete | Title | Source |",
+              "|---|---|---|---|---|---|---:|---:|---|---|"]
     for path in paths:
         editorial = path.parent
+        parts = path.relative_to(root).parts
+        meta = load_json(editorial.parent / "episode.info.json") if (editorial.parent / "episode.info.json").is_file() \
+            else {}
+        show = cell(meta.get("show_title") or (parts[0] if len(parts) == 4 else root.name).replace("-", " ").title())
         data, items = inventory(path)
         folders = find_folders(editorial)
         index = editorial / "index.md"
@@ -370,7 +447,7 @@ def output_catalog(root: Path) -> Path:
             who = cell(item.get("writer") or item.get("teller", ""))
             title = " · ".join(cell(text) for text in (item["title_en"], item.get("title_hi")) if text)
             output.append(
-                f"| {episode} | {item_id} | {item['type']} | {who} | {item['spans'][0][0]} | "
+                f"| {show} | {episode} | {item_id} | {item['type']} | {who} | {item['spans'][0][0]} | "
                 f"{item['worth']} | {item['completeness']} | {title} | {source} |"
             )
     path = root / "CATALOG.md"
@@ -592,13 +669,26 @@ def main() -> int:
         elif name == "packet":
             command.add_argument("item")
             command.add_argument("--mode", choices=("write", "review", "changes", "checkpoint"), default="review")
-    catalog = commands.add_parser("catalog")
+    catalog = commands.add_parser("catalog", help="CATALOG.md over every show (or the given folder)")
     catalog.add_argument("data_root", nargs="?", type=Path, default=None)
+    new = commands.add_parser("new", help="a new episode of a show other than Teen Taal")
+    new.add_argument("show", help="show folder name, e.g. slow-interview")
+    new.add_argument("url", help="the official episode link")
+    new.add_argument("--title", required=True)
+    new.add_argument("--code", required=True, help="the item ID code for this episode, e.g. zk (items zk-01…)")
+    new.add_argument("--language", choices=("hi", "en"), default="hi")
+    new.add_argument("--guest", default="")
+    new.add_argument("--name", help="episode folder name (default: the YouTube id)")
     args = parser.parse_args()
 
     try:
         if args.command == "catalog":
-            print(output_catalog((args.data_root or data_root()).resolve()))
+            print(output_catalog((args.data_root or podcast_root()).resolve()))
+            return 0
+        if args.command == "new":
+            work = new_episode(args.show, args.url, title=args.title, code=args.code, language=args.language,
+                               guest=args.guest, name=args.name)
+            print(f"{work}\nnext: fill {work.parent / 'show.md'} if new, then prepare {work} --url {args.url}")
             return 0
         work = episode_dir(args.episode_dir)
         if args.command == "status":

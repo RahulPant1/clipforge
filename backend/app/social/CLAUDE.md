@@ -105,6 +105,9 @@ Module notes (keep them current when you change a module):
                         Hindi punchlines (write.md: optional, the writer's call): rw._text_font() draws any Indic-script
                         text in fonts.font_for()'s font (Nirmala UI…, raqm shaping), else the comic font; OFF_LIMITS_HI
                         = the off-limits topics in Devanagari (stems, no \b).
+                        Sach Ya Jhooth (2026-12-17): the quiz cover hero is "Sach ya jhooth?"; item "guess" (≤ 90, optional, checked like intro) = the anchor's
+                        ask on the question page, else GUESS_LINE. With the quiz cover (poster_design QUIZ_PROMPT
+                        footer) render_pages() drops the question pages: cover → reveal, the claim shown once.
                         DailyDose.jsx: options list, Script (who says what, page by page, character pictures from
                         host_choices "image"), Characters swap menu, Confirm → Generate. cadence(): ≤ 1 a day, WEEKDAY suggested format. State
                         data/daily_dose/{inbox,posts,state.json,series.json}; history = published (titles for repeats)
@@ -160,10 +163,17 @@ Module notes (keep them current when you change a module):
                         story test at shortlist, sources keep dialogue + the frame up to 2 min before the span,
                         "Craft inside the facts" in brief/05-write.md, a 12-point storytelling score in 06-review.md.
                         Rewrites sit beside the originals as story.en.v2.md + additions.v2.md (English only).
+                        Other shows (2026-12-17): ITEM_ID = <code>-<n> with any code [a-z][a-z0-9]{0,11} (no hyphen:
+                        folders are <code>-<n>-<slug>), one rule shared with the library. new_episode() / `new <show>
+                        <url> --title --code [--guest --language --name]` = podcast_root()/<show>/<name>/ episode.info.json
+                        + progress.md + a <show>/show.md template (the show brief agents read instead of 00-show.md).
+                        output_catalog(podcast_root()) = one CATALOG.md over every show (Show column = show_title).
     teen_taal_audio.py  the local audio stages: prepare (yt-dlp, Whisper turbo, voice hints from hosts.json via
                         voice.speakers), second_pass (whole episode again with VAD off, merged only into holes and
                         thin lines (< 6 chars/s over > 12 s), marked "+"; E185: 186 lines in 53 windows, ~20 min),
-                        repair (item spans, VAD off). Heavy imports inside the functions. say() writes to SINK (a
+                        repair (item spans, VAD off). prepare() merges yt-dlp's info dump into the episode's own episode.info.json
+                        (YTDLP_KEEP fields only; the episode's fields win: it used to overwrite them with ~700 KB).
+                        Heavy imports inside the functions. say() writes to SINK (a
                         ContextVar) when the app runs a stage, else prints
     teen_taal_library.py the screen (Social → Podcast Stories, TeenTaal.jsx, api/teen_taal.py): episodes(), detail(), STAGES
                         with done-detection from FILES (a stage done in Claude Code / Codex reads the same; an undone stage
@@ -180,6 +190,12 @@ Module notes (keep them current when you change a module):
                         thumbnail() = YouTube's hqdefault.jpg fetched once into claude/thumbnail.jpg (folder = video id).
                         host_names() (hosts.json) / host_cast() / set_host_cast() = data_root/hosts_cast.json {host: design
                         character id}: ORIGINAL stand-ins, never likenesses; GET/PUT /api/teen-taal/hosts, TeenTaal HostCast
+    podcast_run.py      Unattended run of an episode (2026-12-17): run(show, ident, until) loops lib.stages() "next" →
+                        local = lib.run(), agent = `claude -p <lib.prompt text> --model opus|sonnet --output-format json
+                        --allowedTools Read Write Edit Glob Grep Bash` in the repo. Usage limit (LIMIT regex on result):
+                        sleep to reset_at() ("|epoch" or "resets 4:15am") + 5 min (else 1 h / --wait-until), then
+                        --resume the session with CONTINUE; MAX_TRIES 6. A stage still not done after running stops
+                        the run. log_usage() → claude/usage.jsonl per call; usage_summary() / --usage per stage.
     podcast_feed.py     Podcast Stories from a show's open RSS feed (2026-12-16): episodes(url) = show title, language
                         (hi/en from <language>), newest MAX_EPISODES 200 items with an https audio enclosure {id, title,
                         audio, page, published, duration s}; episode_id() = "rss-" + sha1(host+path of the audio link,

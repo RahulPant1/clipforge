@@ -106,8 +106,8 @@ def router(s: Services) -> APIRouter:
         return _call(lib.read_file, ident, path)
 
     @router.get("/api/teen-taal/episodes/{ident}/prompt/{stage}")
-    def prompt(ident: str, stage: str, items: str = "") -> dict:
-        return _call(lib.prompt, ident, stage, [i for i in items.split(",") if i] or None)
+    def prompt(ident: str, stage: str, items: str = "", show: str = "teen-taal") -> dict:
+        return _call(lib.prompt, ident, stage, [i for i in items.split(",") if i] or None, show)
 
     @router.post("/api/teen-taal/episodes/{ident}/run")
     def run(ident: str, body: RunBody) -> dict:

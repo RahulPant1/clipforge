@@ -241,3 +241,47 @@ def test_short_selection_caps_per_host_and_slices_late_items(root, monkeypatch):
         [raw] = (editorial / "items").glob(f"{ident}-*/raw.txt")
         assert ident in raw.read_text(encoding="utf-8")
     assert not list((editorial / "items").glob("e7-04-*"))
+
+
+def test_any_show_code_and_one_catalog_over_every_show(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    assert workflow.ITEM_ID.fullmatch("e185-07") and workflow.ITEM_ID.fullmatch("zk-03")
+    assert not workflow.ITEM_ID.fullmatch("z-k-03") and not workflow.ITEM_ID.fullmatch("ZK-03")
+    with pytest.raises(ValueError):
+        workflow.new_episode("teen-taal", "https://www.youtube.com/watch?v=abcdefghijk", title="x", code="e9")
+    with pytest.raises(ValueError):
+        workflow.new_episode("slow-interview", "https://youtu.be/abcdefghijk", title="x", code="z-k")
+    work = workflow.new_episode("slow-interview", "https://youtu.be/abcdefghijk", title="Zakir Khan", code="zk",
+                                guest="Zakir Khan", name="zakir-khan")
+    meta = json.loads((work / "episode.info.json").read_text(encoding="utf-8"))
+    assert meta["code"] == "zk" and meta["draft_languages"] == ["hi", "en"] and meta["guest"] == "Zakir Khan"
+    assert "zk-NN" in (work.parent / "show.md").read_text(encoding="utf-8")  # the show brief template
+    assert lib.info(work)["code"] == "zk"  # before any inventory exists
+    with pytest.raises(ValueError):  # never overwrites an episode
+        workflow.new_episode("slow-interview", "https://youtu.be/abcdefghijk", title="Zakir Khan", code="zk",
+                             name="zakir-khan")
+    item = {**ITEM, "id": "zk-01", "teller": "Zakir", "title_en": "The hotel job"}
+    (work / "claude" / "inventory.final.json").write_text(json.dumps({"items": [item]}), encoding="utf-8")
+    (work / "claude" / "items" / "zk-01-hotel-job").mkdir(parents=True)
+    assert list(workflow.find_folders(work / "claude")) == ["zk-01"]
+    other = tmp_path / "experiments" / "teen-taal" / "abcdefghijk" / "claude"
+    other.mkdir(parents=True)
+    (other / "inventory.final.json").write_text(json.dumps({"items": [ITEM]}), encoding="utf-8")
+    catalog = workflow.output_catalog(workflow.podcast_root()).read_text(encoding="utf-8")
+    assert "# Podcast Stories catalog" in catalog
+    assert "| Slow Interview |" in catalog and "| zk-01 |" in catalog and "| e7-01 |" in catalog
+
+
+def test_stage_prompts_name_the_show(root, tmp_path, monkeypatch):
+    teen = lib.prompt("abcdefghijk", "extract")["text"]
+    assert "Teen Taal Season 2 Episode 7" in teen and "Taau = Kamlesh" in teen and "brief/00-show.md" in teen
+    assert "{" not in teen.split("\n", 1)[0]  # every placeholder filled
+    monkeypatch.setattr(settings, "data_dir", tmp_path / "data")
+    work = workflow.new_episode("slow-interview", "https://youtu.be/abcdefghijk", title="Zakir Khan", code="zk",
+                                guest="Zakir Khan", name="zakir-khan")
+    for stage in sorted(lib.AGENT):
+        text = lib.prompt("zakir-khan", stage, show="slow-interview")["text"]
+        assert "Teen Taal Season" not in text and "Taau" not in text and "Kamlesh" not in text, stage
+    text = lib.prompt("zakir-khan", "drafts", show="slow-interview")["text"]
+    assert "Slow Interview: Zakir Khan" in text and "Guest: Zakir Khan." in text
+    assert str((work.parent / "show.md").resolve()) in text

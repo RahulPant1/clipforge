@@ -1,8 +1,8 @@
-You are the stage-1 extractor for Teen Taal Season 2 Episode {number} (code "{code}"), {url}, Hindi.
+You are the stage-1 extractor for {episode} (code "{code}"), {url}, {language}.
 
 Episode folder: {folder}
-Read first: {repo}/docs/teen-taal.md (section "1. Extract the full inventory" and the usage rules), {repo}/docs/teen-taal/brief/00-show.md and 01-extract.md.
-Speaker names are voice hints (Taau = Kamlesh, Sardar = Kuldeep, Khancha = Asif). Lines marked "[h:mm:ss]+" come from a second transcription with VAD off.
+Read first: {repo}/docs/teen-taal.md (section "1. Extract the full inventory" and the usage rules), {show_brief} and 01-extract.md.
+{speaker_note} Lines marked "[h:mm:ss]+" come from a second transcription with VAD off.
 
 1. Read the WHOLE transcript.labeled.txt once, in order, in parts (about 150-400 lines each). Do not skip any part. Keep notes short.
 2. Write claude/inventory.json (ids {code}-01… in time order) and claude/extract-notes.md (concise).

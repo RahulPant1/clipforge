@@ -815,3 +815,7 @@ types code: 33.6 s DBMS explainer in 56 s (data/story-tests/explainer-dbms). Mis
   running Gemma on a spacetime excerpt and a hiring tutorial. With normal reasoning, both rankers matched
   two of seven references in their top five. The boost increased boundary error on the matched mixed-footage
   example from 10.32 to 13.87 seconds. Keep the current ranker.
+- [ ] **Podcast Stories: repair the set-up before an item.** The story briefs now look up to 2 min before an
+  item's span for its frame (docs/teen-taal/story-review.md), but when those earlier lines are cut off in the
+  transcript (Puliyabaazi e81-04) nothing re-transcribes them: `repair` only covers the item's spans. Add a
+  `--lead 120` (or pick up the set-up range from notes.md) so `repair` also re-transcribes the lead-in.

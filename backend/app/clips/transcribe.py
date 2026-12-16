@@ -64,7 +64,7 @@ def model_location(whisper_model: str) -> str:
 
 
 def transcribe(video: Path, job_dir: Path, on_progress: ProgressFn | None = None, *,
-               whisper_model: str | None = None) -> list[Segment]:
+               whisper_model: str | None = None, language: str | None = None) -> list[Segment]:
     cache = job_dir / "transcript.json"
     if cache.exists():
         return [Segment(**s) for s in json.loads(cache.read_text())]
@@ -87,7 +87,7 @@ def transcribe(video: Path, job_dir: Path, on_progress: ProgressFn | None = None
         audio,
         word_timestamps=True,
         vad_filter=True,
-        language=settings.whisper_language,
+        language=language or settings.whisper_language,
         initial_prompt=settings.whisper_initial_prompt or None,
         hotwords=hotwords(),  # your names/terms (data/vocabulary.json) — spelled right from the start
     )

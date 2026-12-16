@@ -3,7 +3,8 @@
 Context for Claude Code. Read this first, then the notes of the part you are working on.
 
 For Teen Taal episode extraction and bilingual editing, follow the [shared workflow](docs/teen-taal.md).
-It uses the same saved episode files in Claude Code and Codex.
+It uses the same saved episode files in Claude Code and Codex. The extractor reads the full transcript once.
+Later stages use item slices, uncovered ranges, or editorial packets.
 
 ## What this is
 A local AI content studio on one laptop (HP Omen, RTX 4060 Laptop 8 GB VRAM, 16 GB RAM, WSL2 Ubuntu). No cloud APIs
@@ -56,7 +57,7 @@ there; setup, configuration, troubleshooting, development).
   (test_comfy names any graph that no longer fits)
 - CLI: `cd backend && python -m app.cli "<url>" --clips 3`
 - Frontend build check: `cd frontend && npm run build`
-- CI: `.github/workflows/ci.yml` runs ruff + pytest (with ffmpeg/fontconfig, no GPU/Ollama) and the frontend build on push/PR
+- CI: `.github/workflows/ci.yml` runs ruff + pytest (with ffmpeg/fontconfig, no GPU/Ollama) and the frontend build and browser smoke tests on push/PR
 
 ## Rules / conventions
 - **One GPU job at a time.** Worker is single-threaded on purpose; don't add parallel workers.

@@ -97,15 +97,16 @@ function CaptionScript({ plan, busy, edit }) {
 // A quick draft (camera moves, quick lips) → the final version: only the motion is rendered again, with the
 // motion and talking mode the story was asked for. Script, voices, stills, faces and music are kept.
 function DraftBar({ story, plan, busy, s2vProblem, edit, onChanged }) {
-  const [minutes, setMinutes] = useState(null)
+  const [estimate, setEstimate] = useState(null)
   const wanted = plan.draft
   const kept = (plan.motion || []).filter((shot) => shot?.approved).length
   useEffect(() => {
     if (!wanted) return
     api.storyEstimate({ cast_size: Math.max(1, (plan.cast || []).length), seconds: plan.target_seconds || 20,
       motion: wanted.motion, talking: wanted.talking, draft: true })
-      .then((result) => setMinutes(result.final_minutes)).catch(() => setMinutes(null))
+      .then(setEstimate).catch(() => setEstimate(null))
   }, [story.id, wanted?.motion, wanted?.talking])
+  const minutes = estimate?.final_minutes
   if (!wanted) {
     return plan.drafted ? <p className="small muted">Final version of a quick draft.{' '}
       <a href={api.storyFile(story.id, 'draft.mp4')} target="_blank" rel="noreferrer">Watch the draft</a></p> : null
@@ -122,6 +123,15 @@ function DraftBar({ story, plan, busy, s2vProblem, edit, onChanged }) {
         {' '}with {wanted.motion.toUpperCase()}
         {s2v ? (wanted.talking === 'key' ? ' and voice-driven key lines (S2V)' : ' and voice-driven talking shots (S2V)')
           : ' and quick lips from the voice'}. The script, voices, and pictures are reused.</span>}
+      <p className="small muted">The final render joins Activity and waits for the GPU when another job has it.</p>
+      <details><summary>Time and memory on this laptop</summary>
+        {minutes && <p className="small">Full motion pass estimate: {minutes[0]}–{minutes[1]} minutes.
+          {' '}Approved motion can reduce the time.</p>}
+        {estimate?.ram_gb > 0 && <p className="small">System RAM visible to ClipForge: {estimate.ram_gb} GB.
+          {' '}Peak usage depends on the motion model, resolution and shot length.</p>}
+        <p className="small">Preview a shot in its Motion controls, then choose Keep for final to reuse it.
+          {' '}Start with speaking close-ups or scenes where movement adds to the story.</p>
+      </details>
       <PlanFinal story={story} busy={busy} onChanged={onChanged} />
     </div>
   )

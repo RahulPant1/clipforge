@@ -82,6 +82,7 @@ def create_app(pipeline=None, start_worker: bool = True, llm_factory=OllamaClien
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
+        teen_taal.recover_interrupted()
         if start_worker:
             worker.start()
             library.start()

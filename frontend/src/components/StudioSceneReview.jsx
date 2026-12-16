@@ -74,7 +74,7 @@ function TakeEditor({ clip, index, take, approved, busy, onApprove, onRevise, on
 }
 
 export default function StudioSceneReview({ scene, index, nextScene, take, busy, approved, onApprove,
-  onRevise, onRetake, onRestore, onPrepare, onReplace, assets, voice, target, onPreviewScene, canPreviewScene, frame }) {
+  onRevise, onRetake, onRestore, onPrepare, onReplace, assets, voice, target, frame }) {
   if (!scene) return null
   const lines = (take?.lines ?? []).slice(scene.line, nextScene?.line)
   const end = take?.lines[nextScene?.line]?.start ?? take?.duration
@@ -82,9 +82,6 @@ export default function StudioSceneReview({ scene, index, nextScene, take, busy,
   return <section className="card form" aria-label="Selected scene controls">
     <h3>Review scene {index + 1}</h3>
     {start != null && end != null && <p className="muted small">{start.toFixed(1)}–{end.toFixed(1)} s · {voice}</p>}
-    <div><button type="button" className="btn" disabled={!!busy || !canPreviewScene} onClick={onPreviewScene}>
-      {busy === 'scene-cut' ? 'Preparing scene preview…' : 'Preview this scene'}
-    </button></div>
     {onReplace && <label>Scene footage <select value={scene.asset_id ?? ''} disabled={!!busy}
       onChange={(event) => onReplace(event.target.value)}>
       <option value="" disabled={!scene.image_id}>{scene.image_id ? 'Current storyboard image' : 'Choose footage'}</option>

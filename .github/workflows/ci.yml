@@ -48,7 +48,7 @@ jobs:
         run: python -m pytest -q -rs
 
   frontend:
-    name: Frontend (build)
+    name: Frontend (build + smoke tests)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -64,3 +64,5 @@ jobs:
 
       - run: npm ci
       - run: npm run build
+      - run: npx playwright install --with-deps chromium --only-shell
+      - run: npm run test:smoke

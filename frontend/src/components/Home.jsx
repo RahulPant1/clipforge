@@ -27,7 +27,7 @@ function useOverview(enabled) {
     if (parts.includes('voice')) api.voices().then(({ voices }) => setData((d) => ({ ...d, voices }))).catch(() => {})
     if (parts.includes('social')) {
       api.releaseWatch().then(({ cadence }) => setData((d) => ({ ...d, cadence }))).catch(() => {})
-      api.teenTaal().then(({ episodes }) => setData((d) => ({ ...d, episodes }))).catch(() => {})
+      api.podcastEpisodes().then(({ episodes }) => setData((d) => ({ ...d, episodes }))).catch(() => {})
     }
   }, [on])
   return data
@@ -54,7 +54,7 @@ function status(part, jobs, data) {
   const watch = next === 'post_waiting' ? 'Release Watch: a post is waiting'
     : next === 'done_today' ? 'Release Watch: posted today'
       : next ? 'Release Watch: ready for the next one' : 'Release Watch'
-  return [watch, data.episodes.length ? `Teen Taal: ${plural(data.episodes.length, 'episode')}` : ''].filter(Boolean).join(' · ')
+  return [watch, data.episodes.length ? `Podcast Stories: ${plural(data.episodes.length, 'episode')}` : ''].filter(Boolean).join(' · ')
 }
 
 /** The first screen: one tile per part that is on, then what you were working on. */
@@ -186,7 +186,7 @@ export function PartHome({ part, jobs, onChoose, onDelete, onDraft, onStory, onO
         <Card title="Daily Dose" onClick={() => onChoose(DAILY_DOSE)}
           text="Light India news and fun facts as a daily carousel, told by your desi cast in Hinglish: its own heading every day." />
         {/* Daily tool post (SHOWCASE) is hidden until the user wants posts about ClipForge itself */}
-        <Card title="Teen Taal" onClick={() => onChoose(TEEN_TAAL)}
+        <Card title="Podcast Stories" onClick={() => onChoose(TEEN_TAAL)}
           text="Episodes → stories, letters and anecdotes in Hindi and English, with Medium drafts." />
         <Card title="Medium drafts" onClick={() => onChoose(MEDIUM_DRAFTS)}
           text="Your stories and poems for Medium, drafted in your voice: read, edit, fill in your details, copy to Medium." />

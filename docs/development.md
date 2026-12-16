@@ -3,7 +3,11 @@
 ```bash
 cd backend && python -m pytest -q && ruff check app tests tts
 cd frontend && npm run build
+npx playwright install chromium --only-shell
+npm run test:smoke
 ```
+
+The browser smoke tests use mocked API responses and run without local models.
 VS Code: open the folder via **Remote - WSL**; launch configs for API and CLI debugging are included (GPU Whisper
 works there too — the app loads cuBLAS from the pip wheel itself).
 See `CLAUDE.md` for architecture and conventions, `docs/claude/` for per-part notes and the roadmap.

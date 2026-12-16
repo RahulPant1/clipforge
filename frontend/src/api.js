@@ -14,7 +14,28 @@ const json = (method, body) => ({
   body: JSON.stringify(body),
 })
 
+const podcastEpisode = (show, id) => `/podcast-stories/episodes/${encodeURIComponent(show)}/${encodeURIComponent(id)}`
+
 export const api = {
+  posterDesign: (series, id, action, layout, palette) => {
+    const path = `/${series}/${encodeURIComponent(id)}/design`
+    if (!action) return req(path)
+    const q = new URLSearchParams({ layout, palette })
+    return req(`${path}${action === 'preview' ? '/preview' : ''}?${q}`,
+      { method: action === 'preview' ? 'POST' : 'PUT' })
+  },
+  podcastEpisodes: () => req('/podcast-stories/episodes'),
+  podcastImport: (body) => req('/podcast-stories/episodes', json('POST', body)),
+  podcastRun: (show, id, stage) => req(`${podcastEpisode(show, id)}/run`, json('POST', { stage })),
+  podcastOutcomes: (show, id, key, values) =>
+    req(`${podcastEpisode(show, id)}/outcomes/${encodeURIComponent(key)}`, json('PUT', values)),
+  podcastStories: (filters) => req(`/podcast-stories/stories?${new URLSearchParams(filters)}`),
+  podcastEpisode: (show, id) => req(podcastEpisode(show, id)),
+  podcastFile: (show, id, path) => req(`${podcastEpisode(show, id)}/file?path=${encodeURIComponent(path)}`,
+    {}, (r) => r.text()),
+  podcastAudio: (show, id, start, end) => `/api${podcastEpisode(show, id)}/audio?start=${start}&end=${end}`,
+  podcastListen: (show, id, key, done, note) =>
+    req(`${podcastEpisode(show, id)}/listening`, json('PUT', { key, done, note })),
   health: () => req('/health'),
   captionPresets: () => req('/caption-presets'),
   brandVoice: () => req('/brand-voice'),
@@ -96,9 +117,14 @@ export const api = {
   dailyDose: () => req('/daily-dose'),
   saveDailyDoseSeries: (body) => req('/daily-dose/series', json('PUT', body)),
   dailyDoseReview: (id) => req(`/daily-dose/${encodeURIComponent(id)}/review`),
+  dailyDoseEditorialReview: (id) => req(`/daily-dose/${encodeURIComponent(id)}/editorial-review`, { method: 'POST' }),
   drawDailyDose: (id) => req(`/daily-dose/${encodeURIComponent(id)}/render`, json('POST', {})),
   setDailyDose: (id, body) => req(`/daily-dose/${encodeURIComponent(id)}`, json('PATCH', body)),
   recastDailyDose: (id, old, now) => req(`/daily-dose/${encodeURIComponent(id)}/recast`, json('POST', { old, new: now })),
+  editDailyDoseLine: (id, body) => req(`/daily-dose/${encodeURIComponent(id)}/line`, json('POST', body)),
+  dropDailyDoseCharacter: (id, who) => req(`/daily-dose/${encodeURIComponent(id)}/drop`, json('POST', { who })),
+  dailyDoseRefinePrompt: (id, findings) => req(`/daily-dose/${encodeURIComponent(id)}/refine-prompt`, json('POST', { findings: findings || null })),
+  dailyDosePrompt: (name) => req(`/daily-dose/prompts/${name}`),
   mediumDrafts: () => req('/medium-drafts'),
   mediumDraft: (name) => req(`/medium-drafts/${encodeURIComponent(name)}`),
   saveMediumDraft: (name, text) => req(`/medium-drafts/${encodeURIComponent(name)}`, json('PUT', { text })),
@@ -106,6 +132,7 @@ export const api = {
   mediumVoice: () => req('/medium-drafts/voice'),
   saveMediumVoice: (text) => req('/medium-drafts/voice', json('PUT', { text })),
   mediumDraftPrompt: (idea, form) => req('/medium-drafts/prompt', json('POST', { idea, form })),
+  saveDailyDosePrompt: (name, text) => req(`/daily-dose/prompts/${name}`, json('PUT', { text })),
   dailyDoseFile: (id, name, v) => `/api/daily-dose/${encodeURIComponent(id)}/files/${name}?v=${v || 0}`,
   dailyDoseZip: (id) => `/api/daily-dose/${encodeURIComponent(id)}/zip`,
   releaseWatchWeekly: () => req('/release-watch/weekly'),
@@ -117,15 +144,9 @@ export const api = {
   editReleaseWatch: (id, patch) => req(`/release-watch/${encodeURIComponent(id)}`, json('PATCH', patch)),
   setReleaseWatchCandidate: (cid, status) => req(`/release-watch/candidates/${encodeURIComponent(cid)}`, json('PATCH', { status })),
   releaseWatchFile: (id, name, v) => `/api/release-watch/${encodeURIComponent(id)}/files/${name}?v=${v || 0}`,
-  dailyDoseEditorialReview: (id) => req(`/daily-dose/${encodeURIComponent(id)}/editorial-review`, { method: 'POST' }),
   releaseWatchZip: (id) => `/api/release-watch/${encodeURIComponent(id)}/zip`,
   releaseWatchMedium: (id) => req(`/release-watch/${encodeURIComponent(id)}/medium`),
   saveReleaseWatchMedium: (id, body) => req(`/release-watch/${encodeURIComponent(id)}/medium`, json('PUT', body)),
-  editDailyDoseLine: (id, body) => req(`/daily-dose/${encodeURIComponent(id)}/line`, json('POST', body)),
-  dropDailyDoseCharacter: (id, who) => req(`/daily-dose/${encodeURIComponent(id)}/drop`, json('POST', { who })),
-  dailyDoseRefinePrompt: (id, findings) => req(`/daily-dose/${encodeURIComponent(id)}/refine-prompt`, json('POST', { findings: findings || null })),
-  dailyDosePrompt: (name) => req(`/daily-dose/prompts/${name}`),
-  saveDailyDosePrompt: (name, text) => req(`/daily-dose/prompts/${name}`, json('PUT', { text })),
   releaseWatchMediumFile: (id) => `/api/release-watch/${encodeURIComponent(id)}/medium.md`,
   explainers: () => req('/explainers'),
   explainerIdeas: () => req('/explainers/ideas'),

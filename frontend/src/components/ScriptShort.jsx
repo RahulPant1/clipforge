@@ -567,6 +567,10 @@ export default function ScriptShort({ openDraftId, seed = null }) {
 
   const graphicsReady = graphics.every((item) => preview?.lines[item.line] && item.duration >= 0.5
     && item.duration <= 8 && (item.kind !== 'label' || item.text.trim()))
+  const renderBlocker = !scriptReady
+    ? !voice || !text.trim() ? 'Add a script and choose a saved voice.' : 'Shorten the script or choose a longer format.'
+    : !footageReady ? 'Add available footage and check scene timing.'
+      : !graphicsReady ? 'Check narration lines, duration, and text in Animated graphics.' : ''
   const cutSettings = (take) => ({
     aspect, text: text.trim(), voice, line_voices: lineVoices, pauses,
     version: take?.version ?? (version ? Number(version) : null),
@@ -603,7 +607,7 @@ export default function ScriptShort({ openDraftId, seed = null }) {
 
   const generate = async (event) => {
     event.preventDefault()
-    if (busy || section !== 'export' || !scriptReady || !footageReady || !graphicsReady) return
+    if (busy || section !== 'export' || renderBlocker) return
     setBusy('render')
     setError('')
     try {
@@ -723,8 +727,12 @@ export default function ScriptShort({ openDraftId, seed = null }) {
       {section === 'export' && <div className="row-btns" role="group" aria-label="Portrait preview mode">
         <button type="button" className="btn sm ghost" aria-pressed={!showingExport && !showingFull && !showingScene}
           onClick={() => setMonitor('edit')}>Edit preview</button>
+        <button type="button" className="btn sm ghost" aria-pressed={!!showingScene}
+          disabled={!!busy || !!renderBlocker || sceneIndex >= chosen.length} onClick={prepareSceneCut}>
+          {busy === 'scene-cut' ? 'Preparing scene preview…' : 'Preview this scene'}
+        </button>
         <button type="button" className="btn sm ghost" aria-pressed={!!showingFull}
-          disabled={!!busy || !scriptReady || !footageReady || !graphicsReady} onClick={prepareCut}>
+          disabled={!!busy || !!renderBlocker} onClick={prepareCut}>
           {busy === 'full-cut' ? 'Preparing full cut…' : 'Play full cut'}
         </button>
         {currentCut?.token && <button type="button" className="btn sm ghost" disabled={!!busy} onClick={checkShots}>
@@ -973,14 +981,17 @@ export default function ScriptShort({ openDraftId, seed = null }) {
             <p className="muted small">{voiceName ?? 'Choose a voice'} · {chosen.length}
               {chosen.length === 1 ? ' clip' : ' clips'}{preview && ` · ${preview.duration.toFixed(1)} s narration`}</p>
           </div>
-          <button type="submit" className="primary" disabled={!!busy || !scriptReady || !footageReady || !graphicsReady}>
-            {busy === 'render' ? (preview ? 'Rendering video…' : 'Generating narration and rendering…') : 'Export short'}
-          </button>
+          <div>
+            <button type="submit" className="primary" disabled={!!busy || !!renderBlocker}
+              aria-describedby="script-export-status">
+              {busy === 'render' ? (preview ? 'Rendering video…' : 'Generating narration and rendering…') : 'Export short'}
+            </button>
+            <p id="script-export-status" className={renderBlocker ? 'warn small' : 'muted small'} role="status">
+              {renderBlocker || (currentCut ? 'Export can reuse the full-cut preview. ' : '')}
+              {!renderBlocker && 'If the GPU is busy, try again after the active job finishes.'}
+            </p>
+          </div>
         </div>
-        {!graphicsReady && <p className="warn small">Check the narration line, duration, and label text in Animated graphics.</p>}
-        {!scriptReady && <p className="warn small">{!voice || !text.trim()
-          ? 'Add a script and choose a saved voice.' : 'Shorten the script or choose a longer video format.'}</p>}
-        {!footageReady && <p className="warn small">Add available footage and check scene timing.</p>}
         {result && <div className="card">
           <h3>{result.title}</h3>
           <div className="row-btns">
@@ -1030,8 +1041,7 @@ export default function ScriptShort({ openDraftId, seed = null }) {
             <StudioReviewQueue scenes={timedScenes} take={preview} approved={approvedTakes}
               busy={busy} onJump={jumpToReview} />
             <StudioSceneReview scene={scene} index={sceneIndex} nextScene={timedScenes[sceneIndex + 1]}
-              target={reviewTarget} onPreviewScene={prepareSceneCut} frame={frame}
-              canPreviewScene={scriptReady && footageReady && graphicsReady && sceneIndex < chosen.length}
+              target={reviewTarget} frame={frame}
               take={preview} busy={busy} approved={approvedTakes} onApprove={toggleApproval} onPrepare={previewNarration}
               onRevise={(index, replacement) => reviseNarrationLine(index, replacement, true)}
               onRetake={retakeLine} onRestore={restoreTake} onReplace={plannedScenes ? replaceSceneFootage : null}

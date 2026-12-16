@@ -43,7 +43,7 @@ Settings live in `backend/.env`; see [configuration.md](configuration.md).
   (`--remove` takes everything away; `PORT=8001` uses another port).
 - **Terminal:** `bash scripts/start.sh` (the same server: builds the screens when the sources changed, then serves
   them and the API on :8000). `--status` shows what is running, `--stop` stops it.
-- **Development:** `bash scripts/dev.sh` = API with live reload on :8000 + Vite on http://localhost:5173.
+- **Development:** `bash scripts/dev.sh` runs the API and Vite on IPv4 loopback only. Open http://127.0.0.1:5173 for live reload.
 
 The app window uses its own Edge profile (`%LOCALAPPDATA%\ClipForge\edge-profile`), separate from your browsing:
 desktop notifications and other permissions are asked for again there, even if you allowed them on localhost:5173.

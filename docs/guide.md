@@ -22,7 +22,7 @@ progress; **Stop ClipForge** in the Start menu does.
 | Fix a sentence in a recording, or say it in another voice | Voice → **Re-voice a recording** | a minute | [Voice: re-voice](#voice-re-voice-a-recording) |
 | Post about a new AI release (GPU Uncle) | Social → **Release Watch** + `/release-watch` in Claude Code | 15-30 min | [Social: Release Watch](#social-release-watch) |
 | A daily India news / fun-facts carousel | Social → **Daily Dose** (research with `/daily-dose`) | ~10 min research, seconds to draw | [Social: Daily Dose](#social-daily-dose) |
-| Turn a Teen Taal episode into stories | Social → **Teen Taal** | GPU ~30 min, then reading | [Social: Teen Taal](#social-teen-taal) |
+| Turn a Teen Taal episode into stories | Social → **Podcast Stories** | GPU ~30 min, then reading | [Social: Podcast Stories](#social-podcast-stories) |
 
 Times are on this laptop (RTX 4060, 8 GB). Features that need an extra install say so; see [setup.md](setup.md).
 
@@ -64,7 +64,7 @@ Times are on this laptop (RTX 4060, 8 GB). Features that need an extra install s
   [whiteboard explainer](#create-whiteboard-explainer) · [narrated short](#create-narrated-short) ·
   [characters](#create-characters)
 - **Voice:** [Voice Library](#voice-voice-library) · [re-voice a recording](#voice-re-voice-a-recording)
-- **Social:** [Release Watch](#social-release-watch) · [Daily Dose](#social-daily-dose) · [Teen Taal](#social-teen-taal)
+- **Social:** [Release Watch](#social-release-watch) · [Daily Dose](#social-daily-dose) · [Podcast Stories](#social-podcast-stories)
 - [Settings: brand and writing style](#settings-brand-and-writing-style) · [Housekeeping](#housekeeping) ·
   [Hidden for now: Daily tool post](#hidden-for-now-daily-tool-post)
 
@@ -670,7 +670,8 @@ reads top to bottom:
 - **Draw pages** takes about a second, or ~10 s the first time he makes a new face (LivePortrait). His face
   follows the item's reaction: excited, happy, shocked, sly, suspicious, unimpressed, confused or sleepy. Change it
   with **Face**, and what he holds up (🔍, 🧮, 💸, 🎉, 💤 …) with **Holds**.
-- **Pose:** once his poses are made (Characters → Poses), his body follows the reaction too: excited → celebrating,
+- **Pose:** in **Auto by page**, detail pages choose saved poses for figures, practical uses, or explanations.
+  Once his poses are made (Characters → Poses), the cover follows the reaction too: excited → celebrating,
   suspicious → arms crossed, unimpressed → shrug, a price story → pointing at the number. Pick another with **Pose**,
   or **Standing** for the plain design. The weekly hype meter crosses his arms when coverage is mostly hype.
 - **Sidekicks:** in **Series settings**, pick up to 2 regulars besides the host. When the research writes a short
@@ -695,6 +696,31 @@ reads top to bottom:
     paste it into a new Medium story, then add the downloaded picture above its caption. Also **Download .md**,
     **Copy picture caption** and the five tags to use. Saved per item; the Instagram post is not changed.
 
+### Scheduled drafts (Daily Dose 8:00, Release Watch 8:30 IST)
+Two user timers (`scripts/systemd/`, installed with `systemctl --user enable --now clipforge-<name>.timer`) run Codex
+through `scripts/social-auto-draft.sh`: Daily Dose writes 2-3 checked options (after the 8:00 scan), Release Watch one
+checked English draft. You only read, Confirm, draw and post them in Social. A draft that fails `--check` goes to
+`data/<series>/auto/rejected/`; each run's log and Codex's report are in `data/<series>/auto/<date>.log` / `.md`.
+A run is skipped when today's post is done, Release Watch has a post waiting, or 3+ Daily Dose options are waiting.
+Run one by hand with `bash scripts/social-auto-draft.sh daily-dose` (once a day: delete `auto/<date>.done` to rerun).
+
+### Poster design for Release Watch and Daily Dose
+
+Open **Poster design** inside an Inbox draft. **Auto** recommends a layout based on the draft’s facts and recent
+posts. Use **Preview pages** to compare compatible layouts and palettes using saved character assets on CPU.
+**Save design** keeps the selection for future draws. If pages already exist, draw again to update the export.
+The cover's top bar shows the series and the maker (Release Watch) or the topic (Daily Dose), never the layout name.
+Claude Code / Codex can suggest a layout in the draft (`poster` block): their pick is recommended first, and it is
+the only way to get **Before and After** (two quoted values) and **Timeline** (2-4 quoted dates). **Big Number**
+shows the stat the headline is about (or the writer's pick) with a "so what" line; **Can It Run?** marks the card
+sizes that fit and says whether an 8 GB card runs it. Classic remains available for existing posts and drafts. Release Watch includes its original fact page after a
+designed cover. Daily Dose keeps the story pages, including any quiz reveal.
+
+`/daily-dose` now asks for the look after you approve the story: a cover layout (the ones the story's facts fit,
+plus Classic) and, for a one-page news post, **One image** (the story page carries the heading, no cover) or
+**Cover + page**. **Generate pages** uses that pick on the first draw; a design saved in Poster design wins, and
+posts drawn before keep their look. The quiz (reveal page) and the Dose Comic (no cover already) can't be one image.
+
 ### Medium drafts (your stories and poems)
 **Social → Medium drafts** lists your own stories and poems for Medium, kept as files in `docs/medium/drafts/`. Pick
 one to read it as it will look; yellow **[your detail: …]** marks are places only you can fill (a memory, a name, a
@@ -717,6 +743,10 @@ When Claude Code can read your Gmail, `/release-watch` first lists the launches 
 (saved in data/release_watch/tips/). They are only leads: every story still needs the maker's own page.
 
 ## Social: Daily Dose
+
+**Options to review** groups stories by extraction date, newest first. Expand a Monday–Sunday week,
+then a day to browse its stories. The newest week and day open by default. Use **Skip** beside a title
+to hide it from review. To restore it as a queued option, open **Skipped archive** and choose **Bring back**.
 
 Social → Daily Dose is a daily Instagram carousel of Indian current affairs, politics and fun facts, told by your own desi cast in
 Hinglish. Every post has its own heading (the day's news decides it) and one of eight formats:
@@ -770,8 +800,42 @@ Hinglish. Every post has its own heading (the day's news decides it) and one of 
 
 ## Social: Podcast Stories
 
-Social → Teen Taal turns an episode of the *Teen Taal* podcast into complete stories, letters, anecdotes and host
-collections, each in Hindi and English, with Medium drafts. The full workflow is in docs/teen-taal.md.
+Open **Social → Podcast Stories**. Start in **Stories** to search Hindi or English titles and descriptions
+across shows, or switch to **Episodes** to browse one show at a time. The reader shows the draft languages
+available for each item, its source notes, and local audio where available.
+
+### Add another podcast
+
+In **Episodes → Add another podcast**, enter the show and episode details and paste the official YouTube link.
+Select the spoken language and the draft languages. You can reuse those settings from an existing episode of the
+same show. **Add and transcribe** queues the audio download and transcription. Use the episode’s **Workflow** to
+copy the next editorial prompt into Codex or Claude Code, then refresh progress after the agent saves its work.
+
+On a drafted story, **Compare draft and source** opens both texts together. The review summary reflects the files
+and checkpoints on disk. Enter views, saves and shares under **Post results** to keep a local record.
+
+#### Import from other sources with Codex or Claude Code
+
+Give the agent the official episode link, the spoken language and the draft languages you want. Have it
+save the episode under `backend/data/experiments/<show-slug>/<episode-slug>/`. Use `episode.info.json`
+in that folder, with `title`, `show_title`, `webpage_url`, `language` and `draft_languages`, for example
+`{"title":"A local history","show_title":"Example Podcast","language":"en","draft_languages":["en"]}`.
+Set `webpage_url` to the official episode page. For Hindi transcription with Hindi and English drafts,
+use `"language":"hi"` and `"draft_languages":["hi","en"]`.
+
+Save the original audio locally as `episode.mp3` (or another supported extension). The same
+`python scripts/teen_taal.py prepare <episode-folder>` command transcribes it in the language set above.
+Use the [shared editorial runbook](teen-taal.md) for extraction, slices, packets, and review checkpoints.
+For English-only work, keep the English source and draft with the usual notes, additions and review files.
+Save the item inventory under `claude/` and add `region` to an item only when its source establishes it.
+Click **Reload episodes** in the app after saving the episode. Other podcast imports use the local agent
+workflow.
+
+### Teen Taal
+
+In **Episodes**, choose **Teen Taal** to find its existing Hindi and English drafts, letters and host
+collections, plus its full workflow. The [shared Teen Taal runbook](teen-taal.md) includes
+a handoff prompt and resume steps for Claude Code and Codex.
 
 - **Host characters:** pick a drawn character for each host (Khancha, Taau, Sardar) for posters and story
   pictures. Use original stand-ins made from a description in Create → Characters, not likenesses of the real

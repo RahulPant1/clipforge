@@ -3,8 +3,9 @@
 [![CI](https://github.com/RahulPant1/clipforge/actions/workflows/ci.yml/badge.svg)](https://github.com/RahulPant1/clipforge/actions/workflows/ci.yml)
 
 Turn long videos into captioned Shorts with ready-to-post copy. You can also make narrated shorts, animated stories
-and whiteboard explainers. Everything runs **offline on one gaming laptop**: no API keys, no per-minute fees, and
-your videos never leave your machine.
+and whiteboard explainers, and research and write social posts. The video work runs **offline on one gaming
+laptop**: no API keys, no per-minute fees, and your videos never leave your machine. The Social research and
+writing flows are the exception: they run as agents in Claude Code (or Codex) next to the app.
 
 ## What you can make
 
@@ -15,12 +16,15 @@ make (the [user guide](docs/guide.md#what-do-you-want-to-make) starts with a "Wh
 |---|---|---|---|
 | **Make shorts from a video** | A YouTube link, upload, recording, playlist or topic search | 9:16 shorts (plus 4:5 and 1:1) with face-tracked framing, animated captions, covers, and posts for YouTube, Instagram, X and LinkedIn | Basic |
 | **Re-voice a recording** | Your narration (audio or video, up to 3 min) | The same timing, spoken in a saved voice | Voice |
+| **From an idea** (Create) | One line about the video you want | A recommendation (animated story, whiteboard explainer or narrated short) with the reason, and that screen opened with your brief filled in | Basic |
 | **Narrated short** | A script or a brief | A narrated short or landscape explainer from your footage or generated images, with music and a YouTube package | Basic, plus Images for generated images |
 | **Make an animated story** | A brief and up to 4 characters | An animated dialogue short with talking characters, sound effects and music | Images and animation |
 | **Create a character** | A description, or photos of someone who agreed | A reusable animated character with expressions and a talking test clip | Images and animation |
 | **Make a whiteboard explainer** | A topic or a script | A hand-drawn whiteboard video with narration and YouTube chapters | Basic |
 | **Release Watch** (Social) | `/release-watch` in Claude Code | GPU Uncle's daily one-pager on an AI release, every fact quoted from the maker | Basic |
-| **Teen Taal** (Social) | A Teen Taal episode link | Stories, letters and anecdotes in Hindi and English | Basic |
+| **Daily Dose** (Social) | `/daily-dose` in Claude Code | A daily Instagram carousel of Indian news and fun facts, told by a desi cast, facts checked against approved sources | Basic |
+| **Podcast Stories** (Social) | A Teen Taal (or other podcast) episode link | A transcript, an index of every story and letter, and reviewed Hindi and English drafts, written by agents following [docs/teen-taal.md](docs/teen-taal.md) | Basic, plus Claude Code or Codex |
+| **Medium drafts** (Social) | Your own stories and poems | A place to read, edit and copy them for Medium | Basic |
 
 **Study notes from a video** turns any video into study notes: a summary, chapters, timestamped notes and a quiz.
 
@@ -50,6 +54,7 @@ See [docs/setup.md](docs/setup.md). Each one only adds features; nothing else de
 - Miniconda, Node 18+, FFmpeg with libass (`setup_wsl.sh` installs FFmpeg).
 - [Ollama](https://ollama.com) with a Gemma model. Stories also use `qwen3:8b`, and fall back to Gemma without it.
 - Talking characters in stories need about 11 GB of WSL memory.
+- Optional, for the Social research and writing flows: [Claude Code](https://claude.com/claude-code) (or Codex).
 
 ## Documentation
 
@@ -61,7 +66,9 @@ See [docs/setup.md](docs/setup.md). Each one only adds features; nothing else de
 | [Troubleshooting](docs/troubleshooting.md) | YouTube download errors, GPU and CUDA problems, fonts, voice engine |
 | [Development](docs/development.md) | Tests, clip-selection evals, CI, Local Studio MCP, standalone trials |
 | [CLAUDE.md](CLAUDE.md) | Architecture overview and conventions |
-| [docs/claude/](docs/claude/) | Notes per part (clips, create, voice, social, core) and the roadmap |
+| `backend/app/<part>/CLAUDE.md` | Notes per part ([clips](backend/app/clips/CLAUDE.md), [create](backend/app/create/CLAUDE.md), [voice](backend/app/voice/CLAUDE.md), [social](backend/app/social/CLAUDE.md)) |
+| [docs/claude/](docs/claude/) | Core notes and the roadmap |
+| [docs/teen-taal.md](docs/teen-taal.md) | The Podcast Stories workflow: extraction, review and handoff between agents |
 
 ## License
 [Apache License 2.0](LICENSE) for ClipForge's own code (copyright notice in [NOTICE](NOTICE)). Models and tools it

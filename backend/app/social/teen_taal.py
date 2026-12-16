@@ -6,6 +6,7 @@ by Claude Code, Codex and the app's Social → Teen Taal screen."""
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
 import re
 import subprocess
@@ -258,22 +259,23 @@ def output_archives(work: Path) -> int:
     if not segments:
         raise ValueError(f"Empty transcript: {transcript}")
     written = 0
+    sources_required, _ = editorial_files(work)
     for item in items:
         item_id = item["id"]
         slug = re.sub(r"[^a-z0-9]+", "-", item["title_en"].lower()).strip("-")[:40].rstrip("-")
         folder = folders.get(item_id, editorial / "items" / f"{item_id}-{slug or item['type']}")
-        if all(ready(folder / name) for name in SOURCE_FILES):
+        if all(ready(folder / name) for name in sources_required):
             continue
         output = [
-            f"# {item['title_hi']} · {item['title_en']}", "",
+            "# " + " · ".join(title for title in (item.get("title_hi"), item["title_en"]) if title), "",
             f"{item_id} · {item['type']} · {item.get('writer') or item.get('teller', '')}", "",
             "Machine transcript in the checked inventory’s time ranges. Segment edges can include adjacent speech.",
-            "The English paragraph is the checked synopsis. Hindi below retains the original machine transcription.",
+            "The English paragraph is the checked synopsis. The original machine transcription follows.",
             "", "## English synopsis", "", item.get("gist_en", ""), "",
         ]
         if item.get("missing"):
             output.extend(("## Source uncertainty", "", item["missing"], ""))
-        output.extend(archive_spans(segments, item["spans"], "Hindi transcript"))
+        output.extend(archive_spans(segments, item["spans"], "Source transcript"))
         if item.get("reply_span"):
             output.extend(archive_spans(segments, [item["reply_span"]], "Host reply transcript"))
         write_text(folder / ARCHIVE, "\n".join(output) + "\n")
@@ -320,7 +322,7 @@ def output_index(work: Path) -> Path:
         for item in sorted(group, key=lambda item: -item["worth"]):
             item_id = item["id"]
             who = cell(item.get("writer") or item.get("teller", ""))
-            title = f"{cell(item['title_en'])} · {cell(item['title_hi'])}"
+            title = " · ".join(cell(text) for text in (item["title_en"], item.get("title_hi")) if text)
             files = item_links(editorial, sources.get(item_id), drafts.get(item_id))
             output.append(
                 f"| {item_id} | {item['spans'][0][0]} | {who} | {item['worth']} | "
@@ -354,7 +356,7 @@ def output_catalog(root: Path) -> Path:
                 source = " · ".join(link(name, folder / name, root)
                                     for name in (*SOURCE_FILES[:2], ARCHIVE) if ready(folder / name))
             who = cell(item.get("writer") or item.get("teller", ""))
-            title = f"{cell(item['title_en'])} · {cell(item['title_hi'])}"
+            title = " · ".join(cell(text) for text in (item["title_en"], item.get("title_hi")) if text)
             output.append(
                 f"| {episode} | {item_id} | {item['type']} | {who} | {item['spans'][0][0]} | "
                 f"{item['worth']} | {item['completeness']} | {title} | {source} |"
@@ -364,12 +366,106 @@ def output_catalog(root: Path) -> Path:
     return path
 
 
+def editorial_files(work: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    meta = work / "episode.info.json"
+    languages = load_json(meta).get("draft_languages", ["hi", "en"]) if meta.is_file() else ["hi", "en"]
+    if languages == ["en"]:
+        return ("source.en.md", "notes.md"), ("story.en.md", "additions.md", "review.md")
+    if languages == ["hi", "en"]:
+        return SOURCE_FILES, DRAFT_FILES
+    raise ValueError('draft_languages must be ["en"] or ["hi", "en"]')
+
+
 def ready(path: Path) -> bool:
     return path.is_file() and path.stat().st_size > 0
 
 
+def review_state(work: Path, draft: Path) -> str:
+    if not ready(draft / "review.md"):
+        return "draft"
+    checkpoint = draft / "review-checkpoint.json"
+    if not ready(checkpoint):
+        return "review_recorded"
+    sources, drafts = editorial_files(work)
+    try:
+        saved = load_json(checkpoint)
+        if all(saved.get(name) == (draft / name).read_text(encoding="utf-8")
+               for name in (*sources, *drafts[:-1])):
+            return "reviewed"
+    except (AttributeError, ValueError, OSError):
+        pass
+    return "changes_since_review"
+
+
+def editorial_packet(work: Path, item_id: str, mode: str) -> None:
+    """Print one item's working context or save its reviewed revision."""
+    sources_required, drafts_required = editorial_files(work)
+    editorial = work / "claude"
+    _, items = inventory(editorial / "inventory.final.json")
+    selected = next((item for item in items if item["id"] == item_id), None)
+    folders = find_folders(editorial)
+    if selected is None or item_id not in folders:
+        raise ValueError(f"{item_id}: no checked item folder")
+    source = folders[item_id]
+    draft = draft_folders(folders).get(item_id, source)
+    if draft != source:
+        raise ValueError(f"{item_id}: grouped draft lives in {draft.name}; review the whole group")
+    paths = [source / name for name in sources_required]
+    if mode != "write":
+        paths += [draft / name for name in drafts_required[:-1]]
+    missing = [path.name for path in paths if not ready(path)]
+    if missing:
+        raise ValueError(f"{item_id}: missing or empty {', '.join(missing)}")
+    contents = {path.name: path.read_text(encoding="utf-8") for path in paths}
+    empty = [name for name, body in contents.items() if not body.strip()]
+    if empty:
+        raise ValueError(f"{item_id}: blank {', '.join(empty)}")
+    if mode != "write":
+        info = work / "episode.info.json"
+        episode_url = load_json(info).get("webpage_url") if ready(info) else None
+        for name in drafts_required[:-2]:
+            links = re.findall(r"https?://[^\s)>]+", contents[name])
+            if not links or (episode_url and episode_url not in links):
+                raise ValueError(f"{item_id}: {name} needs an episode credit link")
+
+    checkpoint = draft / "review-checkpoint.json"
+    if mode == "checkpoint":
+        review = draft / "review.md"
+        if not ready(review) or not review.read_text(encoding="utf-8").strip():
+            raise ValueError(f"{item_id}: write review.md before recording a checkpoint")
+        write_text(checkpoint, json.dumps(contents, ensure_ascii=False, indent=2) + "\n")
+        print(f"Saved reviewed revision: {checkpoint}")
+        return
+    if mode == "changes":
+        if not ready(checkpoint):
+            raise ValueError(f"{item_id}: no checkpoint; run a full review first")
+        previous = load_json(checkpoint)
+        if previous == contents:
+            print(f"{item_id}: unchanged since the review checkpoint")
+            return
+        if any(previous.get(name) != contents[name] for name in sources_required):
+            raise ValueError(f"{item_id}: source or provenance changed; run a full review")
+        for name in drafts_required[:-1]:
+            diff = "\n".join(difflib.unified_diff(previous.get(name, "").splitlines(), contents[name].splitlines(),
+                                                 fromfile=f"reviewed/{name}", tofile=name, lineterm=""))
+            if diff:
+                print(diff)
+        return
+
+    print(f"# {item_id} · {mode}\nFolder: {source}\nEvidence if needed: {source / 'raw.txt'}")
+    print(f"Source spans: {selected['spans']} · reply: {selected.get('reply_span') or 'none'}")
+    shortlist = editorial / "shortlist.md"
+    if ready(shortlist):
+        for line in shortlist.read_text(encoding="utf-8").splitlines():
+            if line.startswith("|") and re.search(rf"\b{re.escape(item_id)}\b", line.split("|")[1]):
+                print(f"Shortlist: {line}")
+    for name, body in contents.items():
+        print(f"\n## {name}\n\n{body.rstrip()}")
+
+
 def bundle_gaps(work: Path) -> list[str]:
     """Check handoff structure. Audio verification and factual review are editorial stages."""
+    sources_required, drafts_required = editorial_files(work)
     editorial = work / "claude"
     path = editorial / "inventory.final.json"
     if not ready(path):
@@ -394,7 +490,7 @@ def bundle_gaps(work: Path) -> list[str]:
         elif shortlist is not None and item_id not in editorial_sources and ready(folder / ARCHIVE):
             continue
         else:
-            gaps.extend(f"{item_id}: {name}" for name in SOURCE_FILES if not ready(folder / name))
+            gaps.extend(f"{item_id}: {name}" for name in sources_required if not ready(folder / name))
 
     if shortlist is not None:
         known = {item["id"] for item in items}
@@ -417,12 +513,15 @@ def bundle_gaps(work: Path) -> list[str]:
     for folder in sorted(set(drafts.values()) | set((editorial / "thoughts").glob("*/"))):
         if folder.parent.name == "thoughts" and not any(folder.iterdir()):
             continue
-        gaps.extend(f"{folder.name}: {name}" for name in DRAFT_FILES if not ready(folder / name))
+        gaps.extend(f"{folder.name}: {name}" for name in drafts_required if not ready(folder / name))
+        if review_state(work, folder) == "changes_since_review":
+            gaps.append(f"{folder.name}: changes since review")
     return gaps
 
 
 def status(work: Path) -> None:
     print(work)
+    sources_required, drafts_required = editorial_files(work)
     editorial = work / "claude"
     if not ready(work / "transcript.labeled.txt"):
         print("Next: prepare the local audio and transcript.")
@@ -433,6 +532,21 @@ def status(work: Path) -> None:
     else:
         _, items = inventory(editorial / "inventory.final.json")
         print(f"Checked inventory: {len(items)} items.")
+        shortlist = editorial / "shortlist.json"
+        if ready(shortlist):
+            selection = load_json(shortlist)
+            folders = find_folders(editorial)
+            for item_id in selection.get("draft_ids", selection["selected"]):
+                folder = folders.get(item_id)
+                if folder is None or not all(ready(folder / name) for name in sources_required):
+                    phase = "source needed"
+                elif not all(ready(folder / name) for name in drafts_required[:-1]):
+                    phase = "draft needed"
+                else:
+                    phase = {"draft": "review needed", "review_recorded": "review recorded",
+                             "reviewed": "review verified", "changes_since_review": "changes since review"}[
+                                 review_state(work, folder)]
+                print(f"- {item_id}: {phase}")
         gaps = bundle_gaps(work)
         if gaps:
             print(f"Remaining bundle files or checks ({len(gaps)}):")
@@ -445,7 +559,8 @@ def status(work: Path) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("status", "prepare", "second-pass", "repair", "slices", "short", "clip", "archive", "index", "check"):
+    for name in ("status", "prepare", "second-pass", "repair", "slices", "short", "clip", "archive", "index", "check",
+                 "packet"):
         command = commands.add_parser(name)
         command.add_argument("episode_dir", help="path, or a directory name under the default data root")
         if name == "prepare":
@@ -462,6 +577,9 @@ def main() -> int:
         elif name == "clip":
             command.add_argument("start", type=seconds)
             command.add_argument("end", type=seconds)
+        elif name == "packet":
+            command.add_argument("item")
+            command.add_argument("--mode", choices=("write", "review", "changes", "checkpoint"), default="review")
     catalog = commands.add_parser("catalog")
     catalog.add_argument("data_root", nargs="?", type=Path, default=None)
     args = parser.parse_args()
@@ -473,6 +591,8 @@ def main() -> int:
         work = episode_dir(args.episode_dir)
         if args.command == "status":
             status(work)
+        elif args.command == "packet":
+            editorial_packet(work, args.item, args.mode)
         elif args.command == "prepare":
             prepare(work, args.url, args.hosts.resolve() if args.hosts else work.parent / "hosts.json")
         elif args.command == "second-pass":

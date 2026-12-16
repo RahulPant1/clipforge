@@ -44,7 +44,7 @@ writers ~250k each (each searched the full transcript): ~1.25M before review. Th
 **Handoff log:** every stage appends one line to `claude/progress.md` when it finishes (or is stopped):
 `2026-12-09 · stage 2 check · Claude Code Sonnet · done · inventory.final.json, check-notes.md · open: e129-12 ending`.
 A tool picking the episode up reads `status`, then `progress.md`, then the stage notes, and continues from the first
-stage not marked done. A stage is restartable: it rewrites only its own outputs, never deletes another stage's.
+stage not marked done. A stage is restartable: it rewrites only its own outputs, never deletes another stage's. During extraction, save candidate items and the next unread timestamp incrementally. If a session ends mid-episode, resume at that timestamp and reopen only enough preceding context to finish an item that crosses the boundary.
 
 ## Start or resume an episode
 
@@ -112,7 +112,10 @@ The clip command exports an episode range for direct review. Record exact times 
 
 ## 3. Build the source library and shortlist
 
-Rank by standalone pull, quality of the ending, evidence, and variety. Choose the best **3–5** ready pieces for bilingual Medium drafts. If fewer meet the bar, record the reason and keep the rest indexed. Choose a listener item when it earns its place. Save the list and rationale in `shortlist.md`, with both scores, editorial angle and audio status for each pick. Save machine-readable progress in `shortlist.json`, for example `{"selected":["e129-01","e129-08","e129-14"]}`. For grouped drafts, add `draft_ids` with the anchor IDs that will contain draft files and name all covered IDs on the first `Covers:` line in `additions.md`. Optional lower-priority opportunities go in the notes, so the next tool can resume without repeating the read.
+First apply the **story test**: someone wants something or something goes wrong, there is a turn or surprise,
+and the ending pays off. Explanations, opinions and memories without a turn fail it. They go to a collection, to
+an explainer-form piece, or stay in the archive. Then rank by standalone pull, quality of the ending, evidence,
+and variety. Choose the best **3–5** ready pieces for bilingual Medium drafts. If fewer meet the bar, record the reason and keep the rest indexed. Choose a listener item when it earns its place. Save the list and rationale in `shortlist.md`, with both scores, editorial angle and audio status for each pick, and one story-test line taken from the source: `wants: … / turn: … / payoff: …`, or the other form chosen (explainer, monologue excerpt, letter excerpt, collection). A pick with no turn is not drafted as a story. Save machine-readable progress in `shortlist.json`, for example `{"selected":["e129-01","e129-08","e129-14"]}`. For grouped drafts, add `draft_ids` with the anchor IDs that will contain draft files and name all covered IDs on the first `Covers:` line in `additions.md`. Optional lower-priority opportunities go in the notes, so the next tool can resume without repeating the read.
 
 For each shortlisted item, create `claude/items/<id>-<short-latin-slug>/` with these three files, working from its `raw.txt` (run `slices --shortlist` after the shortlist is saved).
 
@@ -123,6 +126,31 @@ For each shortlisted item, create `claude/items/<id>-<short-latin-slug>/` with t
 Generate the local source archive for the remaining items with `python scripts/teen_taal.py archive "$EPISODE"`. Each `archive.md` includes the English synopsis from the checked inventory and the timestamped machine transcript for the complete Hindi spans. Listener replies have a separate section. The archive preserves the transcript for future editing. If a piece is later selected, use its spans and audio to make the full checked source pair.
 
 ## 4. Draft and review
+
+### Per-item handoff
+
+Use `status` to see which shortlisted items still need sources, drafts, or review. Finish and save each item
+before opening the next one. For a standalone item, use the same commands in Claude Code and Codex:
+
+```bash
+python scripts/teen_taal.py packet "$EPISODE" "$ITEM" --mode write
+python scripts/teen_taal.py packet "$EPISODE" "$ITEM" --mode review
+python scripts/teen_taal.py packet "$EPISODE" "$ITEM" --mode checkpoint
+python scripts/teen_taal.py packet "$EPISODE" "$ITEM" --mode changes
+```
+
+- **Write** receives both checked sources, provenance notes, the shortlist angle when available, and the
+  source ranges. Open the raw slice only when resolving a specific ambiguity.
+- **Review** checks for the input files and episode links first, then adds the drafts and additions to the packet.
+  Use an independent reviewer and save their decision and any edits in `review.md` before running **checkpoint**.
+  The checkpoint saves the reviewed revision beside it in the ignored episode folder. Use an existing review
+  for a first checkpoint only if its decision applies to the current files.
+- **Changes** shows the draft and additions diff against the reviewed revision. For small copy edits, review the
+  changed passages in both languages against their surrounding text and evidence. Reopen the full packet for
+  changes to facts, attribution, opening, ending, or meaning across languages. A changed source or provenance
+  file requires full review. Update `review.md` and checkpoint again only after reviewing the new revision.
+- For grouped drafts, use the anchor draft and the checked source pairs for all IDs listed in `Covers:`.
+  Collections continue to use their dedicated briefs. Keep the final bundle `check` after review and indexing.
 
 Give writers disjoint item folders. Every chosen item gets `story.hi.md`, `story.en.md` and `additions.md`. Choose an editorial angle and open on a clear scene, question or turn. Keep the storyteller's humour, and cut the explanation when the ending already lands. Write idiomatic Hindi and English independently from the same source facts. A long letter may support a more focused retelling. Keep its complete source edition available. Preserve writer and reader attribution with the episode URL and timestamp. Record any transitions, interpretation and externally supplied context in `additions.md`. Add outside factual context only when necessary and cite its supporting source. Keep unsupported details out of drafts.
 
@@ -147,4 +175,36 @@ python scripts/teen_taal.py catalog
 
 The episode index links edited source pairs, transcript archives, draft pairs, additions and reviews. The data-root `CATALOG.md` is searchable by English or Hindi title, host, episode and item type. `check` validates the artifact bundle, including bilingual sources and reviews for the shortlist and retrievable source material for every retained item. The written editorial checks establish what was confirmed in the source material.
 
-When switching between Claude Code and Codex, tell the next tool the episode ID and ask it to follow this runbook. `status` and the notes show what remains, and each stage can pick up from complete output files. Keep media, model outputs and listener material in the ignored local data tree. To resume on another machine, transfer that episode's local directory and the optional host profile data separately from the repo.
+## 6. A piece in Rahul's own voice (every episode)
+
+After review, pick the **one** reviewed item that best fits Rahul's Medium voice: a moment most readers share, a
+contrast (old vs new, show vs substance), a plain hopeful turn. Listener letters and Taau's village stories often
+fit best. Read `docs/medium/voice.md` first, then write the piece (Opus) from that item's checked `source.en.md`
+and `source.hi.md` only. It is English prose or a rhymed-couplet poem, whichever the material suits, and is not a
+translation of the bilingual draft: the story is retold the way Rahul would tell it to a friend.
+
+- Save it as `docs/medium/drafts/NN-<slug>.md` (next free number), so it shows in Social → Medium drafts. Top
+  lines, in italics: "Draft for Rahul to edit", the episode, item ID, teller or letter writer (first name + place),
+  timestamp link, and the line "nothing is invented"; then the Medium AI-help opening note.
+- Facts, names and quotes come from the sources only. Rahul's own reactions or memories are never invented: leave
+  **[your detail: …]** markers where the piece wants one.
+- Log it in `claude/progress.md` (`stage 6 voice · <file> · from <item id>`) and add the file name to the item's
+  `notes.md`. Cost: one item's sources, ~20-30k tokens.
+
+### Switch between Claude Code and Codex
+
+Open the same ClipForge checkout in the next tool and use this prompt:
+
+> Resume Teen Taal episode <episode ID or folder> using docs/teen-taal.md. Run status first, then continue from
+> the first unfinished stage or shortlisted item. Use the saved packets and review checkpoints.
+
+Run `python scripts/teen_taal.py status "$EPISODE"` from the repo root, then read the episode's
+`claude/progress.md` and the notes for the stage you are resuming. For an item with changes since review, run
+`python scripts/teen_taal.py packet "$EPISODE" "$ITEM" --mode changes`. If an older item has `review.md` and no
+checkpoint, confirm the review applies to the
+current files before recording its first checkpoint. Keep the previous tool's stage outputs in place.
+
+When working in Codex, get explicit user approval before invoking any Claude model. The local CLI commands
+can run from either tool. Keep media, model outputs and listener material in the ignored local data tree.
+To resume on another machine, transfer the episode's local directory, including `claude/`, and the optional
+host profile data separately from the repo.

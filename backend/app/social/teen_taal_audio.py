@@ -59,6 +59,14 @@ def write_text(path: Path, text: str) -> None:
             temporary.unlink(missing_ok=True)
 
 
+def episode_language(work: Path) -> str:
+    meta = work / "episode.info.json"
+    language = load_json(meta).get("language", "hi") if meta.is_file() else "hi"
+    if language not in ("hi", "en"):
+        raise ValueError("Episode language must be hi or en")
+    return language
+
+
 def find_audio(work: Path) -> Path:
     candidates = [work / f"episode.{ext}" for ext in ("m4a", "webm", "wav", "mp3", "opus", "ogg", "aac", "flac", "mp4")]
     for path in candidates:
@@ -225,7 +233,7 @@ def second_pass(work: Path) -> Path:
                                  compute_type=settings.whisper_compute_type)
             wav = Path(temp) / "episode.wav"
             clip(audio, 0, first[-1]["end"] + 30, wav)
-            segments, _ = model.transcribe(decode_audio(wav), language="hi", vad_filter=False,
+            segments, _ = model.transcribe(decode_audio(wav), language=episode_language(work), vad_filter=False,
                                            condition_on_previous_text=False, beam_size=5)
             out = []
             for segment in segments:
@@ -264,11 +272,8 @@ def prepare(work: Path, url: str | None, hosts_file: Path | None, rebuild: bool 
     transcript = work / f"tx-{MODEL}" / "transcript.json"
     if not transcript.is_file():
         from ..clips import transcribe
-        from ..config import settings
-
-        settings.whisper_language = "hi"
         transcript.parent.mkdir(parents=True, exist_ok=True)
-        transcribe.transcribe(audio, transcript.parent, whisper_model=MODEL)
+        transcribe.transcribe(audio, transcript.parent, whisper_model=MODEL, language=episode_language(work))
     segments = load_json(transcript)
     if not segments:
         raise ValueError(f"Empty transcript: {transcript}")
@@ -331,7 +336,7 @@ def repair(work: Path, items: list[dict], padding: float, force: bool) -> None:
                 start, end = max(0.0, seconds(left) - padding), seconds(right) + padding
                 clip(audio, start, end, wav)
                 segments, _ = model.transcribe(
-                    decode_audio(wav), language="hi", vad_filter=False,
+                    decode_audio(wav), language=episode_language(work), vad_filter=False,
                     condition_on_previous_text=False, beam_size=5,
                 )
                 lines.extend(f"[{stamp(start + segment.start)}] {segment.text.strip()}" for segment in segments)

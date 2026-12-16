@@ -17,13 +17,22 @@ function copy(text, setNote) {
 function Stages({ ep, onRun, busy }) {
   const [prompt, setPrompt] = useState(null)
   const [note, setNote] = useState('')
-  const show = (stage) => api.teenTaalPrompt(ep.id, stage).then(setPrompt, (e) => setNote(e.message))
+  const show = (stage) => {
+    if (ep.show === 'teen-taal') {
+      api.teenTaalPrompt(ep.id, stage).then(setPrompt, (e) => setNote(e.message))
+      return
+    }
+    setPrompt({ text: `Resume the ${stage} stage for ${ep.show}/${ep.id} under backend/data/experiments.
+Follow docs/teen-taal.md and the Podcast Stories section of docs/guide.md. Use the episode metadata for languages.
+Only the extractor reads the full transcript. Use item packets and timestamped slices in later stages.
+Record the stage, agent and model (if known), and next action in claude/progress.md.` })
+  }
   const running = ep.run && ['queued', 'running'].includes(ep.run.state)
   return <div className="card">
     <table className="showcase-table"><tbody>
       {ep.stages.map((s) => <tr key={s.id}>
         <td className="small"><strong>{s.label}</strong>
-          <div className="muted">{s.kind === 'agent' ? `Claude Code / Codex · ${s.model}` : s.gpu ? 'Here · GPU' : 'Here'}</div></td>
+          <div className="muted">{s.kind === 'agent' ? 'Claude Code or Codex' : s.gpu ? 'Here · GPU' : 'Here'}</div></td>
         <td className="small">{STATE[s.state]}</td>
         <td className="row-btns">
           {s.kind === 'local'
@@ -34,11 +43,11 @@ function Stages({ ep, onRun, busy }) {
       </tr>)}
     </tbody></table>
     {ep.run && <div className="small">
-      <strong>Last run here:</strong> {ep.run.stage} · {ep.run.state}{ep.run.error && <span className="warning"> — {ep.run.error}</span>}
+      <strong>Last run here:</strong> {ep.run.stage} · {ep.run.state === 'interrupted' ? 'Interrupted' : ep.run.state}{ep.run.error && <span className="warning"> — {ep.run.error}</span>}
       {ep.run.log?.length > 0 && <pre className="tt-log">{ep.run.log.slice(-12).join('\n')}</pre>}
     </div>}
     {prompt && <div className="form">
-      <p className="small">Paste into Claude Code or Codex (model: <strong>{prompt.model}</strong>). It records its
+      <p className="small">Paste into Claude Code or Codex. The agent records its
         progress in claude/progress.md, so another agent can pick up where it stopped.</p>
       <textarea readOnly rows={10} value={prompt.text} />
       <div className="row-btns">
@@ -52,43 +61,118 @@ function Stages({ ep, onRun, busy }) {
   </div>
 }
 
-// What a reader sees first: the Medium story (Hindi | English); the faithful text and the editor's notes fold away.
-function Reader({ ep, files, title }) {
-  const pick = (name) => files.find((f) => f.endsWith('/' + name))
-  const [texts, setTexts] = useState({})
-  const [note, setNote] = useState('')
-  const wanted = ['story.hi.md', 'story.en.md', 'source.hi.md', 'source.en.md', 'sources.md', 'additions.md',
-    'review.md', 'notes.md'].map(pick).filter(Boolean)
+const REVIEW_LABELS = {
+  extracted: 'Extracted', draft: 'Draft', reviewed: 'Reviewed',
+  review_recorded: 'Review recorded', changes_since_review: 'Changes since review',
+}
+
+// Editorial files use headings and links. Render them as React text and allow only web links.
+function EditorialText({ text }) {
+  return text.split('\n').map((line, index) => {
+    const heading = /^(#{1,6})\s+(.+)$/.exec(line)
+    if (heading) {
+      const Tag = `h${Math.min(6, heading[1].length + 2)}`
+      return <Tag key={index}>{heading[2]}</Tag>
+    }
+    const parts = line.split(/(\[[^\]]+\]\(https?:\/\/[^)\s]+\))/i)
+    return <div key={index}>{parts.map((part, i) => {
+      const link = /^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/i.exec(part)
+      return link ? <a key={i} href={link[2]} target="_blank" rel="noreferrer">{link[1]}</a> : part
+    })}{!line && <br />}</div>
+  })
+}
+
+function EditorialFile({ ep, path, label, onCopy }) {
+  const [attempt, setAttempt] = useState(0)
+  const [result, setResult] = useState(null)
   useEffect(() => {
     let live = true
-    Promise.all(wanted.map((f) => api.teenTaalFile(ep.id, f).then((t) => [f, t], () => [f, ''])))
-      .then((r) => live && setTexts(Object.fromEntries(r)))
+    api.podcastFile(ep.show, ep.id, path).then(
+      (text) => { if (live) setResult({ text }) },
+      (error) => { if (live) setResult({ error: error.message }) },
+    )
     return () => { live = false }
-  }, [ep.id, files.join()])
-  const block = (f, label) => f && <div key={f} className="tt-text">
+  }, [ep.show, ep.id, path, attempt])
+  return <div className="tt-text">
     <div className="tt-text-head"><strong>{label}</strong>
-      <button className="btn sm ghost" onClick={() => copy(texts[f] || '', setNote)}>Copy</button></div>
-    <div className="tt-body">{texts[f] ?? '…'}</div>
+      <button className="btn sm ghost" disabled={!result?.text} onClick={() => onCopy(result.text)}>Copy text</button>
+    </div>
+    {result?.error ? <div role="alert" className="banner error">
+      <p>Could not load {label}. {result.error}</p>
+      <button className="btn sm ghost" onClick={() => { setResult(null); setAttempt(attempt + 1) }}>Retry</button>
+    </div> : <div className="tt-body">
+      {result ? <EditorialText text={result.text} /> : <span role="status">Loading {label}…</span>}
+    </div>}
   </div>
-  const pair = (hi, en, hiLabel, enLabel) => (pick(hi) || pick(en)) &&
-    <div className="tt-pair">{block(pick(hi), hiLabel)}{block(pick(en), enLabel)}</div>
-  const story = pair('story.hi.md', 'story.en.md', 'हिंदी', 'English')
-  const source = pair('source.hi.md', 'source.en.md', 'मूल पाठ', 'Original, translated')
-  const notes = ['additions.md', 'review.md', 'notes.md', 'sources.md'].map(pick).filter(Boolean)
-  if (!wanted.length) return <p className="muted">Nothing written for {title} yet.</p>
+}
+
+function Reader({ ep, files, title }) {
+  const pick = (name) => files.find((f) => f.endsWith('/' + name))
+  const [note, setNote] = useState('')
+  const [language, setLanguage] = useState('both')
+  const [compare, setCompare] = useState(false)
+  const block = (path, label) => path && <EditorialFile key={path} ep={ep} path={path} label={label}
+    onCopy={(text) => copy(text, setNote)} />
+  const pair = (hi, en, hiLabel, enLabel) => {
+    const h = pick(hi), e = pick(en)
+    if (!h || !e) return block(h, hiLabel) || block(e, enLabel)
+    return <div className={language === 'both' ? 'tt-pair' : ''}>
+      {language !== 'en' && block(h, hiLabel)}
+      {language !== 'hi' && block(e, enLabel)}
+    </div>
+  }
+  // A rewrite under the story rules (story.en.v2.md) is shown first; the reviewed draft stays one click away
+  const rewrite = pick('story.en.v2.md')
+  const [original, setOriginal] = useState(false)
+  const englishStory = rewrite && !original ? 'story.en.v2.md' : 'story.en.md'
+  const story = pair('story.hi.md', englishStory, 'हिंदी', rewrite && !original ? 'English (rewrite)' : 'English')
+  const source = pair('source.hi.md', 'source.en.md', 'हिंदी स्रोत', 'English source')
+  const bilingual = ['story', 'source'].some((name) => pick(`${name}.hi.md`) && pick(`${name}.en.md`))
+  const archive = pick('archive.md')
+  const notes = { 'additions.md': 'What the story adds', 'review.md': 'Review', 'notes.md': 'Notes',
+    'sources.md': 'Where each part comes from', 'additions.v2.md': 'What the rewrite adds',
+    'v2-notes.md': 'Rewrite notes' }
+  const availableNotes = Object.entries(notes).filter(([name]) => pick(name))
+  if (!story && !source && !archive && !availableNotes.length) return <p className="muted">Nothing written for {title} yet.</p>
   return <div>
-    {story || <p className="muted">No Medium story for this one; here is what was said.</p>}
-    {story ? source && <details className="tt-fold"><summary>What was said on the show (faithful text)</summary>
-      {source}</details> : source}
-    {notes.length > 0 && <details className="tt-fold"><summary>Editor's notes (what was added, review)</summary>
-      {notes.map((f) => block(f, { 'additions.md': 'What the story adds', 'review.md': 'Review',
-        'notes.md': 'Notes', 'sources.md': 'Where each part comes from' }[f.split('/').pop()]))}</details>}
-    <span className="small muted">{note}</span>
+    {bilingual && <div className="tt-tabs" role="group" aria-label="Reading language">
+      {[['both', 'Both'], ['hi', 'हिंदी'], ['en', 'English']].map(([id, label]) =>
+        <button key={id} className={language === id ? 'on' : ''} aria-pressed={language === id}
+          onClick={() => setLanguage(id)}>{label}</button>)}
+    </div>}
+    {rewrite && <button className="btn ghost sm" aria-pressed={original} onClick={() => setOriginal(!original)}
+      title="The rewrite follows the story rules; the original is the reviewed draft the Hindi matches">
+      {original ? 'Show the rewrite' : 'Show the original English'}</button>}
+    {story && source && <button className="btn ghost sm" aria-pressed={compare}
+      onClick={() => setCompare(!compare)}>{compare ? 'Close comparison' : 'Compare draft and source'}</button>}
+    {compare && story && source ? <div className="tt-pair">{story}{source}</div> : <>
+    {story || (!source && block(archive, 'Source archive'))}
+    {story ? source && <details className="tt-fold"><summary>What was said on the show</summary>{source}</details> : source}
+    </>}
+    {availableNotes.length > 0 && <details className="tt-fold"><summary>Editor’s notes and review</summary>
+      {availableNotes.map(([name, label]) => block(pick(name), label))}</details>}
+    {(story || source) && <VoicePrompt ep={ep} files={files} title={title} onNote={setNote} />}
+    <span className="small muted" role="status">{note}</span>
+  </div>
+}
+
+// Copies a Social → Medium drafts prompt for a piece in the user's own voice (docs/medium/voice.md) from this item
+function VoicePrompt({ ep, files, title, onNote }) {
+  const folder = files[0]?.split('/').slice(0, -1).join('/')
+  const where = `backend/data/experiments/${ep.show}/${ep.id}/claude/${folder}`
+  const idea = `${ep.show_title}${ep.number ? ` episode ${ep.number}` : ''} (${ep.id}), ${title}: "${ep.title}". `
+    + `Read the files in ${where} (source.en.md, and story.en.v2.md or story.en.md if there) and episode.info.json `
+    + 'for the credit link (webpage_url, with the time of the first span).'
+  const ask = (form) => api.mediumDraftPrompt(idea, form).then((r) => copy(r.text, onNote), (e) => onNote(e.message))
+  return <div className="row-btns" aria-label="Write in my voice">
+    <span className="small muted">In my voice (Medium drafts):</span>
+    <button className="btn sm ghost" onClick={() => ask('poem')}>Copy poem prompt</button>
+    <button className="btn sm ghost" onClick={() => ask('story')}>Copy story prompt</button>
   </div>
 }
 
 const BADGE = {
-  story: ['Story', 'good', 'Has a Medium story in Hindi and English'],
+  story: ['Story', 'good', 'Has an editorial draft'],
   collection: ['In collection', 'info', ''],
   possible: ['Story possible', 'warn', 'Worth a story: not written yet (only 3-5 are written per episode)'],
   thin: ['Too short', 'muted', 'Too short or slight for a story of its own; its faithful text is kept'],
@@ -119,28 +203,59 @@ function WritePrompt({ ep, ids, label }) {
   </div>
 }
 
-function Item({ ep, item }) {
-  const [open, setOpen] = useState(false)
-  const [start, end] = [seconds(item.spans[0][0]), seconds(item.spans[item.spans.length - 1][1])]
+function Outcomes({ ep, item }) {
+  const keys = ['views', 'saves', 'shares']
+  const [values, setValues] = useState(item.outcomes || {})
+  const [status, setStatus] = useState('')
+  function save(event) {
+    event.preventDefault()
+    const body = Object.fromEntries(keys.map((key) => [key, values[key] == null || values[key] === ''
+      ? null : Number(values[key])]))
+    setStatus('Saving…')
+    api.podcastOutcomes(ep.show, ep.id, item.id, body).then(() => setStatus('Saved'), (e) => setStatus(e.message))
+  }
+  return <details className="tt-fold"><summary>Post results
+    {keys.some((key) => item.outcomes?.[key] != null) && ' · Recorded'}</summary>
+    <form className="row-btns" onSubmit={save}>
+      {keys.map((key) => <label key={key}>{key}<input type="number" min="0" step="1" value={values[key] ?? ''}
+        onChange={(e) => setValues({ ...values, [key]: e.target.value })} /></label>)}
+      <button className="btn ghost sm">Save results</button><span role="status">{status}</span>
+    </form>
+  </details>
+}
+
+function Item({ ep, item, initiallyOpen }) {
+  const [open, setOpen] = useState(initiallyOpen)
+  const spans = item.spans || []
+  const [start, end] = (spans[0] || []).map(seconds)
   const heard = ep.listening[item.id]
   return <div className={`tt-item ${open ? 'open' : ''}`}>
-    <button className="tt-item-head" onClick={() => setOpen(!open)}>
+    <button className="tt-item-head tt-item-with-icon" aria-expanded={!!open} onClick={() => setOpen(!open)}>
       <span className="tt-stars">{'★'.repeat(item.worth || 0)}</span>
-      <span className="tt-title">{item.title_en}<span className="tt-hi">{item.title_hi}</span></span>
-      <span className="tt-meta">{item.type === 'comment' ? 'comment · ' : ''}{item.writer || item.teller} · {item.spans[0][0]}
-        <Badge status={item.status} /></span>
+      <span className="tt-title">{item.title_en || item.title_hi}{item.title_en && item.title_hi && <span className="tt-hi">{item.title_hi}</span>}</span>
+      <span className="tt-meta">{item.type === 'comment' ? 'comment · ' : ''}{item.writer || item.teller} · {spans[0]?.[0]}
+        <Badge status={item.status} />{item.review !== 'extracted' && item.review && <span> · {REVIEW_LABELS[item.review]}</span>}</span>
     </button>
     {open && <div className="tt-item-body">
       {item.gist_en && <p className="muted">{item.gist_en}</p>}
-      {item.status.kind === 'possible' && <WritePrompt ep={ep} ids={[item.id]} label="Copy prompt to write this story" />}
+      {ep.show === 'teen-taal' && item.status.kind === 'possible' && <WritePrompt ep={ep} ids={[item.id]} label="Copy prompt to write this story" />}
+      {item.status.kind === 'story' && <ul className="small">
+        <li>Source {item.files.some((file) => /\/source\.(hi|en)\.md$/.test(file)) ? 'available' : 'missing'}</li>
+        <li>Transcript {item.missing || (typeof item.completeness === 'number' && item.completeness < 4) ? 'has flagged gaps' : 'see the source and audio'}</li>
+        {typeof item.missing === 'string' && item.missing && <li>{item.missing}</li>}
+        <li>Draft languages {(ep.draft_languages || []).map((lang) =>
+          `${lang.toUpperCase()} ${item.files.some((file) => file.endsWith(`/story.${lang}.md`)) ? 'available' : 'missing'}`).join(' · ')}</li>
+        <li>Editorial review: {REVIEW_LABELS[item.review] || 'pending'}. See editor’s notes for accuracy and readability findings.</li>
+      </ul>}
       <Reader ep={ep} files={item.files} title={item.id} />
-      <details className="tt-fold"><summary>Listen to this part of the episode</summary>
+      {item.status.kind === 'story' && <Outcomes ep={ep} item={item} />}
+      {ep.has_audio && end > start && <details className="tt-fold"><summary>Listen to this part of the episode</summary>
         <div className="row-btns">
-          <audio controls preload="none" src={api.teenTaalAudio(ep.id, start, Math.min(end, start + 300))} />
+          <audio controls preload="none" src={api.podcastAudio(ep.show, ep.id, start, Math.min(end, start + 300))} />
           <label className="small"><input type="checkbox" defaultChecked={heard?.done}
-            onChange={(e) => api.teenTaalListen(ep.id, item.id, e.target.checked, heard?.note || '')} /> Checked by
+            onChange={(e) => api.podcastListen(ep.show, ep.id, item.id, e.target.checked, heard?.note || '')} /> Checked by
             ear</label>
-        </div></details>
+        </div></details>}
     </div>}
   </div>
 }
@@ -163,14 +278,14 @@ function Workflow({ ep, onRun, busy }) {
   </div>
 }
 
-function Episode({ id, onBack }) {
+function Episode({ id, show, itemId, onBack }) {
   const [ep, setEp] = useState(null)
-  const [section, setSection] = useState('story')
+  const [section, setSection] = useState(null)
   const [workflow, setWorkflow] = useState(false)
   const [onlyStories, setOnlyStories] = useState(false)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
-  const load = () => api.teenTaalEpisode(id).then(setEp, (e) => setErr(e.message))
+  const load = () => api.podcastEpisode(show, id).then(setEp, (e) => setErr(e.message))
   useEffect(() => { load() }, [id])
   useEffect(() => {
     if (!ep?.run || !['queued', 'running'].includes(ep.run.state)) return
@@ -179,30 +294,40 @@ function Episode({ id, onBack }) {
   }, [ep])
   const run = (stage) => {
     setBusy(true)
-    api.teenTaalRun(id, stage).then(load, (e) => setErr(e.message)).finally(() => setBusy(false))
+    api.podcastRun(show, id, stage).then(load, (e) => setErr(e.message)).finally(() => setBusy(false))
   }
   if (!ep) return <div className="tt">{err ? <div className="banner error">{err}</div> : 'Loading…'}</div>
   const count = (s) => s === 'hosts' ? ep.collections.length : ep.items.filter((i) => TYPES_OF[s].includes(i.type)).length
-  const inSection = ep.items.filter((i) => TYPES_OF[section]?.includes(i.type))
+  const selectedItem = ep.items.find((i) => i.id === itemId)
+  const active = section || SECTIONS.find(([key, , types]) => selectedItem ? types.includes(selectedItem.type) : count(key))?.[0]
+  const inSection = ep.items.filter((i) => TYPES_OF[active]?.includes(i.type))
+  const teen = show === 'teen-taal'
   const possible = inSection.filter((i) => i.status.kind === 'possible').map((i) => i.id)
   const items = inSection.filter((i) => !onlyStories || i.status.kind === 'story')
     .sort((a, b) => (b.worth || 0) - (a.worth || 0))
   return <div className="tt">
-    <button className="btn ghost sm" onClick={onBack}>← All episodes</button>
+    <button className="btn ghost sm" onClick={onBack}>← Podcast Stories</button>
     <div className="tt-ep-head">
-      <h2>Episode {ep.number}</h2>
+      <h2>{ep.show_title}{ep.number ? ` · Episode ${ep.number}` : ''}</h2>
       <button className={`btn sm ${workflow ? '' : 'ghost'}`} onClick={() => setWorkflow(!workflow)}>
-        {workflow ? 'Back to reading' : '⚙ Workflow'}</button>
+        <div className="row-btns">
+      <strong>{ep.run && ['queued', 'running'].includes(ep.run.state) ? `Preparing work · ${ep.run.stage}`
+        : ep.stages.find((stage) => stage.state === 'next')?.label || 'All applicable stages recorded'}</strong>
+      <span className="muted">{ep.stages.filter((stage) => stage.state === 'done').length} completed ·
+        {' '}{ep.items.filter((item) => ['changes_since_review', 'draft'].includes(item.review)).length} drafts needing review</span>
+      <button className="btn ghost sm" onClick={load}>Refresh progress</button>
     </div>
-    <p className="muted">{ep.title} · <a href={ep.url} target="_blank" rel="noreferrer">Watch on YouTube</a></p>
+    {workflow ? 'Back to reading' : 'Workflow'}</button>
+    </div>
+    <p className="muted">{ep.title} · <a href={ep.url} target="_blank" rel="noreferrer">Original episode</a></p>
     {err && <div className="banner error">{err}</div>}
     {workflow ? <Workflow ep={ep} onRun={run} busy={busy} /> : <>
       <div className="tt-tabs">
         {SECTIONS.filter(([t]) => count(t)).map(([t, label]) =>
-          <button key={t} className={section === t ? 'on' : ''} onClick={() => setSection(t)}>
-            {label} <span>{count(t)}</span></button>)}
+          <button key={t} className={active === t ? 'on' : ''} onClick={() => setSection(t)}>
+            {teen ? label : ({ story: 'Stories', anecdote: 'Anecdotes', thought: 'Ideas', letter: 'Listener contributions', hosts: 'Collections' }[t])} <span>{count(t)}</span></button>)}
       </div>
-      {section === 'hosts' ? <>
+      {active === 'hosts' ? <>
         <p className="muted">Each host's short anecdotes, gathered into one piece.</p>
         {ep.collections.map((c) => <div key={c.kind + c.host} className="tt-item open">
           <div className="tt-item-head"><span className="tt-title">{c.host}
@@ -211,9 +336,9 @@ function Episode({ id, onBack }) {
         </div>)}
       </> : <>
         <label className="small"><input type="checkbox" checked={onlyStories}
-          onChange={(e) => setOnlyStories(e.target.checked)} /> Only the ones with a Medium story</label>
-        <WritePrompt ep={ep} ids={possible} label={`Copy prompt to write all ${possible.length} possible stories here`} />
-        {items.map((i) => <Item key={i.id} ep={ep} item={i} />)}
+          onChange={(e) => setOnlyStories(e.target.checked)} /> Drafts only</label>
+        {teen && <WritePrompt ep={ep} ids={possible} label={`Copy prompt to write all ${possible.length} possible stories here`} />}
+        {items.map((i) => <Item key={i.id} ep={ep} item={i} initiallyOpen={i.id === itemId} />)}
       </>}
     </>}
   </div>
@@ -239,66 +364,142 @@ function HostCast() {
     </div></details>
 }
 
-export default function TeenTaal({ openId = null }) {
+function ImportPodcast({ episodes, onAdded }) {
+  const [form, setForm] = useState({ show: '', name: '', title: '', url: '', language: 'en', drafts: 'en' })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const shows = [...new Map(episodes.filter((row) => row.show !== 'teen-taal')
+    .map((row) => [row.show, row])).values()]
+  const set = (key, value) => setForm((current) => ({ ...current, [key]: value }))
+  function submit(event) {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    api.podcastImport({ ...form, drafts: form.drafts.split(',') })
+      .then(onAdded, (e) => setError(e.message)).finally(() => setBusy(false))
+  }
+  return <form className="form" onSubmit={submit}>
+    <label>Reuse show settings<select value={shows.some((row) => row.show === form.show) ? form.show : ''}
+      onChange={(e) => {
+        const row = shows.find((episode) => episode.show === e.target.value)
+        setForm({ ...form, show: row?.show || '', name: row?.show_title || '',
+          language: row?.language || 'en', drafts: row?.draft_languages?.join(',') || 'en' })
+      }}>
+      <option value="">New show</option>
+      {shows.map((row) => <option key={row.show} value={row.show}>{row.show_title}</option>)}
+    </select></label>
+    {[['name', 'Show name'], ['show', 'Show slug (e.g. cyrus-says)'], ['title', 'Episode title'],
+      ['url', 'Official YouTube episode link']].map(([key, label]) =>
+      <label key={key}>{label}<input required value={form[key]} onChange={(e) => set(key, e.target.value)} /></label>)}
+    <label>Spoken language<select value={form.language} onChange={(e) => set('language', e.target.value)}>
+      <option value="en">English</option><option value="hi">Hindi</option>
+    </select></label>
+    <label>Draft languages<select value={form.drafts} onChange={(e) => set('drafts', e.target.value)}>
+      <option value="en">English</option><option value="hi">Hindi</option><option value="hi,en">Hindi and English</option>
+    </select></label>
+    <div><button className="btn" disabled={busy}>{busy ? 'Adding…' : 'Add and transcribe'}</button></div>
+    {error && <div className="banner error">{error}</div>}
+  </form>
+}
+
+export default function PodcastStories({ openId = null }) {
   const [episodes, setEpisodes] = useState(null)
-  const [open, setOpen] = useState(openId)
-  const [url, setUrl] = useState('')
-  const [number, setNumber] = useState('')
-  const [q, setQ] = useState('')
+  const [open, setOpen] = useState(openId ? { show: 'teen-taal', id: openId } : null)
+  const [view, setView] = useState('stories')
+  const [filters, setFilters] = useState({ q: '', show: '', kind: '', review: '', region: '', offset: 0 })
   const [results, setResults] = useState(null)
   const [err, setErr] = useState('')
-  const load = () => api.teenTaal().then((r) => setEpisodes(r.episodes), (e) => setErr(e.message))
-  useEffect(() => { if (!open) load() }, [open])
-  const add = (e) => {
+  const [url, setUrl] = useState('')
+  const [number, setNumber] = useState('')
+  const filter = (key, value) => setFilters((current) => ({ ...current, offset: 0, [key]: value }))
+  useEffect(() => {
+    if (!open) api.podcastEpisodes().then((r) => setEpisodes(r.episodes), (e) => setErr(e.message))
+  }, [open])
+  useEffect(() => {
+    if (open || view !== 'stories') return
+    let live = true
+    const timer = setTimeout(() => api.podcastStories(filters)
+      .then((r) => { if (live) setResults(r) }, (e) => { if (live) setErr(e.message) }), 180)
+    return () => { live = false; clearTimeout(timer) }
+  }, [filters, open, view])
+  function add(e) {
     e.preventDefault()
-    api.teenTaalNew(url.trim(), Number(number)).then((r) => { setUrl(''); setNumber(''); setOpen(r.id) },
-      (x) => setErr(x.message))
+    api.teenTaalNew(url.trim(), Number(number)).then((r) => {
+      setUrl(''); setNumber(''); setOpen({ show: 'teen-taal', id: r.id })
+    }, (x) => setErr(x.message))
   }
-  const find = (e) => {
-    e.preventDefault()
-    api.teenTaalSearch(q).then((r) => setResults(r.results), (x) => setErr(x.message))
-  }
-  if (open) return <Episode id={open} onBack={() => setOpen(null)} />
+  if (open) return <Episode key={`${open.show}/${open.id}/${open.itemId || ''}`} {...open} onBack={() => setOpen(null)} />
+  const shows = new Map((episodes || []).map((e) => [e.show, e.show_title]))
+  const visible = episodes?.filter((e) => !filters.show || e.show === filters.show)
   return <div className="tt">
-    <h2>Teen Taal</h2>
-    <p className="small muted">Each episode becomes complete stories, letters, anecdotes and host collections in Hindi
-      and English, with Medium drafts. Downloading and transcription run here; the reading and writing run in Claude
-      Code or Codex from the prompts on each episode's Stages tab. Aaj Tak owns the show: ask before republishing.</p>
+    <h2>Podcast Stories</h2>
     {err && <div className="banner error">{err}</div>}
-    <HostCast />
-    <details className="tt-fold"><summary>+ Add an episode</summary>
-    <form className="form" onSubmit={add}>
-      <div className="row-btns">
-        <input placeholder="YouTube link" value={url} onChange={(e) => setUrl(e.target.value)} />
-        <input placeholder="Episode no." type="number" min="1" value={number} onChange={(e) => setNumber(e.target.value)} />
-        <button className="btn" disabled={!url || !number}>Add and prepare</button>
-      </div>
-    </form></details>
-    <form className="row-btns" onSubmit={find}>
-      <input placeholder="Search titles, tellers, writers (Hindi or English)" value={q} onChange={(e) => setQ(e.target.value)} />
-      <button className="btn ghost" disabled={!q.trim()}>Search</button>
-      {results && <button type="button" className="btn sm ghost" onClick={() => setResults(null)}>Clear</button>}
-    </form>
-    {results && <table className="showcase-table"><tbody>
-      {results.map((r) => <tr key={r.id}>
-        <td className="small">E{r.number}</td><td>{'★'.repeat(r.worth || 0)}</td>
-        <td className="small">{r.title_en}<div className="muted">{r.title_hi}</div></td>
-        <td className="small muted">{r.type} · {r.writer || r.teller}</td>
-        <td><button className="btn sm ghost" onClick={() => setOpen(r.episode)}>Open episode</button></td>
-      </tr>)}
-      {!results.length && <tr><td className="small muted">Nothing found.</td></tr>}
-    </tbody></table>}
-    {episodes && !episodes.length && <p className="muted">No episodes yet. Paste an episode's YouTube link and its number above, then run the stages from the episode page.</p>}
-    {episodes && <table className="showcase-table"><tbody>
-      {episodes.map((e) => <tr key={e.id}>
-        <td><img className="tt-thumb" alt="" loading="lazy" src={`/api/teen-taal/episodes/${e.id}/thumbnail`}
-          onError={(ev) => { ev.target.style.visibility = 'hidden' }} /></td>
-        <td><strong>E{e.number ?? '?'}</strong></td>
-        <td className="small">{e.title}</td>
-        <td className="small muted">{e.items} items · {e.drafts} drafts</td>
-        <td className="small">{e.running ? 'Running…' : e.next ? `Next: ${e.next}` : `${e.done}/${e.stages} ✓`}</td>
-        <td><button className="btn sm ghost" onClick={() => setOpen(e.id)}>Open</button></td>
-      </tr>)}
-    </tbody></table>}
+    <div className="tt-tabs">
+      <button className={view === 'stories' ? 'on' : ''} onClick={() => setView('stories')}>Stories</button>
+      <button className={view === 'episodes' ? 'on' : ''} onClick={() => setView('episodes')}>Episodes</button>
+    </div>
+    <div className="row-btns">
+      <select aria-label="Podcast" value={filters.show} onChange={(e) => filter('show', e.target.value)}>
+        <option value="">All podcasts</option>
+        {[...shows].map(([id, title]) => <option key={id} value={id}>{title}</option>)}
+      </select>
+      {view === 'stories' && <>
+        <input aria-label="Search stories" placeholder="Search stories in Hindi or English" value={filters.q}
+          onChange={(e) => filter('q', e.target.value)} />
+        <select aria-label="Story type" value={filters.kind} onChange={(e) => filter('kind', e.target.value)}>
+          <option value="">All types</option>
+          {['story', 'anecdote', 'thought', 'letter', 'comment'].map((type) =>
+            <option key={type}>{type}</option>)}
+        </select>
+        <select aria-label="Review status" value={filters.review} onChange={(e) => filter('review', e.target.value)}>
+          <option value="">Any review status</option>
+          {Object.entries(REVIEW_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        </select>
+        <input aria-label="Region" placeholder="Region" value={filters.region} onChange={(e) => filter('region', e.target.value)} />
+      </>}
+    </div>
+    {view === 'stories' ? <>
+      {!results && <p className="muted">Loading stories…</p>}
+      {results && !results.total && <p className="muted">No stories match these filters.</p>}
+      {results?.results.map((r) => <div className="tt-item" key={`${r.show}/${r.episode}/${r.id}`}>
+        <button className="tt-item-head" onClick={() => setOpen({ show: r.show, id: r.episode, itemId: r.id })}>
+          <span className="tt-title">{r.title_en || r.title_hi}{r.title_en && r.title_hi && <span className="tt-hi">{r.title_hi}</span>}</span>
+          <span className="tt-meta">{[r.show_title, r.type, r.region, r.status?.kind === 'collection' ? `In ${r.status.host}’s collection` : REVIEW_LABELS[r.review]].filter(Boolean).join(' · ')}</span>
+        </button>
+      </div>)}
+      {(results?.total > 50 || filters.offset > 0) && <div className="row-btns">
+        <button className="btn ghost sm" disabled={!filters.offset} onClick={() => filter('offset', filters.offset - 50)}>Previous</button>
+        <button className="btn ghost sm" disabled={filters.offset + 50 >= (results?.total || 0)}
+          onClick={() => filter('offset', filters.offset + 50)}>Next</button>
+      </div>}
+    </> : <>
+      {(!filters.show || filters.show === 'teen-taal') && <>
+        <HostCast />
+        <details className="tt-fold"><summary>Add a Teen Taal episode</summary>
+          <form className="row-btns" onSubmit={add}>
+            <input aria-label="YouTube link" placeholder="YouTube link" value={url} onChange={(e) => setUrl(e.target.value)} />
+            <input aria-label="Episode number" placeholder="Episode no." type="number" min="1" value={number}
+              onChange={(e) => setNumber(e.target.value)} />
+            <button className="btn" disabled={!url || !number}>Add and prepare</button>
+          </form>
+        </details>
+      </>}
+      <details className="tt-fold"><summary>Add another podcast</summary>
+        <ImportPodcast episodes={episodes || []} onAdded={({ show, id }) => setOpen({ show, id })} />
+        <button className="btn ghost sm" onClick={() => api.podcastEpisodes().then((r) => setEpisodes(r.episodes),
+          (e) => setErr(e.message))}>Reload episodes</button>
+      </details>
+      {visible?.map((e) => <div className="tt-item" key={`${e.show}/${e.id}`}>
+        <button className={`tt-item-head ${e.show === 'teen-taal' ? 'tt-item-with-icon' : ''}`}
+          onClick={() => setOpen({ show: e.show, id: e.id })}>
+          {e.show === 'teen-taal' && <img className="tt-thumb" alt="" loading="lazy"
+            src={`/api/teen-taal/episodes/${encodeURIComponent(e.id)}/thumbnail`}
+            onError={(ev) => { ev.target.style.visibility = 'hidden' }} />}
+          <span className="tt-title">{e.title}<span className="tt-hi">{e.show_title}{e.number ? ` · E${e.number}` : ''}</span></span>
+          <span className="tt-meta">{e.items} items · {e.drafts} drafts{e.running ? ' · Running…' : e.next ? ` · ${e.next}` : ''}</span>
+        </button>
+      </div>)}
+      {visible && !visible.length && <p className="muted">No episodes found.</p>}
+    </>}
   </div>
 }

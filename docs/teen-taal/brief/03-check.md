@@ -1,7 +1,8 @@
 # Stage 3: check the inventory (checker, a fresh pair of eyes)
 
-You get transcript.labeled.txt and claude/inventory.json (made by another agent). Read the WHOLE transcript yourself,
-then check every item:
+Start with `claude/inventory.json`, `claude/extract-notes.md`, each item’s `raw.txt`, and
+`claude/uncovered.txt`. Use the item slices and uncovered ranges to check every item. Open the full transcript
+only at a specific timestamp range needed to resolve an ambiguity:
 1. **Boundaries:** does each span really start at the setup and end after the punchline? Check 30-60 s before and
    after each edge. Are two letters merged into one item, or one letter split in two?
 2. **Type and teller:** a host's own memory is an anecdote, not a story. A letter read by a host is the writer's,

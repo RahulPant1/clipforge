@@ -1,6 +1,6 @@
 # Stage 1: extract the inventory (extractor)
 
-Read the WHOLE transcript.labeled.txt of the episode, start to end, in parts if needed. Do not sample or skip. Then
+Read the WHOLE transcript.labeled.txt of the episode, start to end, in parts if needed. Do not sample or skip. Save completed ranges and the next unread timestamp in extract-notes.md as you go. If interrupted, resume at that boundary with enough overlap to complete any item in progress. Then
 write `claude/inventory.json`, listing every item worth keeping as its own piece.
 
 ## Item types

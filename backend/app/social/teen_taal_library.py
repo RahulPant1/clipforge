@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from . import podcast_feed
 from . import teen_taal as tt
 from . import teen_taal_audio as audio
 
@@ -75,7 +76,10 @@ def podcast_dir(show: str, ident: str) -> Path:
     return work
 
 
-def import_podcast(show: str, name: str, title: str, url: str, language: str, drafts: list[str]) -> str:
+def import_podcast(show: str, name: str, title: str, url: str, language: str, drafts: list[str],
+                   audio_url: str = "", feed: str = "") -> str:
+    """A new podcast episode folder: from a YouTube link (yt-dlp downloads it), or from an episode picked in the
+    show's RSS feed (audio_url = its audio file, downloaded directly; url = its page, the link in the credits)."""
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", show) or show == "teen-taal":
         raise ValueError("Use a podcast slug such as cyrus-says")
     if not name.strip() or not title.strip() or language not in ("hi", "en") or not drafts or (
@@ -83,10 +87,20 @@ def import_podcast(show: str, name: str, title: str, url: str, language: str, dr
     ):
         raise ValueError("Enter a show, title and supported languages")
     parsed = urlsplit(url.strip())
-    youtube_hosts = {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"}
-    if parsed.scheme != "https" or parsed.hostname not in youtube_hosts:
-        raise ValueError("Use an HTTPS YouTube episode link")
-    ident = youtube_id(url)
+    if parsed.scheme != "https" or not parsed.hostname:
+        raise ValueError("Use an HTTPS episode link")
+    extra: dict = {}
+    if audio_url.strip():
+        if any(urlsplit(link.strip()).scheme != "https" for link in (audio_url, feed or "https://x")):
+            raise ValueError("Use HTTPS feed and audio links")
+        ident = podcast_feed.episode_id(audio_url)
+        page = url.strip()
+        extra = {"audio_url": audio_url.strip(), "feed_url": (feed or "").strip()}
+    elif parsed.hostname in audio.YOUTUBE_HOSTS:
+        ident = youtube_id(url)
+        page = f"https://www.youtube.com/watch?v={ident}"
+    else:
+        raise ValueError("Use a YouTube episode link, or pick the episode from the show's RSS feed")
     series = podcast_root() / show
     work = series / ident
     if series.is_symlink() or work.is_symlink():
@@ -96,7 +110,7 @@ def import_podcast(show: str, name: str, title: str, url: str, language: str, dr
     except FileExistsError:
         raise ValueError("This episode already exists. Open it from Episodes.") from None
     meta = {"show_title": name.strip(), "title": title.strip(), "language": language,
-            "draft_languages": drafts, "webpage_url": f"https://www.youtube.com/watch?v={ident}"}
+            "draft_languages": drafts, "webpage_url": page, **extra}
     audio.write_text(work / "episode.info.json", json.dumps(meta, ensure_ascii=False))
     return ident
 
@@ -460,6 +474,15 @@ def prompt(ident: str, stage: str, items: list[str] | None = None) -> dict:
 
 # ------------------------------------------------------------------ new episodes and local runs
 
+def feed_episodes(url: str) -> dict:
+    """A show's RSS feed: its title, language and newest episodes with audio, each marked when already imported."""
+    feed = podcast_feed.episodes(url)
+    have = {p.parent.name for p in podcast_root().glob("*/rss-*/episode.info.json")}
+    for row in feed["episodes"]:
+        row["imported"] = row["id"] in have
+    return feed
+
+
 def youtube_id(url: str) -> str:
     match = YOUTUBE_ID.search(url or "")
     if not match:
@@ -524,7 +547,8 @@ def run(ident: str, stage: str, show: str = "teen-taal") -> None:
         meta = info(work)
         hosts = root() / "hosts.json"
         if stage == "prepare":
-            audio.prepare(work, meta["url"], hosts if show == "teen-taal" else None)
+            source = (_json(work / "episode.info.json", {}) or {}).get("audio_url") or meta["url"]
+            audio.prepare(work, source, hosts if show == "teen-taal" else None)
             if show == "teen-taal":
                 audio.second_pass(work)
                 audio.prepare(work, None, hosts, rebuild=True)

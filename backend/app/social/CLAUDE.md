@@ -180,6 +180,16 @@ Module notes (keep them current when you change a module):
                         thumbnail() = YouTube's hqdefault.jpg fetched once into claude/thumbnail.jpg (folder = video id).
                         host_names() (hosts.json) / host_cast() / set_host_cast() = data_root/hosts_cast.json {host: design
                         character id}: ORIGINAL stand-ins, never likenesses; GET/PUT /api/teen-taal/hosts, TeenTaal HostCast
+    podcast_feed.py     Podcast Stories from a show's open RSS feed (2026-12-16): episodes(url) = show title, language
+                        (hi/en from <language>), newest MAX_EPISODES 200 items with an https audio enclosure {id, title,
+                        audio, page, published, duration s}; episode_id() = "rss-" + sha1(host+path of the audio link,
+                        query dropped: podtrac/tracking parameters change)[:10]; download() streams to episode.<ext>.part
+                        then renames (ext from Content-Type, else the path). teen_taal_library.import_podcast(audio_url,
+                        feed) saves audio_url/feed_url in episode.info.json (webpage_url = the episode page, credited);
+                        run("prepare") passes audio_url, and teen_taal_audio.prepare() downloads a non-YouTube link here
+                        instead of yt-dlp. API GET /api/podcast-stories/feed?url=; ImportPodcast "Load episodes".
+                        Tried on Aaj Tak Radio's Bhaunchak (2-min narrated odd-news, music intro): first pass misses the
+                        first ~30 s and drops 25-30 s holes; repair over the whole episode fills the middle
     newsletter_week.py  weekly "What N newsletters said this week" (docs/newsletter-week.md, skill newsletter-week):
                         agent reads Gmail label "AI News & Info", writes data/release_watch/weekly/week-<date>.json =
                         3-5 stories {title, maker, mentions, senders (names), claims[{claim (own words), official +

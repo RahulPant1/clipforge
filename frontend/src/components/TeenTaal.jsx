@@ -365,9 +365,30 @@ function HostCast() {
 }
 
 function ImportPodcast({ episodes, onAdded }) {
-  const [form, setForm] = useState({ show: '', name: '', title: '', url: '', language: 'en', drafts: 'en' })
+  const [form, setForm] = useState({ show: '', name: '', title: '', url: '', language: 'en', drafts: 'en',
+    audio_url: '', feed: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [feedUrl, setFeedUrl] = useState('')
+  const [feed, setFeed] = useState(null)
+  const [loading, setLoading] = useState(false)
+  function loadFeed() {
+    setLoading(true)
+    setError('')
+    api.podcastFeed(feedUrl.trim()).then((data) => {
+      setFeed(data)
+      const slug = data.title.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+      setForm((current) => ({ ...current, name: current.name || data.title, show: current.show || slug,
+        language: data.language || current.language }))
+    }, (e) => setError(e.message)).finally(() => setLoading(false))
+  }
+  function pickEpisode(id) {
+    const row = feed.episodes.find((episode) => episode.id === id)
+    if (!row) return setForm((current) => ({ ...current, audio_url: '', feed: '' }))
+    setForm((current) => ({ ...current, title: row.title, url: row.page || feed.feed, audio_url: row.audio,
+      feed: feed.feed }))
+  }
+  const minutes = (s) => (s ? ` · ${Math.round(s / 60)} min` : '')
   const shows = [...new Map(episodes.filter((row) => row.show !== 'teen-taal')
     .map((row) => [row.show, row])).values()]
   const set = (key, value) => setForm((current) => ({ ...current, [key]: value }))
@@ -388,8 +409,20 @@ function ImportPodcast({ episodes, onAdded }) {
       <option value="">New show</option>
       {shows.map((row) => <option key={row.show} value={row.show}>{row.show_title}</option>)}
     </select></label>
+    <label>RSS feed (optional: a show's open podcast feed instead of YouTube)
+      <span style={{ display: 'flex', gap: 8 }}><input style={{ flex: 1 }} value={feedUrl} placeholder="https://…/feed" onChange={(e) => setFeedUrl(e.target.value)} />
+        <button type="button" className="btn ghost" disabled={loading || !feedUrl.trim()} onClick={loadFeed}>
+          {loading ? 'Reading…' : 'Load episodes'}</button></span></label>
+    {feed && <label>Episode from {feed.title} ({feed.total} with audio{feed.total > feed.episodes.length
+      ? `, newest ${feed.episodes.length} shown` : ''})
+      <select value={form.audio_url ? feed.episodes.find((row) => row.audio === form.audio_url)?.id || '' : ''}
+        onChange={(e) => pickEpisode(e.target.value)}>
+        <option value="">Pick an episode</option>
+        {feed.episodes.map((row) => <option key={row.id} value={row.id}>
+          {row.imported ? '✓ ' : ''}{row.published} · {row.title}{minutes(row.duration)}</option>)}
+      </select></label>}
     {[['name', 'Show name'], ['show', 'Show slug (e.g. cyrus-says)'], ['title', 'Episode title'],
-      ['url', 'Official YouTube episode link']].map(([key, label]) =>
+      ['url', form.audio_url ? 'Episode page (credited in the stories)' : 'Official YouTube episode link']].map(([key, label]) =>
       <label key={key}>{label}<input required value={form[key]} onChange={(e) => set(key, e.target.value)} /></label>)}
     <label>Spoken language<select value={form.language} onChange={(e) => set('language', e.target.value)}>
       <option value="en">English</option><option value="hi">Hindi</option>

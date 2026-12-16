@@ -26,6 +26,7 @@ export const api = {
   },
   podcastEpisodes: () => req('/podcast-stories/episodes'),
   podcastImport: (body) => req('/podcast-stories/episodes', json('POST', body)),
+  podcastFeed: (url) => req(`/podcast-stories/feed?url=${encodeURIComponent(url)}`),
   podcastRun: (show, id, stage) => req(`${podcastEpisode(show, id)}/run`, json('POST', { stage })),
   podcastOutcomes: (show, id, key, values) =>
     req(`${podcastEpisode(show, id)}/outcomes/${encodeURIComponent(key)}`, json('PUT', values)),

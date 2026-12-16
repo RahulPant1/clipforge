@@ -811,6 +811,15 @@ Select the spoken language and the draft languages. You can reuse those settings
 same show. **Add and transcribe** queues the audio download and transcription. Use the episode’s **Workflow** to
 copy the next editorial prompt into Codex or Claude Code, then refresh progress after the agent saves its work.
 
+**From the show's RSS feed instead of YouTube.** Many podcasts publish an open feed (Apple Podcasts and
+Spreaker list it; Aaj Tak Radio's shows, BBC Hindi's and most Anchor/Spotify-for-Creators shows have one). Paste
+the feed link in **RSS feed** and click **Load episodes**: the show name, a slug and the language are filled in,
+and **Episode** lists the newest 200 episodes that carry audio (✓ = already imported). Picking one fills the
+title and the episode page, which is the link the stories credit. **Add and transcribe** then downloads the
+episode's audio file directly (no yt-dlp) into a folder named `rss-<id>`. Short episodes with a music intro may
+transcribe with holes, marked `[… N s not transcribed …]` in the transcript: have the agent re-transcribe those
+spans from the audio (`python scripts/teen_taal.py repair`) before it writes from them.
+
 On a drafted story, **Compare draft and source** opens both texts together. The review summary reflects the files
 and checkpoints on disk. Enter views, saves and shares under **Post results** to keep a local record.
 

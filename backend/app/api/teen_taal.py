@@ -21,6 +21,8 @@ class PodcastImport(BaseModel):
     url: str = Field(max_length=500)
     language: str
     drafts: list[str] = Field(max_length=2)
+    audio_url: str = Field("", max_length=1000)
+    feed: str = Field("", max_length=500)
 
 
 class Outcomes(BaseModel):
@@ -133,9 +135,14 @@ def router(s: Services) -> APIRouter:
     def podcast_episodes() -> dict:
         return {"episodes": lib.podcast_episodes()}
 
+    @router.get("/api/podcast-stories/feed")
+    def podcast_feed(url: str = Query(max_length=500)) -> dict:
+        return _call(lib.feed_episodes, url)
+
     @router.post("/api/podcast-stories/episodes")
     def import_podcast(body: PodcastImport) -> dict:
-        ident = _call(lib.import_podcast, body.show, body.name, body.title, body.url, body.language, body.drafts)
+        ident = _call(lib.import_podcast, body.show, body.name, body.title, body.url, body.language, body.drafts,
+                      body.audio_url, body.feed)
         return {"id": ident, "show": body.show, "run": queue(ident, "prepare", body.show)}
 
     @router.post("/api/podcast-stories/episodes/{show}/{ident}/run")

@@ -9,10 +9,12 @@ import sys
 import tempfile
 from contextvars import ContextVar
 from pathlib import Path
+from urllib.parse import urlsplit
 
 MODEL = "large-v3-turbo"
 GAP = 8  # seconds with no first-pass text = a hole the second pass may fill
 SINK: ContextVar = ContextVar("teen_taal_sink", default=None)  # the app's run log; None = print (command line)
+YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"}
 THIN_SECONDS, THIN_RATE = 12, 6  # a first-pass line this long with fewer chars/s lost text inside it (median ~14)
 
 
@@ -257,6 +259,12 @@ def prepare(work: Path, url: str | None, hosts_file: Path | None, rebuild: bool 
     except FileNotFoundError:
         if not url:
             raise
+        if urlsplit(url).hostname not in YOUTUBE_HOSTS:  # an RSS episode's audio file: no yt-dlp needed
+            from . import podcast_feed
+
+            say(f"Downloading {url}")
+            podcast_feed.download(url, work)
+            return prepare(work, None, hosts_file, rebuild)
         subprocess.run(
             [sys.executable, "-m", "yt_dlp", "--no-playlist", "--write-info-json",
              "-f", "bestaudio[ext=m4a]/bestaudio", "-o", str(work / "episode.%(ext)s"), "--", url],

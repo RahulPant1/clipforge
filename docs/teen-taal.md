@@ -193,6 +193,27 @@ translation of the bilingual draft: the story is retold the way Rahul would tell
 - Log it in `claude/progress.md` (`stage 6 voice · <file> · from <item id>`) and add the file name to the item's
   `notes.md`. Cost: one item's sources, ~20-30k tokens.
 
+## 7. The storyteller's edit (after review; logged as stage 8)
+
+One Opus agent per episode, one episode at a time, follows `docs/teen-taal/brief/09-story-edit.md`. It reads each
+reviewed piece (items, anecdote and thoughts collections) with its sources, `review.md` and `additions.md`, chooses
+the form (story, letter story, letter or monologue excerpt, portrait, collection section, archive), and writes
+`story.en.v2.md` + `additions.v2.md` beside it, or `v2-notes.md` when the piece is better merged or archived.
+
+- **English only.** No Hindi v2 and no edits to Hindi files. `story.en.md`, `story.hi.md`, `review.md`,
+  `additions.md`, sources and checkpoints are never changed.
+- Facts come from the sources only. A line taken from `raw.txt`, `repaired/` or an audio recheck that no earlier
+  stage used is listed in `additions.v2.md` with its time and "needs a listen".
+- A piece that already has a v2 from an earlier pass is revised in place, with a dated "Stage 8" note appended to
+  its `additions.v2.md`.
+- The episode report `claude/story-edit.md` holds a table of pieces (form, what changed, rubric before/after,
+  what is left for the user), the patterns found and the opportunities: strong unwritten items, merges and
+  cross-episode collections. Log `stage 8 storyteller's edit (English v2s)` in `claude/progress.md`.
+- Spot-check each episode before starting the next: no file outside the v2s, `story-edit.md` and `progress.md`
+  changed, and one or two v2s compared line by line with their sources.
+- The opportunities from all episodes are gathered in the data root's `STORY-EDIT-OPPORTUNITIES.md` (local, not in
+  git). Cost: ~160-300k tokens an episode.
+
 ### Switch between Claude Code and Codex
 
 Open the same ClipForge checkout in the next tool and use this prompt:

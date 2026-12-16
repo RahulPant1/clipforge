@@ -471,7 +471,7 @@ still vs S2V frames): the cute look exists in the design sheet and the composed 
     source is a redrawn portrait (img2img 0.3 of the head crop), not the sheet's own pixels
   - S2V close-ups: realistic skin texture (freckles, pores), 480x832 upscaled → softer and less "cartoon"
   - LTX wides: small characters are redrawn (Zara's goggles change, shirt turns light blue)
-- [ ] **Cute and consistent far/near.** In order:
+- [ ] **Cute and consistent far/near.** *(1-5 done; only 6, a per-character LoRA, is open.)* In order:
   1. [x] Close-ups from the same pixels: the existing sheets upscaled 2x (Real-ESRGAN, 65 s for six; a new FLUX
      render at a larger size would draw a DIFFERENT character), close-ups crop that sheet, no portrait overlay. Mouth
      marks still land. Not yet seen through harmonize + S2V in a real story (items 2-3 next).
@@ -644,10 +644,10 @@ Gemma (cast --describe), and the whole design-character pipeline (composite.py, 
   Open: a held object in the photo is only warned about (not masked); [x] the aging/roughening portrait
   (2026-12-04: portraits are now crops of the 2x sheet, all 12 design characters re-cropped, mouth marks checked); the similarity scores of item 6; a real trial with
   the user's own photos (with consent) and a two-person scene through Stories.
-- [ ] **1. Consent + people.** A person record per real person (name, photos, consent_at — like tts.create's voice
+- [x] **1. Consent + people.** *(Built 2026-12-03: POST /api/people requires the consent tick, consent_at stored, deleting the person deletes photos, takes and character.)* A person record per real person (name, photos, consent_at — like tts.create's voice
   consent); no character is built without recorded consent; only people who agreed, never public figures; photos and
   characters stay local; deleting the person deletes their photos, sheets and stills.
-- [ ] **2. Photo intake.** Upload 1-5 photos per person (front face + full body ideal); checks: one person per photo
+- [ ] **2. Photo intake.** *(Built 2026-12-03 except the repaint: 1-5 photos, check_photo face count/size/turn/sharpness, EXIF orientation, colour cast toward neutral. Still open: a held object is only warned about, not masked and repainted.)* Upload 1-5 photos per person (front face + full body ideal); checks: one person per photo
   (YuNet face count, rembg human mask), face large enough (≥ 8 % of the height), not blurred, frontal enough (head turn
   ≤ 0.3); a full-body photo optional (without one the body is invented from the description). Photos normalised
   (orientation from EXIF, size) and stored under data/people/<id>/. From the user's example photo (waist-up, seated,
@@ -656,31 +656,31 @@ Gemma (cast --describe), and the whole design-character pipeline (composite.py, 
   the permanent design; correct a warm/cool colour cast toward neutral before building (skin + clothing colours);
   a big graphic print on clothing may be simplified — a choice on the likeness dial; waist-up photos → legs, stance
   and shoes come from the description (ask for a full-body standing photo, same outfit, plain light).
-- [ ] **3. Describe.** Vision Gemma writes the stable traits from the photos (hair, skin tone, glasses, facial hair,
+- [x] **3. Describe.** *(Built: "Describe from the photos", vision Gemma, editable.)* Vision Gemma writes the stable traits from the photos (hair, skin tone, glasses, facial hair,
   build, clothing + colours), editable by the user before building — the character's description, as for the cast.
-- [ ] **4. Build the design sheet.** Cut the person out (rembg u2net_human_seg) → full body on the flat grey sheet
+- [x] **4. Build the design sheet.** *(Built as two passes, see above: FLUX design draft, then SDXL img2img + plus-face + outfit adapter; one-pass img2img stayed a photograph.)* Cut the person out (rembg u2net_human_seg) → full body on the flat grey sheet
   (SHEET) in a relaxed standing pose → SDXL img2img in the animated3d style with: the photo's own pixels as the source
   (denoise ~0.5-0.7 = the likeness/cuteness dial), IP-Adapter plus-face fed the face photo (weight ~0.6-0.8, start
   ~0.25 as measured for the human cast), IP-Adapter plus fed the outfit cut-out, and the description in the prompt.
   No full-body photo → generate the body from the description, face adapter for the head. Best-of-N with a judge
   (one person, full body visible, flat background, face similarity to the photo), then composite.build_hires (2x).
   FLUX has no face adapter: use it only if the SDXL result is too weak (measure first).
-- [ ] **5. Likeness dial + review.** 3 variants per person (closer to the photo ↔ cuter), shown side by side with the
+- [x] **5. Likeness dial + review.** *(Built: three takes at dial 0.3/0.4/0.5, picked side by side.)* 3 variants per person (closer to the photo ↔ cuter), shown side by side with the
   photo; the user picks one, which becomes the design (seed + settings stored so a rebuild reproduces it).
 - [x] **6. Similarity measurement** (2026-12-05: characters.likeness, stand-in calibration above). SFace (face_id) is calibrated on real faces and weak on cartoons; score each
   variant with SFace photo↔cartoon face AND identity.py (DINOv2) on the head crop, plus colour distance of hair/skin/
   outfit regions; calibrate on the trial (what score a "recognisable" variant gets) before using it as a gate.
-- [ ] **7. Becomes a design character.** CastMember(design=True, kind "animated", style animated3d, height from the
+- [x] **7. Becomes a design character.** *(Built: choose() → clean_sheet + composite.finish_designs, YuNet mouth mark.)* CastMember(design=True, kind "animated", style animated3d, height from the
   photo's build, voice chosen by the user — Kokoro or a saved Voice Library voice of that person, with its own consent),
   mouth mark found automatically (YuNet finds human-like cartoon faces; fall back to marking it by hand), then every
   existing feature works: Stories, series, templates, Content Studio scenes, S2V talking shots, identity check.
-- [ ] **8. In the app.** Cast screen: "Create a character from photos" → upload + consent → edit the description →
+- [x] **8. In the app.** *(Built: Character Studio, background Tasks, one step per character at a time.)* Cast screen: "Create a character from photos" → upload + consent → edit the description →
   pick from the 3 variants → name + voice → saved to the cast; the new character appears in the Stories and Studio
   pickers. Background job (GPU ~2-4 min per person), progress, failure-safe like StoryJobs.
-- [ ] **9. Trial first (before building the app part).** 2-3 of the user's photos: build each person at three dial
+- [ ] **9. Trial first (before building the app part).** *(Still open: only a generated stand-in was used; no trial with the user's own photos and no two-person scene yet.)* 2-3 of the user's photos: build each person at three dial
   settings, compare with the photos (by eye + the scores in 6), then one short two-person scene through Stories.
   Record what worked (denoise, adapter weights) and the limits in CLAUDE.md.
-- [ ] **11. Photo set to ask for (shown in the upload screen).** More photos = closer likeness; each type feeds one
+- [x] **11. Photo set to ask for (shown in the upload screen).** *(Built: the table is in CharacterStudio.jsx.)* More photos = closer likeness; each type feeds one
   part of the build:
   | Photo | Needed? | Feeds |
   |---|---|---|
@@ -693,7 +693,7 @@ Gemma (cast --describe), and the whole design-character pipeline (composite.py, 
   face ≥ 8 % of the height, no sunglasses/hats/masks unless part of the look, nothing held in the hands, same outfit
   across the body photos. Minimum = 1 front face photo (body then invented from the description); best = 3-5 photos
   of the types above. Children only with a guardian's consent.
-- [ ] **12. Character Studio — make a character without making a story.** A feature of its own: create, review and keep
+- [x] **12. Character Studio — make a character without making a story.** *(Built 2026-12-03/04: Characters rail + home card, from photos or a description, test clip, PNG downloads; expressions via LivePortrait (expressions.py). Turnaround dropped after measuring, see above.)* A feature of its own: create, review and keep
   animated characters (from photos, or from a description like the six design characters), reusable everywhere.
   Requires: a Characters screen (rail button + Projects home card "Create a character") listing the cast with their
   sheets; "From photos" (items 1-11) and "From a description" paths; per character: the design sheet, the 2x sheet,
@@ -703,7 +703,7 @@ Gemma (cast --describe), and the whole design-character pipeline (composite.py, 
   using it; edit / rebuild / delete; download the sheet + expressions as PNGs and the test clip as MP4; the character
   then appears in the Stories, Studio and series pickers. Background job per build (GPU ~2-4 min + ~5 min for the
   test clip), consent recorded for photo-based characters.
-- [ ] **10. Limits to state in the UI.** Expect "recognisable", not a lookalike; hands and unusual outfits may need a
+- [x] **10. Limits to state in the UI.** *(Built: the intake text says "not a lookalike", guardian consent for children, held objects warned.)* Expect "recognisable", not a lookalike; hands and unusual outfits may need a
   rebuild; strong side light / sunglasses / hats in the photo reduce face likeness; children's photos need a guardian's
   consent.
 
@@ -751,7 +751,7 @@ Goal: explainers that look like the user's reference (C:\Users\Rahul\Downloads\W
   - a handwritten takeaway line at the end with the keyword in red ("DBMS: the engine behind every app")
 Today explainer.py (CLI only) writes headings on, wipes in COLOUR EMOJI, follows them with a small drawn pen line and
 types code: 33.6 s DBMS explainer in 56 s (data/story-tests/explainer-dbms). Missing for the sample's look:
-- [ ] **1. Realistic hand** — our own image of a hand holding a marker, made locally (so no licence question), cut out,
+- [x] **1. Realistic hand** *(Built in v1, 2026-12-03, see above.)* — our own image of a hand holding a marker, made locally (so no licence question), cut out,
   with the marker tip kept on the line being drawn. Requires:
   - generation: FLUX (installed) prompts for a photoreal right hand holding a black whiteboard marker, from above/side
     as in the sample, on a plain light background; best-of-N on a judge (one hand, five fingers, marker visible, tip
@@ -765,29 +765,29 @@ types code: 33.6 s DBMS explainer in 56 s (data/story-tests/explainer-dbms). Mis
     the board size; drawn ON TOP of the ink, under nothing
   - checks: the tip never more than a few px from the stroke end; the hand never covers a heading being read for long;
     a licence/registry entry recording that the image is generated locally
-- [ ] **2. Stroke engine.** Any visual → ordered stroke paths (from SVG paths, or contours traced from the icon's
+- [x] **2. Stroke engine.** *(Built in v1, 2026-12-03, see above.)* Any visual → ordered stroke paths (from SVG paths, or contours traced from the icon's
   own edges for raster icons), drawn progressively at a pen speed with marker styling (round caps, slight wobble);
   the hand's anchor rides the current stroke end every frame; long strokes before details, left→right, top→bottom.
-- [ ] **3. Outline-then-colour reveal.** After the outline completes, the icon's colours fade/wipe in under it, as in
+- [x] **3. Outline-then-colour reveal.** *(Built in v1, 2026-12-03, see above.)* After the outline completes, the icon's colours fade/wipe in under it, as in
   the sample; the outline stays on top.
-- [ ] **4. Icon library.** One consistent flat-colour-with-outline style, permissive licence, searchable by keyword
+- [x] **4. Icon library.** *(Built in v1, 2026-12-03, see above.)* One consistent flat-colour-with-outline style, permissive licence, searchable by keyword
   (candidates to check: Microsoft Fluent Emoji Flat/Color — MIT; Twemoji — CC-BY 4.0; NOT OpenMoji (share-alike);
   outline-only sets Tabler (MIT) / Lucide (ISC) lack colour). Check what is on disk first; record in model_registry.
   The planner picks icons by NAME from a local index (tags), never free text → no missing icons.
-- [ ] **5. Concept diagrams.** Parameterised templates drawn stroke by stroke for ideas icons cannot show: a table
+- [x] **5. Concept diagrams.** *(Built 2026-12-04: diagrams.py.)* Parameterised templates drawn stroke by stroke for ideas icons cannot show: a table
   with labelled columns/rows, boxes + arrows (flow), database cylinder, client → server, before/after, a list.
-- [ ] **6. Handwriting.** Headings and the takeaway written by the hand: text revealed along each glyph's outline in
+- [x] **6. Handwriting.** *(Built in v1, 2026-12-03, see above.)* Headings and the takeaway written by the hand: text revealed along each glyph's outline in
   writing order (not a left-to-right wipe), keyword in red, the hand following the baseline.
-- [ ] **7. Layout + sections.** Heading at the top centre, 2-3 items per section in a row or a loose arrangement with
+- [x] **7. Layout + sections.** *(Built in v1, 2026-12-03, see above.)* Heading at the top centre, 2-3 items per section in a row or a loose arrangement with
   safe margins; landscape 1920x1080 and portrait 1080x1920 layouts; the board clears (or an erase/wipe) between
   sections; optional code block with syntax colours (exists).
-- [ ] **8. Planner + timing.** Topic or script → sections {heading, 2-3 visuals (icon names or diagram templates with
+- [x] **8. Planner + timing.** *(Built in v1, 2026-12-03, see above.)* Topic or script → sections {heading, 2-3 visuals (icon names or diagram templates with
   labels), optional code, takeaway}; validated like story.py (only known icons, label lengths); each item's drawing
   finishes while its narration line is spoken (draw speed adapts to the line's length); a brief check like
   missing_beats so every point of the script is shown.
-- [ ] **9. Voice + sound.** Kokoro / saved voice / Chatterbox narration levelled like exports; optional soft music;
+- [x] **9. Voice + sound.** *(Built in v1, 2026-12-03, see above.)* Kokoro / saved voice / Chatterbox narration levelled like exports; optional soft music;
   optional marker-scratch sound under drawing; no captions by default (the sample has none), optional.
-- [ ] **10. In the app** — "Make a whiteboard explainer" on the Projects home: type a topic or script, pick a voice,
+- [x] **10. In the app** *(Built in v1, 2026-12-03, see above; per-section edits 2026-12-04. The export copies YouTube chapters only: title options, description and thumbnail frame are not built.)* — "Make a whiteboard explainer" on the Projects home: type a topic or script, pick a voice,
   get the video. Requires:
   - UI: a Projects home card + a screen (like StoryStudio): topic OR script box, voice picker (Kokoro presets, saved
     Voice Library voices, Chatterbox), landscape/portrait, optional music; progress while it renders; the finished
@@ -800,7 +800,7 @@ types code: 33.6 s DBMS explainer in 56 s (data/story-tests/explainer-dbms). Mis
   - edits: change a section's heading/visuals/code or a narration line and re-render just that section (plan.json
     keeps every section's state, like story.json)
   - export: the YouTube package (title options, description, chapters from the section headings, thumbnail frame)
-- [ ] **11. Checks.** Every item fully drawn before its line ends; no overlaps; text inside safe margins; the hand never
+- [ ] **11. Checks.** *(Partly: side-by-side review done 2026-12-04 (data/story-tests/whiteboard-review). Still open: automatic checks for overlaps, safe margins and the hand over a heading.)* Every item fully drawn before its line ends; no overlaps; text inside safe margins; the hand never
   covers a heading being read; licence entries for icons and the hand image; a side-by-side review against the
   sample. Target: CPU only (the hand image is a one-off GPU job), ~1-2 min for a 60-70 s explainer.
 

@@ -114,11 +114,12 @@ def status() -> dict:
             "Local images need ComfyUI, CUDA PyTorch and the SDXL Lightning four-step checkpoint. See README."}
 
 
-def _flags(low_memory: bool, video: bool) -> list[str]:
+def _flags(low_memory: bool, video: bool, reserve_vram: float | None = None) -> list[str]:
+    reserve = f"{reserve_vram:g}" if reserve_vram is not None else "1.5"
     if low_memory:
-        flags = ["--disable-dynamic-vram", "--lowvram", "--reserve-vram", "1.5"]
+        flags = ["--disable-dynamic-vram", "--lowvram", "--reserve-vram", reserve]
     elif video:  # the LTX trials: dynamic VRAM, 1.5 GB headroom, nothing cached in RAM
-        flags = ["--enable-dynamic-vram", "--reserve-vram", "1.5", "--cache-none"]
+        flags = ["--enable-dynamic-vram", "--reserve-vram", reserve, "--cache-none"]
     else:
         flags = []
     if sage_attention(video):
@@ -138,8 +139,10 @@ def sage_attention(video: bool = False) -> bool:
 
 
 @contextmanager
-def server(low_memory: bool = False, custom_nodes: bool = False, video: bool = False):
-    """Start an owned ComfyUI process (offline, its own folders) and yield a Comfy client; it exits afterwards."""
+def server(low_memory: bool = False, custom_nodes: bool = False, video: bool = False,
+           reserve_vram: float | None = None):
+    """Start an owned ComfyUI process (offline, its own folders) and yield a Comfy client; it exits afterwards.
+    reserve_vram: GB of VRAM ComfyUI leaves free (default 1.5; S2V uses settings.s2v_reserve_vram)."""
     setup = status()["setup"]
     if setup:
         raise ValueError(setup)
@@ -169,7 +172,7 @@ def server(low_memory: bool = False, custom_nodes: bool = False, video: bool = F
                     *([] if custom_nodes else ["--disable-all-custom-nodes"]),
                     "--output-directory", str(work / "output"), "--temp-directory", str(work / "temp"),
                     "--user-directory", str(work / "user"), "--input-directory", str(work / "input"),
-                    *_flags(low_memory, video),
+                    *_flags(low_memory, video, reserve_vram),
                 ], cwd=directory / "ComfyUI", env=environment, stdin=subprocess.DEVNULL, stdout=log_file,
                     stderr=log_file)
             except OSError as error:

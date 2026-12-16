@@ -392,14 +392,24 @@ def test_the_time_estimate_grows_with_length_and_learns_from_past_stories(tmp_pa
     assert story_job.estimate(20, 2, "s2v", "parallax", root=tmp_path)["talking"] == "mouth"  # S2V needs AI motion
     # "Cake Chaos" at 8 steps: 16.5 s of talking footage took 6817 s of motion (117 min in all)
     monkeypatch.setattr(settings, "s2v_steps", 8)
+    monkeypatch.setattr(settings, "s2v_reserve_vram", 1.5)  # Cake Chaos left 1.5 GB of VRAM free
     cake = story_job.estimate(22, 2, "s2v", "ltx", root=tmp_path)
     assert cake["minutes"][0] <= 117 <= cake["minutes"][1] and cake["basis"] == 0
+    monkeypatch.setattr(settings, "s2v_reserve_vram", 0.5)  # S2V takes ~0.53x as long since
+    faster = story_job.estimate(22, 2, "s2v", "ltx", root=tmp_path)
+    assert faster["minutes"][1] < cake["minutes"][1] * 0.65
+    monkeypatch.setattr(settings, "s2v_reserve_vram", 1.5)
     folder = tmp_path / "abc"
     folder.mkdir()
     (folder / "timings.json").write_text(json.dumps({"story_s": 60, "images_s": 60, "s2v_s": 2000.0,
                                                      "s2v_footage_s": 10.0, "s2v_steps": 8}))
     learned = story_job.estimate(22, 2, "s2v", "ltx", root=tmp_path)  # this laptop got faster: 200 s per second
     assert learned["basis"] == 1 and learned["minutes"][1] < cake["minutes"][0]
+    monkeypatch.setattr(settings, "s2v_reserve_vram", 0.5)  # an older record (no s2v_reserve) is scaled down
+    assert story_job.history(tmp_path)["s2v_rate"] == 200.0 * story_job.RESERVE_SPEEDUP
+    (folder / "timings.json").write_text(json.dumps({"s2v_s": 1000.0, "s2v_footage_s": 10.0, "s2v_steps": 8,
+                                                     "s2v_reserve": 0.5}))
+    assert story_job.history(tmp_path)["s2v_rate"] == 100.0  # measured with it: as recorded
 
 
 def test_a_quick_draft_uses_camera_moves_and_becomes_the_final_version(story_folder, monkeypatch):

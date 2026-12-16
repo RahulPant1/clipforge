@@ -156,7 +156,7 @@ def speak_many(items: list[tuple[str, str, Path, float]], *, aspect: str = "port
     size = (480, 832) if aspect == "portrait" else (832, 480)
     out_size = (720, 1280) if aspect == "portrait" else (1280, 720)
     results = []
-    with comfy.server(custom_nodes=True, video=True) as client:
+    with comfy.server(custom_nodes=True, video=True, reserve_vram=settings.s2v_reserve_vram) as client:
         for index, (image_id, prompt, wav, seconds) in enumerate(items):
             began = time.monotonic()
             try:

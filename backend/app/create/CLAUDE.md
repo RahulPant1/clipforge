@@ -213,6 +213,9 @@ Module notes (moved from CLAUDE.md on 2026-12-07; keep them current when you cha
                         Edit op "talking" {mode: s2v|mouth} re-makes every speaking shot in the other mode (stills
                         + silent shots kept; talking_mode() refuses S2V it can't run). StoryEditor TalkingSwitch
                         S2V_TEXT_ENCODER Q3_K_M (3.06 GB) when present, else Wan's Q5 (the Q5 + 14B swapped in 12 GB).
+                        comfy.server(reserve_vram=S2V_RESERVE_VRAM 0.5): with LTX's 1.5 GB headroom the 14B loaded
+                        ~2 GB onto the GPU and streamed the rest every step (GPU ~26 % busy); 0.5 = 2.4x faster
+                        sampling, takes 450-538 s vs 877-909 s, same frames (roadmap "Talking-shot speed", 2026-12-17)
                         Opening wide shots play over coverage.ESTABLISH_SECONDS of silence (pauses[0]) and
                         coverage.opening() cuts to the first speaker's close-up at line 0: scene_starts [0, 0, ...]
                         (script_short allows the first two scenes to share line 0 only after a lead-in)

@@ -62,6 +62,10 @@ class Settings(BaseSettings):
     s2v_unet: str = "Wan2.2-S2V-14B-Q3_K_S.gguf"
     s2v_lora: str = "wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors"
     s2v_steps: int = 6  # 20 = best (~10 min/s), 8 = ~3.7 min/s, 6 = default (31 % faster than 8), 4 = barely moves
+    # VRAM ComfyUI keeps free in S2V sessions (LTX keeps 1.5). 0.5 = sampling 2.4x faster than 1.5 (41-49 vs 117-121
+    # s/step, take 450-538 vs 877-909 s, GPU 93-96 % busy vs ~26 %, swap growth halved), frames bit-identical
+    # (data/story-tests/s2v-memory, 2026-12-17, Zara test line, 6 steps, two runs each)
+    s2v_reserve_vram: float = 0.5
     s2v_min_ram_gb: float = 11.0  # the 14B GGUF peaked at 10.6 GB RAM; below this a run could crash WSL
     # S2V's text encoder: Q3_K_M (3.06 GB) instead of Wan 5B's Q5_K_M (4.15 GB) — "Rhyme Time" swapped (4.9 GB swap,
     # one shot 18 min instead of 5.5) with the 14B model + Q5 encoder in 12 GB; it only reads the short shot prompt

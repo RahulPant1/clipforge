@@ -230,6 +230,7 @@ def test_flags_add_sage_attention_when_installed_and_extra_flags(monkeypatch, tm
     monkeypatch.setattr(settings, "comfyui_dir", tmp_path)
     monkeypatch.setattr(settings, "comfyui_sage", "off")
     assert comfy._flags(False, True) == ["--enable-dynamic-vram", "--reserve-vram", "1.5", "--cache-none"]
+    assert comfy._flags(False, True, 0.5) == ["--enable-dynamic-vram", "--reserve-vram", "0.5", "--cache-none"]
     package = tmp_path / "venv/lib/python3.12/site-packages/sageattention"
     package.mkdir(parents=True)
     (package / "__init__.py").write_text("")

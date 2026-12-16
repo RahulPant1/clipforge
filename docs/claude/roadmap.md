@@ -505,6 +505,9 @@ still vs S2V frames): the cute look exists in the design sheet and the composed 
     Measured 2026-12-05 with memory=14GB: Zara's 2.97 s test line took 1104 s in S2V (1073 s at 12 GB; ~660 s
     expected at 3.7 min/s): WSL swap peaked at 3.1 GB and Windows free RAM fell to 16 MB (9 samples < 300 MB),
     so the 16 GB laptop itself pages. 14 GB alone does not help; next: fewer steps or a smaller S2V model.
+    2026-12-17: the ~10 GB is RssAnon (the S2V weights offloaded to RAM), not pinned memory (--disable-pinned-memory
+    changed nothing). S2V_RESERVE_VRAM 0.5 halves swap growth (more weights stay on the GPU) and the take time; the
+    RAM held is the same. Still open: hold less than ~10 GB (Q2_K S2V, or weights streamed from the mmap'd GGUF).
     S2V_STEPS 6, same line/seed (data/story-tests/s2v-steps: side_by_side.mp4 + frames.jpg): 759 s per take (8 steps
     1104 s, −31 %); take 1 looks almost identical to 8 steps, but textcheck flagged 0.018 → a second take (866 s), so
     that run took 1625 s. Mouth shapes at 6 steps still clear.
@@ -554,7 +557,15 @@ still vs S2V frames): the cute look exists in the design sheet and the composed 
   action text, validated against the library's tags (never free text); placement in OUTPUT time on the shot/line
   timeline (like sfx.events), levels under the dialogue (ducked like music), no sound over a spoken word's onset;
   the shot editor can remove/replace a cue; checks: loudness stays within the export target, true peak ≤ -1.5 dBTP.
-- [ ] **Talking-shot speed.** ~5.5 min per S2V shot → ~1 h per 20 s story. Options: 6 steps, shorter coverage
+- [ ] **Talking-shot speed.** ~5.5 min per S2V shot → ~1 h per 20 s story.
+  [x] **VRAM headroom (2026-12-17, data/story-tests/s2v-memory: *.json with 2 s samples incl. RssAnon/RssFile, GPU
+  utilisation and power; *.server.log; Zara's test still + line, 6 steps, Sage).** The S2V model loaded only 1.8-2.3
+  GB onto the GPU and streamed the other ~8.2-8.5 GB every step; with --reserve-vram 1.5 the GPU sat ~26 % busy at
+  ~50 W. S2V_RESERVE_VRAM 0.5 (S2V sessions only; LTX keeps 1.5): sampling 41-49 s/step vs 117-121 s, take 450 / 538 s
+  vs 877 / 909 s (two runs each), GPU 93-96 % busy at ~78 W, swap growth 0.6-0.8 GB vs 1.5-1.9 GB, frames
+  BIT-IDENTICAL. Tried in the same trial and dropped: --disable-pinned-memory (908 s, identical memory: the ~10 GB is
+  anonymous memory = the offloaded weights, not pinned copies), --disable-dynamic-vram + reserve 1.0 (616 s, 77 s/step).
+  story_job.estimate(): RESERVE_SPEEDUP 0.53 on S2V_RATE_8 and on timings.json records without "s2v_reserve". Options: 6 steps, shorter coverage
   shots, an overnight queue, a JoyVASA draft mode (30 s per shot) to check a story before the slow render.
   [x] 6 steps default. [x] Quick draft (2026-12-05, StoryOptions.draft, UI default on): _draft_options() = parallax
   motion + painted mouths (CPU); coverage still plans footage_seconds(FINAL motion) so the draft has the final shots;

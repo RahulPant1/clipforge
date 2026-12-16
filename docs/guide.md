@@ -576,7 +576,7 @@ Needs the Images and animation install. **Create → Characters**.
     cartoon to closer to the photo. Each take shows how close its face looks to the photo (as a percentage, for
     comparing the three takes with each other) and whether its skin, hair or top colour differs. If the person is
     holding something in a photo (a glass, a phone), the studio warns: it can come along into the takes.
-  - **Talking test clip** (~5 min): a line spoken in the character's voice, to try a character before using it.
+  - **Talking test clip** (~7 min): a line spoken in the character's voice, to try a character before using it.
     While it runs, the close-up it starts from is shown.
   - Deleting a person removes their photos, takes and character.
 - **😀 Expressions** (Character Studio panel): happy, laugh, surprised, wink, look left/right, sad and angry, at a

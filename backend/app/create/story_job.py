@@ -578,7 +578,8 @@ def _speak(planned: dict, plan, indices: list[int], meta: dict, edges: list[floa
                                                                  f"Shot {indices[k] + 1} talking · {text}"))
     planned["s2v_timing"] = {"s2v_s": round(time.monotonic() - began, 1),  # history for estimate()
                              "s2v_footage_s": round(sum(item[3] for item in items), 2),
-                             "s2v_steps": settings.s2v_steps, "ram_gb": _ram_gb()}
+                             "s2v_steps": settings.s2v_steps, "s2v_reserve": settings.s2v_reserve_vram,
+                             "ram_gb": _ram_gb()}
     failed = []
     for i, item in zip(indices, made, strict=True):
         if "error" in item:
@@ -606,6 +607,9 @@ def _ram_gb() -> float | None:
 # before timings.json recorded S2V on its own: "Cake Chaos" 6817 s of motion for 16.5 s of talking footage, the
 # Bolt/Miso re-run 5382 s for 10.2 s, Zara's test line 1073 s for 2.97 s — 361-520 s per second at 8 steps
 S2V_RATE_8 = 413.0  # seconds of S2V work per second of talking footage at 8 steps (median; retakes included)
+# those runs left 1.5 GB of VRAM free; S2V_RESERVE_VRAM 0.5 made a take 0.53x as long (data/story-tests/s2v-memory:
+# 450-538 s vs 877-909 s, same frames). Timings without "s2v_reserve" are from before and are scaled by this
+RESERVE_SPEEDUP = 0.53
 REST_SECONDS = 330.0  # writing + voices + pictures + music + cut + check (measured 253-379 s)
 LTX_SHOT, CAMERA_SHOT = 30.0, 5.0  # seconds of motion per shot: LTX (~300 s for 8-12 shots), parallax / push
 
@@ -619,6 +623,8 @@ def history(root: Path) -> dict:
                         if key in ("story_s", "narration_s", "images_s", "music_s", "cut_s", "check_s")))
         if timing.get("s2v_footage_s"):
             rate = timing["s2v_s"] / timing["s2v_footage_s"]
+            if (timing.get("s2v_reserve") or 1.5) >= 1.5 > settings.s2v_reserve_vram:
+                rate *= RESERVE_SPEEDUP
             rates.append(rate * settings.s2v_steps / (timing.get("s2v_steps") or 8))
 
     def median(values):
@@ -671,7 +677,8 @@ def estimate(seconds: int, cast_size: int, talking: str = "auto", motion: str = 
         return LIPS_START + LIPS_PER_SECOND * footage * share if share > 0 and lips.available() is None else 0.0
 
     if talking == "s2v":
-        rate = learned["s2v_rate"] or S2V_RATE_8 * settings.s2v_steps / 8
+        speedup = RESERVE_SPEEDUP if settings.s2v_reserve_vram < 1.5 else 1.0
+        rate = learned["s2v_rate"] or S2V_RATE_8 * speedup * settings.s2v_steps / 8
         moving = rate * footage * voiced / speaking + LTX_SHOT * (shots - voiced) + quick_lips(1 - voiced / speaking)
     elif motion in animate.ENGINES:
         moving = LTX_SHOT * shots + quick_lips(1.0)

@@ -133,6 +133,7 @@ def test_a_take_with_invented_text_is_rendered_again(monkeypatch, tmp_path, fake
     result = talking.speak_many([("a" * 32, "Tiko talks", tmp_path / "v.wav", 1.5)], seed=10)[0]
     assert result["name"] == "Generated/take1.mp4" and result["text"] == 0.0 and len(seeds) == 2
     assert seeds[1] - seeds[0] == visuals.RETRY_SEED_STEP
+    assert fake_comfy.servers[-1]["reserve_vram"] == 0.5  # S2V keeps less VRAM free: 2.4x faster sampling
     texts["Generated/take1.mp4"] = 0.009  # both takes have text: the one with less is kept
     seeds.clear()
     assert talking.speak_many([("a" * 32, "x", tmp_path / "v.wav", 1.5)], seed=10)[0]["name"] == "Generated/take0.mp4"

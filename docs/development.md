@@ -64,6 +64,13 @@ from `backend/`. Each manifest entry supplies `job`, `name`, `profile`, `range` 
 pairs in source seconds). The evaluator compares the same recorded candidate windows before and after an
 audio/visual evidence boost. It reports top-five reference matches, overlap rejections, boundary error and elapsed time.
 
+## Pre-commit hook
+[`.githooks/pre-commit`](../.githooks/pre-commit) runs before each commit, in about 15 s: `ruff` on the staged backend
+Python files, then only the tests named after the changed modules (`app/social/daily_dose.py` →
+`tests/test_daily_dose.py`, `teen_taal_library.py` → `test_teen_taal_library.py` or `test_teen_taal.py`) plus
+`test_boundaries.py`, with no local models (the CI settings). Turn it on once per clone with
+`git config core.hooksPath .githooks`; skip it for one commit with `git commit --no-verify`. CI still runs everything.
+
 ## Continuous integration
 Every push and pull request runs [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) on GitHub's Ubuntu runner:
 `ruff` + `pytest` for the backend and `npm run build` for the frontend. It needs no GPU or Ollama — the LLM is

@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Fast checks before a commit (enable once: git config core.hooksPath .githooks).
+# ruff on the staged backend Python files, then only the tests named after the changed modules
+# (app/social/daily_dose.py -> tests/test_daily_dose.py) plus the part boundaries. CI still runs everything.
+# Skip once with: git commit --no-verify
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+mapfile -t staged < <(git -C "$root" diff --cached --name-only --diff-filter=ACMR -- 'backend/*.py' | sed 's#^backend/##')
+cd "$root/backend"
+[ ${#staged[@]} -eq 0 ] && exit 0
+
+PY=python
+command -v conda >/dev/null 2>&1 && conda env list 2>/dev/null | grep -q '^clipforge ' && PY="conda run --no-capture-output -n clipforge python"
+
+$PY -m ruff check "${staged[@]}"
+
+tests=(tests/test_boundaries.py)
+for file in "${staged[@]}"; do
+  case "$file" in
+    tests/test_*.py) tests+=("$file") ;;
+    app/*.py)
+      stem=$(basename "$file" .py)
+      for candidate in "tests/test_${stem}.py" "tests/test_${stem%_*}.py"; do
+        [ -f "$candidate" ] && tests+=("$candidate")
+      done ;;
+  esac
+done
+mapfile -t tests < <(printf '%s\n' "${tests[@]}" | sort -u)
+
+empty=$(mktemp -d)
+COMFYUI_DIR=$empty KOKORO_DIR=$empty CHATTERBOX_DIR=$empty LIVEPORTRAIT_DIR=$empty \
+  $PY -m pytest -q -x "${tests[@]}"

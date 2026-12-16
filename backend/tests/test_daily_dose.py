@@ -363,7 +363,7 @@ def test_a_hindi_punchline_is_drawn_in_a_devanagari_font_and_checked_like_any_li
     assert "topic" in errors(item)  # off-limits in Hindi too
 
 
-def test_quiz_design_keeps_question_and_reveal_pages(tmp_path):
+def test_quiz_cover_asks_the_question_so_no_question_page_repeats_it(tmp_path):
     from PIL import Image
 
     item = make_item("sach_jhooth")
@@ -371,13 +371,25 @@ def test_quiz_design_keeps_question_and_reveal_pages(tmp_path):
     item["panels"][0].update(claim="Did the lander touch down?", answer=True)
     title, choices = dd.design_content(item)
     assert title == item["heading"]
-    assert choices == {"quiz": ("", ["Did the lander touch down?"])}
+    assert choices == {"quiz": ("Sach ya jhooth?", ["Did the lander touch down?"])}
     face = Image.new("RGBA", (280, 360), "#CC8844")
     pages = dd.render_pages(item, face, [[face]], dd.date(2026, 12, 10), tmp_path,
                             design={"layout": "quiz", "palette": "paper"})
-    assert pages == ["page_1.png", "page_2.png", "page_3.png"]
+    assert pages == ["page_1.png", "page_2.png"]  # quiz cover (claim + "Sach ya jhooth?") → the reveal
     with Image.open(tmp_path / pages[0]) as cover:
         assert cover.size == (1080, 1350)
+    # Another cover keeps the separate question page before the reveal.
+    for stale in tmp_path.glob("page_*.png"):
+        stale.unlink()
+    assert len(dd.render_pages(item, face, [[face]], dd.date(2026, 12, 10), tmp_path)) == 3  # Classic
+
+
+def test_guess_line_is_the_items_own_and_checked():
+    item = make_item("sach_jhooth", [panel(claim="The lander touched down at night.", answer=True)])
+    item["guess"] = "Ajgar ka alarm kitne baje bajta hai?"
+    assert not errors(item)
+    item["guess"] = "x" * 91
+    assert "guess" in errors(item)
 
 
 @pytest.mark.parametrize("layout", ["comic_splash", "whiteboard"])

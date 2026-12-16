@@ -180,7 +180,7 @@ def content(series, item, gpu=None):
     if fmt == "samjhao":
         choices["diagram"] = ("", panel["steps"])
     if fmt == "sach_jhooth":
-        return item["heading"], _poster_extras(item, {"quiz": ("", [p["claim"] for p in panels])})
+        return item["heading"], _poster_extras(item, {"quiz": ("Sach ya jhooth?", [p["claim"] for p in panels])})
     if fmt == "jugaad" or panel.get("lane") == "local":
         choices["field"] = ("", [panel["fact"]])
     if fmt == "aaj_ke_din" and len(panels) >= 2:
@@ -427,6 +427,9 @@ def selected(module, entry, selection):
     return None
 
 
+QUIZ_PROMPT = "Comment karo, phir swipe →"  # the cover hero already asks "Sach ya jhooth?"
+
+
 def render_cover(rw, content_for_item, item, design, host, kicker=None):
     title, choices = content_for_item(item)
     hero, rows = choices[design["layout"]]
@@ -458,9 +461,12 @@ def render_cover(rw, content_for_item, item, design, host, kicker=None):
         rows = [*rows, item["intro"]]
     if kicker is None:
         kicker = "Daily Dose" if "panels" in item else f"Release Watch · {item.get('maker', '')}".rstrip(" ·")
+    footer = "swipe →"
+    if design["layout"] == "quiz" and item.get("format") == "sach_jhooth":
+        footer = QUIZ_PROMPT  # the quiz cover asks the question itself, so no question page repeats the claim
     return cover(rw, kicker, title, design["layout"], design["palette"], (hero, rows), item["sources"], host,
                  (item.get("clever") or {}).get("diagram") if design["layout"] == "diagram" else None,
-                 prop=item.get("prop"))
+                 prop=item.get("prop"), footer=footer)
 
 
 def continuation(rw, kicker, title, rows, sources, design, number, total, host):

@@ -65,6 +65,7 @@ evidence (the research procedure, docs/daily-dose-research.md).
 | `theme` | For each new draft, copy the selected primary channel theme exactly from `--sources`. Keep it separate from the format and lane. |
 | `heading` | ≤ 44, the day's own heading (never the format name), Hinglish welcome |
 | `intro` | optional, ≤ 90: the cover speaker's bubble |
+| `guess` | optional, ≤ 90, Sach Ya Jhooth only: what the anchor asks on the question page (default "Tumhara guess kya hai? Comment mein likho!"). Make it about this claim. With the Sach or Jhooth quiz cover there is no question page: the cover shows the claim and asks for the guess |
 | `anchor` | optional, a cast id: who talks on the cover (default: the first speaker). Counts as a character |
 | `panels` | one page each: `scene` 1-3, `sach_jhooth` 1-3, `numbers` 1-2, `samjhao` 1, `trending` 1-2, `aaj_ke_din` 1-2, `jugaad` 1, `comic` 1-3. More than one page gets a warning: be sure it earns it |
 | `panels[].title` / `fact` | ≤ 48 / ≤ 180; every number in them must be in that panel's `evidence` |

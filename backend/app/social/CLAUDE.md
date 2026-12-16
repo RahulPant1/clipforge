@@ -108,6 +108,15 @@ Module notes (keep them current when you change a module):
                         DailyDose.jsx: options list, Script (who says what, page by page, character pictures from
                         host_choices "image"), Characters swap menu, Confirm → Generate. cadence(): ≤ 1 a day, WEEKDAY suggested format. State
                         data/daily_dose/{inbox,posts,state.json,series.json}; history = published (titles for repeats)
+    daily_leads.py      Daily Dose leads fetched from THIS machine (2026-12-16: News18 and other Indian sites refuse the
+                        agent's fetcher; the laptop's plain request gets through). daily_dose --leads [HOURS] = scan():
+                        every lead with "rss": true in daily_sources.json (26 feeds: NDTV offbeat/trending, News18 Hindi
+                        ajab-gajab, ABP trending, HT/IE/Hindu cities, PIB, Google Trends, 4 Google News searches marked
+                        "lead only"), fresh items, each marked with the approved publisher it links to (Google News: by
+                        its <source url>), satire flagged; a dead feed = FAILED line, never a crash. --read URL = read():
+                        JSON-LD articleBody, else <p> text outside nav/header/footer. Standard library only, fetch
+                        injectable (tests offline). scripts/daily-dose-scan.sh runs --leads before the sandboxed Codex
+                        scan (no network there) and hands it scans/leads-<day>.txt
     comic_posters.py    character-led cover, evidence and verdict pages for Release Watch and Daily Dose.
                         Eight native Pillow templates with full-width character scenes, illustrated stats, diagrams,
                         numbered facts and two-speaker replies. Non-Classic Release Watch designs use a two-slide

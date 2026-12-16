@@ -1,5 +1,5 @@
 {
- "note": "Daily Dose: pages a fact may come from (prefix match after https:// and www.). kind official = the government body or organiser itself (money, science, weather, rules should use these); sports = the official body of the sport or event; news = established outlets, for trending / local / offbeat stories and match results (quote one short sentence as evidence, never copy the article); reference = history and 'on this day'. Search results, social posts, meme pages and other Instagram accounts are leads only, never sources. 'leads' = feeds to scan for story ideas (open the article, quote one sentence from it); 'never' = satire sites, refused as sources.",
+ "note": "Daily Dose: pages a fact may come from (prefix match after https:// and www.). kind official = the government body or organiser itself (money, science, weather, rules should use these); sports = the official body of the sport or event; news = established outlets, for trending / local / offbeat stories and match results (quote one short sentence as evidence, never copy the article); reference = history and 'on this day'. Search results, social posts, meme pages and other Instagram accounts are leads only, never sources. 'leads' = feeds to scan for story ideas (rss: true = a real feed that `--leads` reads from this machine; open the article, quote one sentence from it; Google News items are leads only and link through news.google.com); 'never' = satire sites, refused as sources.",
  "publishers": [
   {
    "name": "PIB",
@@ -229,7 +229,8 @@
    "name": "NDTV",
    "kind": "news",
    "prefixes": [
-    "ndtv.com/"
+    "ndtv.com/",
+    "ndtv.in/"
    ]
   },
   {
@@ -286,7 +287,8 @@
    "name": "News18",
    "kind": "news",
    "prefixes": [
-    "news18.com/"
+    "news18.com/",
+    "hindi.news18.com/"
    ]
   },
   {
@@ -301,6 +303,98 @@
    "kind": "news",
    "prefixes": [
     "scroll.in/"
+   ]
+  },
+  {
+   "name": "ABP Live",
+   "kind": "news",
+   "prefixes": [
+    "abplive.com/",
+    "news.abplive.com/"
+   ]
+  },
+  {
+   "name": "Dainik Bhaskar",
+   "kind": "news",
+   "prefixes": [
+    "bhaskar.com/"
+   ]
+  },
+  {
+   "name": "Amar Ujala",
+   "kind": "news",
+   "prefixes": [
+    "amarujala.com/"
+   ]
+  },
+  {
+   "name": "Navbharat Times",
+   "kind": "news",
+   "prefixes": [
+    "navbharattimes.indiatimes.com/"
+   ]
+  },
+  {
+   "name": "Dainik Jagran",
+   "kind": "news",
+   "prefixes": [
+    "jagran.com/"
+   ]
+  },
+  {
+   "name": "Live Hindustan",
+   "kind": "news",
+   "prefixes": [
+    "livehindustan.com/"
+   ]
+  },
+  {
+   "name": "Zee News",
+   "kind": "news",
+   "prefixes": [
+    "zeenews.india.com/"
+   ]
+  },
+  {
+   "name": "Free Press Journal",
+   "kind": "news",
+   "prefixes": [
+    "freepressjournal.in/"
+   ]
+  },
+  {
+   "name": "Mid-day",
+   "kind": "news",
+   "prefixes": [
+    "mid-day.com/"
+   ]
+  },
+  {
+   "name": "The Tribune",
+   "kind": "news",
+   "prefixes": [
+    "tribuneindia.com/"
+   ]
+  },
+  {
+   "name": "The Telegraph India",
+   "kind": "news",
+   "prefixes": [
+    "telegraphindia.com/"
+   ]
+  },
+  {
+   "name": "The News Minute",
+   "kind": "news",
+   "prefixes": [
+    "thenewsminute.com/"
+   ]
+  },
+  {
+   "name": "DD News",
+   "kind": "official",
+   "prefixes": [
+    "ddnews.gov.in/"
    ]
   },
   {
@@ -324,59 +418,170 @@
   {
    "name": "NDTV Offbeat",
    "lane": "offbeat",
-   "url": "https://feeds.feedburner.com/ndtvnews-offbeat",
+   "rss": true,
+   "url": "https://feeds.feedburner.com/ndtvnews-offbeat-news",
    "page": "https://www.ndtv.com/offbeat"
+  },
+  {
+   "name": "NDTV Trending",
+   "lane": "trending",
+   "rss": true,
+   "url": "https://feeds.feedburner.com/ndtvnews-trending-news",
+   "page": "https://www.ndtv.com/trends"
+  },
+  {
+   "name": "News18 Hindi Ajab Gajab",
+   "lane": "offbeat",
+   "rss": true,
+   "url": "https://hindi.news18.com/commonfeeds/v1/hin/rss/ajab-gajab.xml",
+   "page": "https://hindi.news18.com/news/ajab-gajab/"
   },
   {
    "name": "News18 Viral",
    "lane": "trending",
+   "rss": true,
    "url": "https://www.news18.com/commonfeeds/v1/eng/rss/viral.xml"
   },
   {
-   "name": "Times of India RSS directory (odd news, city feeds)",
+   "name": "News18 Buzz",
    "lane": "offbeat",
-   "url": "https://timesofindia.indiatimes.com/rss.cms"
+   "rss": true,
+   "url": "https://www.news18.com/commonfeeds/v1/eng/rss/buzz.xml"
+  },
+  {
+   "name": "ABP Live Trending (Hindi viral)",
+   "lane": "trending",
+   "rss": true,
+   "url": "https://www.abplive.com/trending/feed",
+   "page": "https://www.abplive.com/trending"
   },
   {
    "name": "India Today RSS (trending)",
-   "page": "https://www.indiatoday.in/trending-news",
    "lane": "trending",
-   "url": "https://www.indiatoday.in/rss/1206551"
-  },
-  {
-   "name": "PIB press releases RSS",
-   "lane": "news",
-   "url": "https://www.pib.gov.in/ViewRss.aspx"
-  },
-  {
-   "name": "Google Trends India, daily",
-   "lane": "trending",
-   "url": "https://trends.google.com/trending?geo=IN"
-  },
-  {
-   "name": "Indian Express Cities",
-   "lane": "local",
-   "url": "https://indianexpress.com/section/cities/"
-  },
-  {
-   "name": "Hindustan Times Cities",
-   "lane": "local",
-   "url": "https://www.hindustantimes.com/cities/"
+   "rss": true,
+   "url": "https://www.indiatoday.in/rss/1206551",
+   "page": "https://www.indiatoday.in/trending-news"
   },
   {
    "name": "Indian Express Trends Desk",
    "lane": "trending",
-   "url": "https://indianexpress.com/agency/trends-desk/"
+   "rss": true,
+   "url": "https://indianexpress.com/section/trending/feed/",
+   "page": "https://indianexpress.com/section/trending/"
+  },
+  {
+   "name": "Indian Express Trending in India",
+   "lane": "trending",
+   "rss": true,
+   "url": "https://indianexpress.com/section/trending/trending-in-india/feed/"
+  },
+  {
+   "name": "Hindustan Times Trending",
+   "lane": "trending",
+   "rss": true,
+   "url": "https://www.hindustantimes.com/feeds/rss/trending/rssfeed.xml",
+   "page": "https://www.hindustantimes.com/trending"
   },
   {
    "name": "Aaj Tak Trending",
    "lane": "trending",
-   "url": "https://www.aajtak.in/trending"
+   "rss": true,
+   "url": "https://www.aajtak.in/rssfeeds/?id=home",
+   "page": "https://www.aajtak.in/trending"
+  },
+  {
+   "name": "Indian Express Cities",
+   "lane": "local",
+   "rss": true,
+   "url": "https://indianexpress.com/section/cities/feed/",
+   "page": "https://indianexpress.com/section/cities/"
+  },
+  {
+   "name": "Hindustan Times Cities",
+   "lane": "local",
+   "rss": true,
+   "url": "https://www.hindustantimes.com/feeds/rss/cities/rssfeed.xml",
+   "page": "https://www.hindustantimes.com/cities/"
+  },
+  {
+   "name": "The Hindu Cities",
+   "lane": "local",
+   "rss": true,
+   "url": "https://www.thehindu.com/news/cities/feeder/default.rss"
+  },
+  {
+   "name": "Mid-day India",
+   "lane": "local",
+   "rss": true,
+   "url": "https://www.mid-day.com/Resources/midday/rss/india-news.xml"
+  },
+  {
+   "name": "Free Press Journal",
+   "lane": "local",
+   "rss": true,
+   "url": "https://www.freepressjournal.in/stories.rss"
+  },
+  {
+   "name": "Dainik Bhaskar Desh",
+   "lane": "local",
+   "rss": true,
+   "url": "https://www.bhaskar.com/rss-v1--category-1061.xml"
+  },
+  {
+   "name": "Times of India India",
+   "lane": "news",
+   "rss": true,
+   "url": "https://timesofindia.indiatimes.com/rssfeeds/-2128936835.cms"
+  },
+  {
+   "name": "BBC News India",
+   "lane": "news",
+   "rss": true,
+   "url": "https://feeds.bbci.co.uk/news/world/asia/india/rss.xml"
   },
   {
    "name": "PIB releases",
    "lane": "politics",
-   "url": "https://www.pib.gov.in/allRel.aspx"
+   "rss": true,
+   "url": "https://pib.gov.in/RssMain.aspx?ModId=6&Lang=1&Regid=3",
+   "page": "https://www.pib.gov.in/allRel.aspx"
+  },
+  {
+   "name": "PIB releases (Hindi)",
+   "lane": "news",
+   "rss": true,
+   "url": "https://pib.gov.in/RssMain.aspx?ModId=6&Lang=2&Regid=3"
+  },
+  {
+   "name": "Google Trends India, daily",
+   "lane": "trending",
+   "rss": true,
+   "url": "https://trends.google.com/trending/rss?geo=IN",
+   "page": "https://trends.google.com/trending?geo=IN"
+  },
+  {
+   "name": "Google News: अजब गजब (lead only)",
+   "lane": "offbeat",
+   "rss": true,
+   "url": "https://news.google.com/rss/search?q=%E0%A4%85%E0%A4%9C%E0%A4%AC+%E0%A4%97%E0%A4%9C%E0%A4%AC+when:2d&hl=hi&gl=IN&ceid=IN:hi"
+  },
+  {
+   "name": "Google News: viral / bizarre India (lead only)",
+   "lane": "offbeat",
+   "rss": true,
+   "url": "https://news.google.com/rss/search?q=bizarre+OR+viral+OR+unusual+OR+quirky+India+when:2d&hl=en-IN&gl=IN&ceid=IN:en"
+  },
+  {
+   "name": "Google News: jugaad (lead only)",
+   "lane": "offbeat",
+   "rss": true,
+   "url": "https://news.google.com/rss/search?q=jugaad+OR+%E0%A4%9C%E0%A5%81%E0%A4%97%E0%A4%BE%E0%A4%A1%E0%A4%BC+when:7d&hl=hi&gl=IN&ceid=IN:hi"
+  },
+  {
+   "name": "Google News: nagar nigam / sarkari order (lead only)",
+   "lane": "local",
+   "rss": true,
+   "url": "https://news.google.com/rss/search?q=%22%E0%A4%A8%E0%A4%97%E0%A4%B0+%E0%A4%A8%E0%A4%BF%E0%A4%97%E0%A4%AE%22+OR+%22unusual+order%22+OR+%22bizarre+circular%22+when:3d&hl=hi&gl=IN&ceid=IN:hi"
   }
  ],
  "never": {

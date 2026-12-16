@@ -45,7 +45,8 @@ if [[ $series == daily-dose ]]; then
   scan=data/daily_dose/scans/$day.md
   task="ClipForge Daily Dose, scheduled drafting. Follow docs/daily-dose-research.md (its procedure, 'Several options
 at once' and 'Look of the post') and docs/daily-dose/prompts/write.md, approved sources only. Start from today's scan
-report $scan if it exists (read every page you cite again; a report is never a source), else research as in steps 1-2.
+report $scan if it exists (read every page you cite again; a report is never a source), else research as in steps 1-2;
+data/daily_dose/scans/leads-$day.txt holds today's headlines from every lead feed, fetched from this machine.
 Write 2-3 options, each its own backend/data/daily_dose/inbox/<id>.json (researched_by: codex), different stories and
 themes, never one in --covered or already in the inbox. Follow the cast rotation from --status. Review each against
 docs/daily-dose/prompts/appeal.md and save it as its editorial (by: codex); drop an option the review says to replace.

@@ -12,6 +12,7 @@ conflict, caste, crime victims) are refused; a story already posted is refused. 
 characters are AI-generated (the 2026 IT Rules ask for synthetic content to be labelled).
 
     python -m app.social.daily_dose --status | --sources | --covered | --check FILE | --review FILE
+    python -m app.social.daily_dose --leads [HOURS] | --read URL   (feeds and articles fetched from this machine)
 """
 import argparse
 import json
@@ -27,7 +28,7 @@ from PIL import Image, ImageDraw
 from ..clips import carousel
 from ..config import settings
 from ..files import atomic_output
-from . import comic_posters, poster_design, showcase
+from . import comic_posters, daily_leads, poster_design, showcase
 from . import release_watch as rw
 
 SOURCES = Path(__file__).resolve().parent / "daily_sources.json"
@@ -1227,7 +1228,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check", type=Path, metavar="FILE")
     parser.add_argument("--review", type=Path, metavar="FILE")
     parser.add_argument("--layouts", type=Path, metavar="FILE", help="cover layouts this item's material fits")
+    parser.add_argument("--leads", type=float, nargs="?", const=36, metavar="HOURS",
+                        help="fresh headlines from every RSS lead, fetched from this machine (default 36 h)")
+    parser.add_argument("--read", metavar="URL", help="one article's text, fetched from this machine (when WebFetch "
+                                                       "is blocked): quote its exact sentence as evidence")
     args = parser.parse_args(argv)
+    if args.leads is not None:
+        print(daily_leads.scan_text(daily_leads.scan(leads(), publisher, satire, hours=args.leads)))
+    if args.read:
+        try:
+            article = daily_leads.read(args.read, publisher, satire)
+        except Exception as exc:
+            print(f"{args.read}: could not fetch ({type(exc).__name__}: {exc})")
+            return 1
+        print(daily_leads.read_text(article, args.read))
     if args.layouts:
         item = _read(args.layouts, None)
         if not isinstance(item, dict):
@@ -1263,7 +1277,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{entry['name']} [{entry['kind']}]: {', '.join(entry['prefixes'])}")
         print("\nLeads (scan for ideas; open the article and quote it):")
         for lead in leads():
-            print(f"  {lead['name']} [{lead['lane']}]: {lead['url']}")
+            print(f"  {lead['name']} [{lead['lane']}{', RSS' if lead.get('rss') else ''}]: {lead['url']}")
             if lead.get("page"):
                 print(f"    Section: {lead['page']}")
         print("\nChannel themes (search each, then verify the individual article):")

@@ -7,11 +7,12 @@ Follow `docs/daily-dose-research.md` exactly. It is the one procedure Codex uses
 
 1. In `backend/`, run `python -m app.social.daily_dose --status`. If `next:` is `post_waiting` or `done_today`,
    stop and tell the user why, unless they already said to go ahead. If the cast is empty, ask them to set it in
-   Social → Daily Dose → Series settings. Then run `--covered` and `--sources`.
+   Social → Daily Dose → Series settings. Then run `--covered`, `--sources` and `--leads` (fresh headlines from every lead feed, fetched from this machine).
 2. Focus keywords: the words the user typed after /daily-dose (if any) plus `focus keywords:` from `--status`.
    Search those first for today and yesterday and lead the shortlist with them; a keyword with no fresh, citable
    story is "nothing today". Search every channel theme from `--sources`, rank by the shared rubric and label each pick with its theme. Then sweep EVERY lane in the doc (news, politics, sports, trending, local, money, science, weather, history, offbeat) for today
-   and yesterday with WebSearch. Read each page you will cite (web-fetch agent or WebFetch). A search snippet, social
+   and yesterday with WebSearch. Read each page you will cite (web-fetch agent or WebFetch; when that is blocked, `--read URL` prints the article
+   from this machine). A search snippet, social
    post or meme page is never a source. Skip anything the doc's "Never" list covers.
 3. Show one line per keyword, then one per lane, then ask with AskUserQuestion which story and format to post (up to 4 options, best
    first, "(Recommended)" on the first; the weekday's suggested format from `--status` when the news fits it).

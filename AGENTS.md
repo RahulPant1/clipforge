@@ -6,7 +6,7 @@
   The extractor reads the full transcript once. Later stages use item slices, uncovered ranges, or editorial packets.
 - **Daily Dose research** ("do today's Daily Dose", the India news carousel): follow `docs/daily-dose-research.md`
   exactly: `python -m app.social.daily_dose --status` first (stop on post_waiting / done_today except the authorized daily scan-only shortlist), search the user's
-  focus keywords first (words they give + `focus keywords:` from --status), then search every channel theme from `--sources` and sweep every lane,
+  focus keywords first (words they give + `focus keywords:` from --status), then search every channel theme from `--sources` and sweep every lane (start from `--leads`: every lead feed read from this machine; `--read URL` when a site blocks your fetcher),
   list the options numbered with your recommendation and **wait for the user to pick a story and format**, write one
   JSON file in `backend/data/daily_dose/inbox/` from `docs/daily-dose/prompts/write.md` (one page by default, 1-2
   characters, max 3, rotated), `--check` it, review it against `docs/daily-dose/prompts/appeal.md` and save that as

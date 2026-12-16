@@ -12,6 +12,8 @@ cd backend
 python -m app.social.daily_dose --status    # next: research | post_waiting | done_today, the suggested format, the cast
 python -m app.social.daily_dose --covered   # stories already posted (never repeat one)
 python -m app.social.daily_dose --sources   # approved sources
+python -m app.social.daily_dose --leads     # last 36 h of headlines from every RSS lead, fetched from THIS machine
+python -m app.social.daily_dose --read URL  # one article's text, fetched from this machine (when WebFetch is blocked)
 ```
 
 Stop on `post_waiting` (something is drawn or queued but not posted) or `done_today`, unless the user says go ahead.
@@ -33,7 +35,11 @@ sweep alone decides.
 
 **Search all five channel themes after focus keywords.** Read the search phrases and starting desks
 from `--sources` on every run. Combine them with place names, using Hindi and English and regional terms
-where useful. Include a smaller city or rural district and rotate states across reports. If a feed fails,
+where useful. Include a smaller city or rural district and rotate states across reports. Start the sweep from `--leads`:
+it reads every RSS lead from this machine, where Indian sites do not block the request (News18 and others refuse the
+agent's own fetcher), and marks each headline with the approved publisher it links to. Google News leads are leads
+only: find the story on the outlet's own site. A headline is never a source. If WebFetch is blocked on an article,
+`--read URL` prints its text so its exact sentence can be quoted. If a feed fails,
 try its section or search the approved publisher directly. Verify on an individual article or official record.
 
 | Theme | What earns a place |

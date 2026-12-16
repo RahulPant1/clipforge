@@ -1,6 +1,7 @@
 """Daily Dose: the checker (sources, numbers in the quotes, formats, off-limits topics, the cast), drawing every
 format, the caption's AI label and the API."""
 import json
+from datetime import UTC
 from types import SimpleNamespace
 
 import pytest
@@ -439,3 +440,85 @@ def test_layout_picked_while_writing_is_used_on_first_draw():
     assert poster_design.selected(module, {"item": item}, None) is None
     item["poster"] = {"layout": "nope"}
     assert "poster.layout" in errors(item)
+
+
+# ------------------------------------------------------------------ leads fetched from this machine (daily_leads)
+
+RSS = b"""<?xml version="1.0"?><rss><channel><title>Ajab</title>
+<item><title><![CDATA[Cow walks into a bank]]></title><link>https://hindi.news18.com/news/ajab-gajab/cow-1.html</link>
+<pubDate>Wed, 16 Dec 2026 10:00:00 +0530</pubDate></item>
+<item><title>Old story</title><link>https://hindi.news18.com/news/old.html</link>
+<pubDate>Mon, 01 Dec 2026 10:00:00 +0530</pubDate></item>
+<item><title>Cow walks into a bank</title><link>https://hindi.news18.com/news/dup.html</link></item>
+<item><title>Joke of the day</title><link>https://www.fakingnews.com/x</link><pubDate>2026-12-16T09:00:00</pubDate></item>
+<item><title>Via Google</title><link>https://news.google.com/rss/articles/abc</link>
+<pubDate>Wed, 16 Dec 2026 08:00:00 GMT</pubDate><source url="https://www.ndtv.com">NDTV</source></item>
+</channel></rss>"""
+ATOM_FEED = b"""<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Atom one</title>
+<link href="https://indianexpress.com/article/a/"/><updated>2026-12-16T06:00:00Z</updated></entry></feed>"""
+
+
+def test_feed_items_read_rss_atom_and_broken_xml():
+    from app.social import daily_leads
+    items = daily_leads.feed_items(RSS)
+    assert [i["title"] for i in items][:2] == ["Cow walks into a bank", "Old story"]
+    assert items[0]["published"].utcoffset().total_seconds() == 5.5 * 3600
+    assert items[3]["published"].utcoffset().total_seconds() == 5.5 * 3600  # no zone → IST
+    assert items[4]["source_url"] == "https://www.ndtv.com"
+    atom = daily_leads.feed_items(ATOM_FEED)
+    assert atom[0]["link"] == "https://indianexpress.com/article/a/" and atom[0]["published"]
+    loose = daily_leads.feed_items(b"<rss><item><title>A & B</title><link>https://ndtv.com/x</link></item></rss>")
+    assert loose and loose[0]["title"] == "A & B"
+
+
+def test_scan_keeps_fresh_items_marks_sources_and_survives_a_dead_feed():
+    from datetime import datetime
+
+    from app.social import daily_leads
+    leads = [{"name": "Ajab", "lane": "offbeat", "rss": True, "url": "https://feed/ok"},
+             {"name": "Dead", "lane": "news", "rss": True, "url": "https://feed/dead"},
+             {"name": "A page", "lane": "local", "url": "https://indianexpress.com/section/cities/"}]
+
+    def fetch(url):
+        if url.endswith("dead"):
+            raise OSError("403 Forbidden")
+        return RSS
+    report = daily_leads.scan(leads, dd.publisher, dd.satire, hours=36,
+                              now=datetime(2026, 12, 16, 12, tzinfo=UTC), fetch=fetch)
+    assert [row["name"] for row in report] == ["Ajab", "Dead"]  # pages are not fetched
+    ok, dead = report
+    titles = [i["title"] for i in ok["items"]]
+    assert "Old story" not in titles and titles.count("Cow walks into a bank") == 1
+    marks = {i["title"]: (i["approved"], i["satire"]) for i in ok["items"]}
+    assert marks["Cow walks into a bank"] == ("News18", False)
+    assert marks["Joke of the day"] == (None, True)
+    assert marks["Via Google"] == ("NDTV", False)  # Google News: judged by the outlet it names
+    assert "403" in dead["error"]
+    text = daily_leads.scan_text(report)
+    assert "FAILED" in text and "SATIRE" in text and "news.google" not in text
+
+
+def test_read_prefers_json_ld_body_then_paragraphs():
+    from app.social import daily_leads
+    body = "A man in Hisar grew saffron in an empty rooftop room and now earns lakhs. " * 4
+    page = ('<html><head><title>T</title><meta property="og:title" content="Saffron on the roof">'
+            '<script type="application/ld+json">{"@graph":[{"@type":"NewsArticle","articleBody":"'
+            + body + '"}]}</script></head><body><nav><p>Menu menu menu menu menu menu menu menu menu</p></nav>'
+            '<p>A paragraph that is long enough to be kept as article text, yes.</p></body></html>').encode()
+    article = daily_leads.read("https://hindi.news18.com/news/x.html", dd.publisher, dd.satire, fetch=lambda u: page)
+    assert article["title"] == "Saffron on the roof" and article["text"].startswith("A man in Hisar")
+    assert article["publisher"] == "News18"
+    plain = b"<html><body><nav><p>Menu menu menu menu menu menu menu menu menu menu</p></nav><p>First real " \
+            b"paragraph of the story, long enough.</p><script>var x=1</script></body></html>"
+    article = daily_leads.read("https://example.com/x", dd.publisher, dd.satire, fetch=lambda u: plain)
+    assert article["text"] == "First real paragraph of the story, long enough." and article["publisher"] is None
+    assert "NOT an approved publisher" in daily_leads.read_text(article, "https://example.com/x")
+
+
+def test_every_lead_is_https_and_rss_leads_are_marked():
+    for lead in dd.leads():
+        assert lead["url"].startswith("https://") and lead["lane"] in dd.LANES, lead["name"]
+        assert isinstance(lead.get("rss", False), bool)
+        if "news.google." in lead["url"]:
+            assert "lead only" in lead["name"]  # never a source: the agent opens the outlet's own article
+    assert sum(1 for lead in dd.leads() if lead.get("rss")) >= 15

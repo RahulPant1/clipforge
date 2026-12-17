@@ -59,7 +59,7 @@ Read/Write/Edit/Glob/Grep/Bash allowed. It reads what is done from the files, so
 - Every agent call appends tokens (input, output, cache read/write), cost and minutes to `claude/usage.jsonl`;
   `--usage` prints them per stage.
 - It runs GPU stages itself, outside the app's queue: don't start it while the app is rendering.
-- Medium stories (stage `write`) and the storyteller's edit stay manual: they need your choice of items.
+- Medium stories (stage `write`), the stage 6 voice piece and the storyteller's edit stay manual: they need your choice of items. Other shows run prepare, extract, repair, slices, check, drafts, review and finish.
 
 ## Other shows (not Teen Taal)
 

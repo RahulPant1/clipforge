@@ -99,7 +99,8 @@ def test_podcast_library_accepts_an_english_only_bundle(root, monkeypatch, capsy
     assert lib.podcast_stories("market", offset=50)["results"] == []
     episode = lib.detail("local-markets", "example-show")
     assert episode["language"] == "en"
-    assert [s["id"] for s in episode["stages"]] == ["prepare", "extract", "slices", "check", "drafts", "review"]
+    stages = ["prepare", "extract", "repair", "slices", "check", "drafts", "review", "finish"]
+    assert [s["id"] for s in episode["stages"]] == stages
     assert "Checked text" in lib.read_file("local-markets", "items/e7-01-market/story.en.md", "example-show")
     assert lib.audio.episode_language(work) == "en"
     workflow.editorial_packet(work, ITEM["id"], "review")

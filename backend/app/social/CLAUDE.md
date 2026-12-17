@@ -196,6 +196,11 @@ Module notes (keep them current when you change a module):
                         sleep to reset_at() ("|epoch" or "resets 4:15am") + 5 min (else 1 h / --wait-until), then
                         --resume the session with CONTINUE; MAX_TRIES 6. A stage still not done after running stops
                         the run. log_usage() → claude/usage.jsonl per call; usage_summary() / --usage per stage.
+                        Other shows' stages = prepare + OTHER_SHOWS (extract, repair, slices, check, drafts, review,
+                        finish; 2026-12-17: without repair/finish the Rajpal Yadav run ended with gaps). repair is done
+                        when nothing is flagged; finish also rebuilds data/experiments/CATALOG.md. check.md writes
+                        audio-checks.md. First run (fo203, 41 min): extract $0.97, check $0.59, drafts $2.30, review
+                        $0.42 = $4.28, ~9 min of agent time.
     podcast_feed.py     Podcast Stories from a show's open RSS feed (2026-12-16): episodes(url) = show title, language
                         (hi/en from <language>), newest MAX_EPISODES 200 items with an https audio enclosure {id, title,
                         audio, page, published, duration s}; episode_id() = "rss-" + sha1(host+path of the audio link,

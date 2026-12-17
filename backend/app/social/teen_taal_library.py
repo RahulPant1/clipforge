@@ -41,6 +41,8 @@ STAGES = (
 LOCAL = {s[0] for s in STAGES if s[2] == "local"}
 GPU = {s[0] for s in STAGES if s[3] == "gpu"}
 AGENT = {s[0] for s in STAGES if s[2] == "agent"}
+# other shows: no second pass (prepare transcribes once) and no short-anecdote collections yet
+OTHER_SHOWS = {"extract", "repair", "slices", "check", "drafts", "review", "finish"}
 
 
 def root() -> Path:
@@ -246,8 +248,9 @@ def _done(work: Path, stage: str) -> bool:
         return (work / "tx-merged" / "transcript.json").is_file()
     if stage == "extract":
         return bool(items)
-    if stage == "repair":
-        return any((editorial / "repaired").glob("*.txt"))
+    if stage == "repair":  # done when repaired, or when the inventory flags nothing to repair
+        return any((editorial / "repaired").glob("*.txt")) or (
+            bool(items) and not any(i.get("untranscribed") or i.get("garbled") for i in items))
     if stage == "slices":
         folders = tt.find_folders(editorial) if (editorial / "items").is_dir() else {}
         return bool(items) and all(i["id"] in folders and (folders[i["id"]] / tt.RAW).is_file() for i in items)
@@ -272,7 +275,7 @@ def stages(work: Path, show: str = "teen-taal") -> list[dict]:
     """done / skipped (a later stage is done: E20 predates some stages) / next / todo."""
     steps = STAGES if show == "teen-taal" else (
         ("prepare", "Download and transcribe", "local", "gpu"),
-        *(step for step in STAGES if step[0] in {"extract", "slices", "check", "drafts", "review"}),
+        *(step for step in STAGES if step[0] in OTHER_SHOWS),
     )
     done = [_done(work, s[0]) for s in steps]
     out, next_found = [], False
@@ -544,7 +547,7 @@ def recover_interrupted() -> None:
 
 
 def queued(ident: str, stage: str, show: str = "teen-taal") -> dict:
-    if stage not in (LOCAL if show == "teen-taal" else {"prepare", "slices"}):
+    if stage not in (LOCAL if show == "teen-taal" else LOCAL & (OTHER_SHOWS | {"prepare"})):
         raise ValueError(f"{stage} is not a local stage")
     work = podcast_dir(show, ident)
     if (run_state(work) or {}).get("state") in ("queued", "running"):
@@ -590,7 +593,9 @@ def run(ident: str, stage: str, show: str = "teen-taal") -> None:
         elif stage == "finish":
             sink(f"archived {tt.output_archives(work)} items")
             tt.output_index(work)
-            tt.output_catalog(root())
+            if show == "teen-taal":
+                tt.output_catalog(root())
+            tt.output_catalog(tt.podcast_root())
             gaps = tt.bundle_gaps(work)
             sink("bundle complete" if not gaps else "still missing: " + "; ".join(gaps[:10]))
         else:

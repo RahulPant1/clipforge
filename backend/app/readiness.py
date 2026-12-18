@@ -39,12 +39,13 @@ def meminfo() -> dict:
 
 
 def gpu() -> dict | None:
-    """{name, total_gb, used_gb} of the first GPU, None without nvidia-smi / a GPU."""
+    """{name, total_gb, used_gb, utilization} of the first GPU, None without nvidia-smi / a GPU."""
     try:
-        out = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total,memory.used",
+        out = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total,memory.used,utilization.gpu",
                               "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=10).stdout
-        name, total, used = [part.strip() for part in out.strip().splitlines()[0].split(",")]
-        return {"name": name, "total_gb": int(total) / 1024, "used_gb": int(used) / 1024}
+        name, total, used, *load = [part.strip() for part in out.strip().splitlines()[0].split(",")]
+        return {"name": name, "total_gb": int(total) / 1024, "used_gb": int(used) / 1024,
+                "utilization": int(load[0]) if load and load[0].isdigit() else None}
     except (OSError, subprocess.TimeoutExpired, ValueError, IndexError):
         return None
 

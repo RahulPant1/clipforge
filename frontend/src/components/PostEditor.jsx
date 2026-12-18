@@ -1,3 +1,4 @@
+import { useRecovery } from './Recovery.jsx'
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
 
@@ -28,6 +29,8 @@ const fromPost = (p) => ({ text: p?.text || '', title: p?.title || '', parts: p?
 export default function PostEditor({ job, clip, platform, busy, act, fitScore, fitMin = 0, language }) {
   const post = clip.content?.[platform]
   const [d, setD] = useState(fromPost(post))
+  const recovery = useRecovery(`post/${job.id}/${clip.index}/${platform}`, fromPost(post), setD)
+  const change = next => { setD(next); recovery.backup(next) }
   const [working, setWorking] = useState(false)
   useEffect(() => setD(fromPost(post)), [post?.text, post?.title, post?.parts?.join('\u0000'), post?.angle])
 
@@ -69,6 +72,7 @@ export default function PostEditor({ job, clip, platform, busy, act, fitScore, f
 
   return (
     <div className={`editor st-${post.status}`}>
+      {recovery.notice}
       <div className="ed-bar">
         <span className="angle" title="Creative angle">🎨 {post.angle_label || post.angle}</span>
         {post.edited && <span className="chip">edited</span>}
@@ -90,7 +94,7 @@ export default function PostEditor({ job, clip, platform, busy, act, fitScore, f
             Title <span className={d.title.length > 60 ? 'warn' : 'muted'}>{d.title.length}/60</span>
             <CopyBtn text={d.title} />
           </span>
-          <input value={d.title} onChange={(e) => setD({ ...d, title: e.target.value })} />
+          <input value={d.title} onChange={(e) => change({ ...d, title: e.target.value })} />
         </label>
       )}
 
@@ -104,14 +108,14 @@ export default function PostEditor({ job, clip, platform, busy, act, fitScore, f
                 <CopyBtn text={t} />
                 {d.parts.length > 1 && (
                   <button className="btn ghost sm" title="Remove post"
-                          onClick={() => setD({ ...d, parts: d.parts.filter((_, j) => j !== i) })}>✕</button>
+                          onClick={() => change({ ...d, parts: d.parts.filter((_, j) => j !== i) })}>✕</button>
                 )}
               </div>
               <textarea rows={3} value={t}
-                        onChange={(e) => setD({ ...d, parts: d.parts.map((x, j) => (j === i ? e.target.value : x)) })} />
+                        onChange={(e) => change({ ...d, parts: d.parts.map((x, j) => (j === i ? e.target.value : x)) })} />
             </div>
           ))}
-          <button className="btn ghost sm addtweet" onClick={() => setD({ ...d, parts: [...d.parts, ''] })}>
+          <button className="btn ghost sm addtweet" onClick={() => change({ ...d, parts: [...d.parts, ''] })}>
             + add post to thread
           </button>
         </div>
@@ -124,7 +128,7 @@ export default function PostEditor({ job, clip, platform, busy, act, fitScore, f
             </span>
             <CopyBtn text={d.text} />
           </span>
-          <textarea rows={platform === 'linkedin' ? 10 : 7} value={d.text} onChange={(e) => setD({ ...d, text: e.target.value })} />
+          <textarea rows={platform === 'linkedin' ? 10 : 7} value={d.text} onChange={(e) => change({ ...d, text: e.target.value })} />
         </label>
       )}
 
@@ -163,7 +167,7 @@ export default function PostEditor({ job, clip, platform, busy, act, fitScore, f
         </button>
         {dirty && (
           <>
-            <button className="btn ghost sm" onClick={() => setD(fromPost(post))}>Undo</button>
+            <button className="btn ghost sm" onClick={() => change(fromPost(post))}>Undo</button>
             <button className="btn primary-link sm" disabled={busy} onClick={save}>Save changes</button>
           </>
         )}

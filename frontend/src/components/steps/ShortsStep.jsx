@@ -1,3 +1,4 @@
+import OutputControls, { editSection } from '../OutputControls.jsx'
 import { useEffect, useState } from 'react'
 import { api } from '../../api.js'
 import { LookChip, Seg } from '../CaptionControls.jsx'
@@ -204,7 +205,7 @@ function ShortCard({ job, clip, busy, act, presets, kit, sounds }) {
           )}
         </p>
 
-        <nav className="row-btns" aria-label="Short properties">
+        <nav id={`properties-${clip.index}`} className="row-btns" aria-label="Short properties">
           {['Picture', 'Captions', 'Audio', 'Extras'].map((tab) => <button key={tab} type="button"
             className="btn ghost" aria-pressed={inspector === tab} onClick={() => setInspector(tab)}>{tab}</button>)}
         </nav>
@@ -323,7 +324,8 @@ function ShortCard({ job, clip, busy, act, presets, kit, sounds }) {
           )}
           {src && (
             <>
-              <a className="btn" href={src} download={file}>Download{formats.length > 0 ? ` ${shown}` : ''}</a>
+              <OutputControls src={src} download={file} edit={() => editSection(`properties-${clip.index}`)}
+                label={formats.length ? `Download ${shown}` : 'Download video'} />
               <a className="btn ghost" href={api.fileUrl(job.id, `short_${clip.index}.srt`)} download>.srt</a>
             </>
           )}

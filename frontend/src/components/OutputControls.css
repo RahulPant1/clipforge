@@ -1,0 +1,10 @@
+.output-tools { min-width: 0; margin: 8px 0; }
+.output-tools .row-btns { flex-wrap: wrap; }
+.output-dialog { background: var(--panel); color: var(--text); border-radius: 14px; border: 1px solid var(--line); max-width: 92vw; max-height: 90vh; }
+.output-dialog::backdrop { background: #050710d9; }
+.output-dialog > button { position: sticky; top: 0; z-index: 2; background: var(--panel); }
+.output-tools .output-dialog :is(video, img, audio) { display: block; width: auto; max-height: 74vh; max-width: min(80vw, 1000px); margin: 8px auto; }
+.quality-results { margin-top: 10px; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.revoice .revoice-out { grid-template-columns: 90px minmax(0, 1fr); }
+.revoice .revoice-out > .output-tools { grid-column: 1 / -1; }
+.output-tools .output-dialog audio { width: min(320px, 74vw); }

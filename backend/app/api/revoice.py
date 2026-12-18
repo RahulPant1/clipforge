@@ -103,4 +103,10 @@ def router(s: Services) -> APIRouter:
             raise HTTPException(404, "not found")
         return FileResponse(f)
 
+    @router.post("/api/revoice/{rid}/files/{name}/quality")
+    def check_revoice_file(rid: str, name: str) -> dict:
+        from ..quality import check_export
+
+        return check_export(revoice_file(rid, name).path)
+
     return router

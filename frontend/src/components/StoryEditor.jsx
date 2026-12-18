@@ -1,3 +1,4 @@
+import { useRecovery } from './Recovery.jsx'
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
 import ReportProblem from './ReportProblem.jsx'
@@ -168,16 +169,17 @@ function NeedsYou({ items, autofixed, busy, edit }) {
   )
 }
 
-function LineRow({ line, index, names, busy, canAddShot, canRemove, onSave, onAddShot, onRemove }) {
+function LineRow({ storyId, line, index, names, busy, canAddShot, canRemove, onSave, onAddShot, onRemove }) {
   const [text, setText] = useState(line.text)
+  const recovery = useRecovery(`story-line/${storyId}/${index}/${line.start}`, line.text, setText)
   useEffect(() => setText(line.text), [line.text])
   const changed = text.trim() && text.trim() !== line.text
   return (
     <li className="editor-line">
       <span className="muted editor-time">{line.start.toFixed(1)}s</span>
       <strong>{names[line.speaker] || line.speaker}</strong>
-      <input value={text} maxLength={240} disabled={busy} onChange={(e) => setText(e.target.value)}
-        aria-label={`Line ${index + 1}`} onKeyDown={(e) => e.key === 'Enter' && changed && onSave(index, text)} />
+      <div>{recovery.notice}<input value={text} maxLength={240} disabled={busy} onChange={e => { setText(e.target.value); recovery.backup(e.target.value) }}
+        aria-label={`Line ${index + 1}`} onKeyDown={(e) => e.key === 'Enter' && changed && onSave(index, text)} /></div>
       <button type="button" className="btn ghost small" disabled={busy || !changed}
         onClick={() => onSave(index, text)}>Re-record</button>
       {canAddShot && <button type="button" className="btn ghost small" disabled={busy} title="Start a new shot here"
@@ -236,7 +238,7 @@ function ShotCard({ story, plan, index, shot, starts, lines, names, busy, edit, 
               onClick={() => edit({ op: 'shot', shot: index, held: {} })}>Put down</button></span>)}</p>}
         <ul className="editor-lines">
           {lines.slice(first, last).map((line, k) => (
-            <LineRow key={first + k} line={line} index={first + k} names={names} busy={busy}
+            <LineRow storyId={story.id} key={first + k} line={line} index={first + k} names={names} busy={busy}
               canAddShot={k > 0} canRemove={lines.length > 1}
               onSave={(i, text) => edit({ op: 'line', line: i, text })}
               onAddShot={(i) => edit({ op: 'add', line: i, kind: 'close_up' })}
@@ -381,7 +383,7 @@ export default function StoryEditor({ story, cast, sounds, faces, looks, s2vProb
   }
   const names = Object.fromEntries((cast || []).map((member) => [member.id, member.name]))
   return (
-    <div className="story-editor">
+    <div className="story-editor" id="story-editor">
       <h3>Edit shot by shot</h3>
       <p className="muted">Each change re-makes only that part, then re-cuts and re-checks the short.
         {' '}Re-recording a line keeps every other take.</p>

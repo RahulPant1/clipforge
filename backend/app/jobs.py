@@ -23,8 +23,47 @@ log = logging.getLogger(__name__)
 
 PipelineFn = Callable[..., list[Clip]]
 
-# Serializes model work. Legacy pipelines and auto jobs hold it for their entire run.
-GPU_LOCK = threading.Lock()
+
+class GpuLock:
+    """Serialize model work and expose actual lock contention to Activity."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._guard = threading.Lock()
+        self._waiting: set[str] = set()
+
+    def acquire(self, blocking=True, timeout=-1):
+        task = cancel.current()
+        if not task or not blocking:
+            return self._lock.acquire(blocking, timeout)
+        if self._lock.acquire(False):
+            return True
+        with self._guard:
+            self._waiting.add(task)
+        try:
+            return self._lock.acquire(timeout=timeout)
+        finally:
+            with self._guard:
+                self._waiting.discard(task)
+
+    def waiting(self, kind, ident):
+        with self._guard:
+            return cancel.key(kind, ident) in self._waiting
+
+    def locked(self):
+        return self._lock.locked()
+
+    def release(self):
+        self._lock.release()
+
+    def __enter__(self):
+        return self.acquire()
+
+    def __exit__(self, *exc):
+        self.release()
+
+
+GPU_LOCK = GpuLock()
 
 
 class QueueConflict(Exception):

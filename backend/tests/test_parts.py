@@ -41,6 +41,7 @@ def test_api_switches_parts_and_filters_needs_you_and_ready(monkeypatch):
     with TestClient(app) as c:
         assert all(p["on"] for p in c.get("/api/parts").json()["parts"])
         assert [i["kind"] for i in c.get("/api/activity").json()["attention"]] == ["video"]
+        assert c.get("/api/activity").json()["attention"][0]["part"] == "clips"
         assert c.get("/api/system/check").json()["fail"] == 1
         assert c.put("/api/parts", json={"clips": False}).status_code == 200
         assert c.get("/api/activity").json()["attention"] == []  # the failed job is still there, just not listed

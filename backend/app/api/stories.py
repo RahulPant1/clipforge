@@ -198,6 +198,12 @@ def router(s: Services) -> APIRouter:
             raise HTTPException(404, "File not found")
         return FileResponse(path)
 
+    @router.post("/api/stories/{ident}/files/{name}/quality")
+    def check_story_file(ident: str, name: str) -> dict:
+        from ..quality import check_export
+
+        return check_export(story_file(ident, name).path)
+
     @router.post("/api/script-shorts/story")
     def write_story(body: StoryRequest) -> dict:
         known = {member.id for member in cast.members()}

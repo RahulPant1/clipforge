@@ -14,6 +14,8 @@ revoice, convert and speakers are reached through Voice's API areas (and the dia
 Module notes (moved from CLAUDE.md on 2026-12-07; keep them current when you change a module):
 
 ```
+    UI                  RevoicePanel uses OutputControls for full recordings, conversions and pickups.
+                        Line edits keep a browser backup per recording and sentence until saved.
     dub.py              🎙 Replace voice per clip: dub_N.json (DubScript: voice/version, lines = judge.sentences of the
                         clip — original text + SOURCE start, editable text, generated file, Whisper word timings) →
                         generate() = only stale lines (text/voice/version changed) or `only` in ONE tts.speak load +

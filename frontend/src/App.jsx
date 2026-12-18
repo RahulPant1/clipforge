@@ -1,32 +1,46 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Component, lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { api } from './api.js'
-import BrandKit from './components/BrandKit.jsx'
-import BrandVoice from './components/BrandVoice.jsx'
-import Audiences from './components/Audiences.jsx'
 import Activity, { useActivity, useFinishNotifications } from './components/Activity.jsx'
 import Ready from './components/Ready.jsx'
-import IdeaStart from './components/IdeaStart.jsx'
-import StoryStudio from './components/StoryStudio.jsx'
-import CharacterStudio from './components/CharacterStudio.jsx'
-import ExplainerStudio from './components/ExplainerStudio.jsx'
-import Showcase from './components/Showcase.jsx'
-import ReleaseWatch from './components/ReleaseWatch.jsx'
-import DailyDose from './components/DailyDose.jsx'
-import MediumDrafts from './components/MediumDrafts.jsx'
-import TeenTaal from './components/TeenTaal.jsx'
-import VoiceLab from './components/VoiceLab.jsx'
-import RevoicePanel from './components/RevoicePanel.jsx'
-import ScriptShort from './components/ScriptShort.jsx'
 import HealthBadge from './components/HealthBadge.jsx'
 import JobList from './components/JobList.jsx'
-import NewJob from './components/NewJob.jsx'
-import Workspace from './components/Workspace.jsx'
 import { Home, PartHome, PartsSettings } from './components/Home.jsx'
 import {
-  ACTIVITY, AUDIENCE, CHARACTERS, EXPLAINER, IDEA, KIT, LEARN_VIDEO, PART_INFO, PART_SCREENS, READY, RELEASE_WATCH,
+  ACTIVITY, AUDIENCE, CHARACTERS, EXPLAINER, IDEA, KIT, LEARN_VIDEO, partInfo, PART_SCREENS, READY, RELEASE_WATCH,
   REVOICE, SCRIPT_SHORT, SETTINGS, SHOWCASE, SPEECH, STORY, TEEN_TAAL, DAILY_DOSE, MEDIUM_DRAFTS, VIDEO_SHORTS, VOICE, enabledParts, partFor,
 } from './parts.js'
 import { isBusy } from './util.js'
+import Icon from './components/Icon.jsx'
+
+const BrandKit = lazy(() => import('./components/BrandKit.jsx'))
+const BrandVoice = lazy(() => import('./components/BrandVoice.jsx'))
+const Audiences = lazy(() => import('./components/Audiences.jsx'))
+const IdeaStart = lazy(() => import('./components/IdeaStart.jsx'))
+const StoryStudio = lazy(() => import('./components/StoryStudio.jsx'))
+const CharacterStudio = lazy(() => import('./components/CharacterStudio.jsx'))
+const ExplainerStudio = lazy(() => import('./components/ExplainerStudio.jsx'))
+const Showcase = lazy(() => import('./components/Showcase.jsx'))
+const ReleaseWatch = lazy(() => import('./components/ReleaseWatch.jsx'))
+const DailyDose = lazy(() => import('./components/DailyDose.jsx'))
+const MediumDrafts = lazy(() => import('./components/MediumDrafts.jsx'))
+const TeenTaal = lazy(() => import('./components/TeenTaal.jsx'))
+const VoiceLab = lazy(() => import('./components/VoiceLab.jsx'))
+const RevoicePanel = lazy(() => import('./components/RevoicePanel.jsx'))
+const ScriptShort = lazy(() => import('./components/ScriptShort.jsx'))
+const NewJob = lazy(() => import('./components/NewJob.jsx'))
+const ExportView = lazy(() => import('./components/ExportView.jsx'))
+const Workspace = lazy(() => import('./components/Workspace.jsx'))
+
+class ScreenBoundary extends Component {
+  state = { failed: false }
+  static getDerivedStateFromError() { return { failed: true } }
+  render() {
+    if (this.state.failed) return <div className="banner error" role="alert">
+      This screen could not load. <button className="btn ghost sm" onClick={() => window.location.reload()}>Reload ClipForge</button>
+    </div>
+    return this.props.children
+  }
+}
 
 // One Settings screen with tabs (the rail has a single Settings button)
 const SETTINGS_TABS = [[SETTINGS, 'Parts'], [KIT, 'Visual identity'], [VOICE, 'Writing style'], [AUDIENCE, 'Audiences'],
@@ -41,6 +55,7 @@ export default function App() {
   const [part, setPart] = useState(null)  // null = Home (the four tiles); else the part whose rail is shown
   const [partList, setPartList] = useState(null)  // GET /api/parts: which parts are on
   const enabled = enabledParts(partList)
+  const info = partInfo(partList)
   const [openDraftId, setOpenDraftId] = useState(null)
   const [openStoryId, setOpenStoryId] = useState(null)
   const [openItem, setOpenItem] = useState(null)  // {screen, id}: the item a Recent / Activity row opens
@@ -110,6 +125,7 @@ export default function App() {
     // item still running there) opens without entering that part
     if (owner !== undefined && enabled.includes(owner)) setPart(owner)
     setSelectedId(id)
+    setOpenItem(null)
     setOpenDraftId(null)
     setOpenStoryId(null)
     setSeed(null)  // a brief from "Start from an idea" applies to the screen it opened, once
@@ -117,14 +133,17 @@ export default function App() {
   }
 
   const openActivity = (target) => {
-    setOpenItem(null)  // an Activity row → its screen
-    if (target.screen === 'job') navigate(target.id)
+    if (target.screen === 'local' && target.id === 'script/new') { navigate(SCRIPT_SHORT); setOpenItem(target) }
+    else if (target.screen === 'job' || target.screen === 'local') navigate(target.id)
+    else if (target.screen === 'post') { navigate(target.id); setOpenItem(target) }
+    else if (target.screen === 'export') { navigate(SCRIPT_SHORT); setOpenItem(target) }
     else if (target.screen === 'story') { navigate(STORY); setOpenStoryId(target.id) }
     else if (target.screen === 'explainer') { navigate(EXPLAINER); setOpenItem(target) }
     else if (target.screen === 'characters') { navigate(CHARACTERS); setOpenItem(target) }
     else if (target.screen === 'draft') { navigate(SCRIPT_SHORT); setOpenDraftId(target.id) }
     else if (target.screen === 'revoice') { navigate(REVOICE); setOpenItem(target) }
     else if (target.screen === 'release-watch') { navigate(RELEASE_WATCH); setOpenItem(target) }
+    else if ([DAILY_DOSE, MEDIUM_DRAFTS].includes(target.screen)) { navigate(target.screen); setOpenItem(target) }
     else if (target.screen === 'teen-taal') { navigate(TEEN_TAAL); setOpenItem(target) }
   }
 
@@ -148,7 +167,7 @@ export default function App() {
     <div className="app">
       <header>
         <div className="brand">
-          <span className="logo">✂</span>
+          <span className="logo"><Icon name="scissors" size={24} /></span>
           <div>
             <h1>ClipForge</h1>
             <p>Clips, stories, voices and posts. 100% local.</p>
@@ -167,12 +186,12 @@ export default function App() {
         <aside id="workspace-navigation" className={menuOpen ? 'menu-open' : ''}
           onKeyDown={(event) => { if (event.key === 'Escape') setMenuOpen(false) }}>
           <button className="btn sm ghost rail-toggle" title="Hide the menu" aria-label="Hide the menu" onClick={() => setRailCollapsed(true)}>«</button>
-          <button className={`voicebtn ${part === null && selectedId === null ? 'on' : ''}`} onClick={goHome}>Home</button>
+          <button className={`voicebtn ${part === null && selectedId === null ? 'on' : ''}`} onClick={goHome}><Icon name="home" /> Home</button>
           <button className={`voicebtn ${selectedId === ACTIVITY ? 'on' : ''}`} onClick={() => navigate(ACTIVITY)}>
-            Activity{busyCount ? <span className="badge">{busyCount}</span> : ''}</button>
-          {part ? <nav className="rail-part" aria-label={PART_INFO[part].label}>
+            <Icon name="activity" /> Activity{busyCount ? <span className="badge">{busyCount}</span> : ''}</button>
+          {part ? <nav className="rail-part" aria-label={info[part].label}>
             <button className={`voicebtn rail-part-home ${selectedId === null ? 'on' : ''}`} onClick={() => partHome(part)}>
-              {PART_INFO[part].icon} {PART_INFO[part].label}</button>
+              <Icon name={part} /> {info[part].label}</button>
             {PART_SCREENS[part].map((screen) => <button key={screen.id}
               className={`voicebtn rail-sub ${selectedId === screen.id ? 'on' : ''}`} onClick={() => navigate(screen.id)}>
               {screen.label}</button>)}
@@ -180,7 +199,7 @@ export default function App() {
           </nav> : null}
           <div className="rail-shared">
             <button className={`voicebtn ${SETTINGS_TABS.some(([id]) => id === selectedId) ? 'on' : ''}`}
-              onClick={() => navigate(SETTINGS)}>Settings</button>
+              onClick={() => navigate(SETTINGS)}><Icon name="settings" /> Settings</button>
           </div>
         </aside>
         <section className="detail">
@@ -190,60 +209,66 @@ export default function App() {
               onClick={() => navigate(id)}>{label}</button>)}
           </nav>}
           {inPartScreen && <button className="btn sm ghost create-back" onClick={() => partHome(part)}>
-            ← {PART_INFO[part].label}</button>}
-          {selectedId === IDEA ? (
-            <IdeaStart onStart={(start) => {
-              navigate({ story: STORY, explainer: EXPLAINER, studio: SCRIPT_SHORT }[start.format])
-              setSeed({ ...start, at: Date.now() })
-            }} />
-          ) : selectedId === ACTIVITY ? (
-            <Activity data={activity} enabled={enabled} jobs={jobs} onOpen={openActivity} onDismissed={reloadActivity} onChanged={reloadActivity} />
-          ) : selectedId === READY ? (
-            <Ready />
-          ) : selectedId === SETTINGS ? (
-            <PartsSettings parts={partList} onChanged={setPartList} />
-          ) : selectedId === STORY ? (
-            <StoryStudio openId={openStoryId} seed={seed?.format === 'story' ? seed : null} />
-          ) : selectedId === CHARACTERS ? (
-            <CharacterStudio key={openItem?.id || 'c'} openId={openItem?.screen === 'characters' ? openItem.id : null} />
-          ) : selectedId === SHOWCASE ? (
-            <Showcase />
-          ) : selectedId === RELEASE_WATCH ? (
-            <ReleaseWatch key={openItem?.id || 'r'} openId={openItem?.screen === 'release-watch' ? openItem.id : null} />
-          ) : selectedId === DAILY_DOSE ? (
-            <DailyDose />
-          ) : selectedId === MEDIUM_DRAFTS ? (
-            <MediumDrafts />
-          ) : selectedId === TEEN_TAAL ? (
-            <TeenTaal key={openItem?.id || 't'} openId={openItem?.screen === 'teen-taal' ? openItem.id : null} />
-          ) : selectedId === EXPLAINER ? (
-            <ExplainerStudio openId={openItem?.screen === 'explainer' ? openItem.id : null} seed={seed?.format === 'explainer' ? seed : null} />
-          ) : selectedId === VOICE ? (
-            <BrandVoice />
-          ) : selectedId === AUDIENCE ? (
-            <Audiences />
-          ) : selectedId === SPEECH ? (
-            <VoiceLab onRevoice={() => navigate(REVOICE)} />
-          ) : selectedId === KIT ? (
-            <BrandKit />
-          ) : selectedId === SCRIPT_SHORT ? (
-            <ScriptShort openDraftId={openDraftId} seed={seed?.format === 'studio' ? seed : null} />
-          ) : selectedId === REVOICE ? (
-            <div className="revoice-workspace"><RevoicePanel key={openItem?.id || 'v'} openId={openItem?.screen === 'revoice' ? openItem.id : null} onVoiceLibrary={() => navigate(SPEECH)} /></div>
-          ) : selected ? (
-            <Workspace key={selected.id} job={selected} onChanged={changed} />
-          ) : selectedId === VIDEO_SHORTS || selectedId === LEARN_VIDEO ? (
-            <NewJob key={selectedId} purpose={selectedId === LEARN_VIDEO ? 'learn' : 'create'}
-              onCreated={(job) => {
-                setSelectedId(job.id)
-                changed()
-              }}
-              onOpen={navigate}
-            />
-          ) : part ? <PartHome part={part} jobs={jobs} onChoose={navigate} onDelete={onDelete} onOpen={openActivity}
-            onDraft={(id) => { navigate(SCRIPT_SHORT); setOpenDraftId(id) }}
-            onStory={(id) => { navigate(STORY); setOpenStoryId(id) }} />
-            : <Home enabled={enabled} jobs={jobs} activity={activity} onPart={partHome} onOpen={openActivity} />}
+            ← {info[part].label}</button>}
+          <ScreenBoundary key={selectedId || part || 'home'}>
+            <Suspense fallback={<p role="status">Loading screen…</p>}>
+              {selectedId === IDEA ? (
+                <IdeaStart onStart={(start) => {
+                  navigate({ story: STORY, explainer: EXPLAINER, studio: SCRIPT_SHORT }[start.format])
+                  setSeed({ ...start, at: Date.now() })
+                }} />
+              ) : selectedId === ACTIVITY ? (
+                <Activity data={activity} enabled={enabled} jobs={jobs} onOpen={openActivity} onDismissed={reloadActivity} onChanged={reloadActivity} />
+              ) : selectedId === READY ? (
+                <Ready />
+              ) : selectedId === SETTINGS ? (
+                <PartsSettings parts={partList} onChanged={setPartList} />
+              ) : selectedId === STORY ? (
+                <StoryStudio openId={openStoryId} seed={seed?.format === 'story' ? seed : null} />
+              ) : selectedId === CHARACTERS ? (
+                <CharacterStudio key={openItem?.id || 'c'} openId={openItem?.screen === 'characters' ? openItem.id : null} />
+              ) : selectedId === SHOWCASE ? (
+                <Showcase />
+              ) : selectedId === RELEASE_WATCH ? (
+                <ReleaseWatch key={openItem?.id || 'r'} openId={openItem?.screen === 'release-watch' ? openItem.id : null} />
+              ) : selectedId === DAILY_DOSE ? (
+                <DailyDose openId={openItem?.id} />
+              ) : selectedId === MEDIUM_DRAFTS ? (
+                <MediumDrafts openId={openItem?.id} />
+              ) : selectedId === TEEN_TAAL ? (
+                <TeenTaal key={JSON.stringify([openItem?.show, openItem?.id])} openShow={openItem?.show} openId={openItem?.screen === 'teen-taal' ? openItem.id : null} />
+              ) : selectedId === EXPLAINER ? (
+                <ExplainerStudio openId={openItem?.screen === 'explainer' ? openItem.id : null} seed={seed?.format === 'explainer' ? seed : null} />
+              ) : selectedId === VOICE ? (
+                <BrandVoice />
+              ) : selectedId === AUDIENCE ? (
+                <Audiences />
+              ) : selectedId === SPEECH ? (
+                <VoiceLab onRevoice={() => navigate(REVOICE)} />
+              ) : selectedId === KIT ? (
+                <BrandKit />
+              ) : selectedId === SCRIPT_SHORT && openItem?.screen === 'export' ? (
+                <ExportView item={openItem} onOpen={openActivity} />
+              ) : selectedId === SCRIPT_SHORT ? (
+                <ScriptShort localDraft={openItem?.screen === 'local'} openDraftId={openDraftId} seed={seed?.format === 'studio' ? seed : null} />
+              ) : selectedId === REVOICE ? (
+                <div className="revoice-workspace"><RevoicePanel key={openItem?.id || 'v'} openId={openItem?.screen === 'revoice' ? openItem.id : null} onVoiceLibrary={() => navigate(SPEECH)} /></div>
+              ) : selected ? (
+                <Workspace initialPost={openItem?.screen === 'post' ? openItem : null} key={selected.id} job={selected} onChanged={changed} />
+              ) : selectedId === VIDEO_SHORTS || selectedId === LEARN_VIDEO ? (
+                <NewJob key={selectedId} purpose={selectedId === LEARN_VIDEO ? 'learn' : 'create'}
+                  onCreated={(job) => {
+                    setSelectedId(job.id)
+                    changed()
+                  }}
+                  onOpen={navigate}
+                />
+              ) : part ? <PartHome part={part} info={info[part]} jobs={jobs} onChoose={navigate} onDelete={onDelete} onOpen={openActivity}
+                onDraft={(id) => { navigate(SCRIPT_SHORT); setOpenDraftId(id) }}
+                onStory={(id) => { navigate(STORY); setOpenStoryId(id) }} />
+                : <Home info={info} onChoose={navigate} enabled={enabled} jobs={jobs} activity={activity} onPart={partHome} onOpen={openActivity} />}
+            </Suspense>
+          </ScreenBoundary>
         </section>
       </main>
     </div>

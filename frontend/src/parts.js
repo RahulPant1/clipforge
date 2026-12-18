@@ -23,16 +23,6 @@ export const VOICE = 'brand-voice'
 export const KIT = 'brand-kit'
 export const AUDIENCE = 'audiences'
 
-export const PART_ORDER = ['clips', 'create', 'voice', 'social']
-
-export const PART_INFO = {
-  clips: { icon: '🎬', label: 'Clips', blurb: 'Long video → Shorts and posts' },
-  create: { icon: '🎨', label: 'Create', blurb: 'Stories, explainers, narrated shorts, characters' },
-  voice: { icon: '🎙', label: 'Voice', blurb: 'Voice Library, re-voice a recording' },
-  social: { icon: '📣', label: 'Social', blurb: 'Release Watch, Daily Dose, Podcast Stories, Medium' },
-}
-
-// The rail inside each part (the part's own home is its first entry, added by the App)
 export const PART_SCREENS = {
   clips: [{ id: VIDEO_SHORTS, label: 'New job' }, { id: LEARN_VIDEO, label: 'Study notes from a video' }],
   create: [{ id: IDEA, label: 'From an idea' }, { id: STORY, label: 'Stories' }, { id: EXPLAINER, label: 'Explainers' },
@@ -42,9 +32,13 @@ export const PART_SCREENS = {
     { id: MEDIUM_DRAFTS, label: 'Medium drafts' }],
 }
 
-// Activity / "Needs you" kinds → part (backend parts.KIND_PART)
-export const KIND_PART = { video: 'clips', story: 'create', story_edit: 'create', explainer: 'create',
-  explainer_edit: 'create', studio: 'create', storyboard: 'create', character: 'create' }
+const PART_ORDER = Object.keys(PART_SCREENS)
+
+// The API owns labels, descriptions and visibility. Keep navigation usable during an outage.
+export function partInfo(list) {
+  return Object.fromEntries(PART_ORDER.map(id => [id, list?.find(part => part.id === id)
+    || { id, label: id[0].toUpperCase() + id.slice(1), blurb: '' }]))
+}
 
 /** The part a screen belongs to: the current part when it lists the screen, else the first
  * part that does, Clips for a video project, undefined for shared screens (they keep the current part). */

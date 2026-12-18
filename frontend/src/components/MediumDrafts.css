@@ -1,0 +1,10 @@
+.md-list { display: flex; flex-direction: column; gap: 6px; }
+.md-item { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 2px; padding: 10px 14px;
+  border: 1px solid var(--border, #ddd); border-radius: 10px; background: transparent; color: inherit; cursor: pointer; }
+.md-item.on { border-color: var(--accent, #5b6cff); background: rgba(91, 108, 255, 0.08); }
+.md-reader { font-family: Georgia, 'Times New Roman', serif; font-size: 1.05rem; line-height: 1.6; max-width: 680px; }
+.md-reader h1 { font-size: 1.7rem; line-height: 1.25; margin: 0 0 12px; }
+.md-reader p { margin: 0 0 14px; }
+.md-reader hr { border: 0; text-align: center; margin: 18px 0; }
+.md-reader hr::after { content: '· · ·'; letter-spacing: 0.4em; color: #888; }
+.md-reader mark { background: #fff1a8; color: #333; padding: 0 3px; border-radius: 3px; }

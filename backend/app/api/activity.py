@@ -12,6 +12,7 @@ from ..create import cast
 from ..create.idea import recommend as recommend_format
 from ..files import atomic_output
 from ..jobs import GPU_LOCK
+from . import teen_taal
 from .deps import Services
 
 
@@ -49,7 +50,8 @@ def router(s: Services) -> APIRouter:
     def _studio_detail(ident: str) -> dict:
         return {"message": "Writing the script and storyboard", "open": {"screen": "draft", "id": ident}}
 
-    details = {"story": _story_detail, "story_edit": _story_detail, "explainer": _explainer_detail,
+    details = {"teen-taal": teen_taal.activity_detail, "story": _story_detail, "story_edit": _story_detail,
+               "explainer": _explainer_detail,
                "explainer_edit": _explainer_detail, "character": _character_detail,
                "storyboard": _storyboard_detail, "studio": _studio_detail}
 
@@ -74,9 +76,13 @@ def router(s: Services) -> APIRouter:
         jobs = store.list()
         needs = attention(jobs, story_jobs.list(), explainer_jobs.list(), set(dismissed()))
         # running / queued work stays listed even for a part that is off: it still holds the GPU and can be stopped
-        return {**activity(background, jobs, details), "gpu_busy": GPU_LOCK.locked(),
+        snapshot = activity(background, jobs, details)
+        for item in snapshot["items"]:
+            item["waiting_for_gpu"] = GPU_LOCK.waiting(item["kind"], item["id"])
+        return {**snapshot, "gpu_busy": GPU_LOCK.locked(),
                 "scheduled": story_jobs.scheduled() if parts.is_on("create") else [],
-                "attention": [item for item in needs if parts.kind_on(item["kind"])]}
+                "attention": [{**item, "part": parts.KIND_PART.get(item["kind"])}
+                              for item in needs if parts.kind_on(item["kind"])]}
 
     @router.post("/api/activity/stop")
     def stop_work(body: dict = Body(...)) -> dict:

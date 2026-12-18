@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
+import Icon from './Icon.jsx'
+import './Home.css'
 import History from './History.jsx'
 import MediaCard from './MediaCard.jsx'
 import { isBusy } from '../util.js'
-import { useRecent, when } from '../recent.js'
+import Projects from './Projects.jsx'
+import { useProjects } from '../recent.js'
 import {
-  CHARACTERS, EXPLAINER, IDEA, KIND_PART, LEARN_VIDEO, PART_INFO, RELEASE_WATCH, REVOICE, SCRIPT_SHORT, TEEN_TAAL, DAILY_DOSE, MEDIUM_DRAFTS,
+  CHARACTERS, EXPLAINER, IDEA, LEARN_VIDEO, RELEASE_WATCH, REVOICE, SCRIPT_SHORT, TEEN_TAAL, DAILY_DOSE, MEDIUM_DRAFTS,
   SPEECH, STORY, VIDEO_SHORTS,
 } from '../parts.js'
 
@@ -58,37 +61,39 @@ function status(part, jobs, data) {
 }
 
 /** The first screen: one tile per part that is on, then what you were working on. */
-export function Home({ enabled, jobs, activity, onPart, onOpen }) {
-  const data = useOverview(enabled)
-  const recent = useRecent(enabled, jobs)
+const shortcuts = {
+  clips: [VIDEO_SHORTS, 'Make shorts'],
+  create: [IDEA, 'Start from an idea'],
+  voice: [REVOICE, 'Re-voice a recording'],
+  social: [DAILY_DOSE, 'Review Daily Dose'],
+}
+
+export function Home({ info, onChoose, enabled, jobs, activity, onPart, onOpen }) {
+  const [tick, setTick] = useState(0)
+  const revision = tick + '/' + (activity?.items || []).map(i => i.id).join(',')
+  const { projects, errors, overview: data } = useProjects(enabled, jobs, revision)
   const needs = {}
   for (const item of activity?.attention || []) {
-    const part = KIND_PART[item.kind]
+    const part = item.part
     if (part) needs[part] = (needs[part] || 0) + 1
   }
   return <div className="projects-home form">
     <h2>Home</h2>
     <div className="part-tiles">
-      {enabled.map((part) => <button key={part} className="card part-tile" onClick={() => onPart(part)}>
-        <span className="part-icon" aria-hidden="true">{PART_INFO[part].icon}</span>
-        <strong>{PART_INFO[part].label}{needs[part] ? <span className="badge attention" title="Needs you">{needs[part]}</span> : ''}</strong>
-        <span>{PART_INFO[part].blurb}</span>
-        <span className="part-status">{status(part, jobs, data)}</span>
-      </button>)}
+      {enabled.map((part) => <div key={part} className="card part-card">
+        <button className="part-tile" onClick={() => onPart(part)}>
+          <Icon name={part} size={26} />
+          <strong>{info[part].label}{needs[part] ? <span className="badge attention" title="Needs you">{needs[part]}</span> : ''}</strong>
+          <span>{info[part].blurb}</span>
+          <span className="part-status">{status(part, jobs, data)}</span>
+        </button>
+        <button className="part-shortcut" onClick={() => onChoose(shortcuts[part][0])}>
+          {shortcuts[part][1]} <span aria-hidden="true">→</span>
+        </button>
+      </div>)}
     </div>
-    {recent.length > 0 && <section className="card">
-      <h3>Recent</h3>
-      <ul className="recent-list">
-        {recent.map((item) => <li key={item.key}>
-          {item.thumb ? <img className="recent-thumb" alt="" loading="lazy" src={item.thumb} onError={(e) => { e.target.style.visibility = 'hidden' }} />
-            : <span className="recent-thumb" />}
-          <span><span className="badge muted">{item.kind}</span> {item.title}</span>
-          <span className="small muted">{item.status ? `${item.status} · ` : ''}{when(item.at)}</span>
-          <button className="btn ghost sm" onClick={() => onOpen(item.open)}>Open</button>
-        </li>)}
-      </ul>
-    </section>}
-    <p className="small muted">Switch parts you don't use off in Settings: they are hidden, nothing is deleted.</p>
+    <Projects enabled={enabled} projects={projects} errors={errors} info={info} onOpen={onOpen} refresh={() => setTick(t => t + 1)} />
+    <p className="small muted">You can hide unused parts in Settings and restore them anytime.</p>
   </div>
 }
 
@@ -122,11 +127,10 @@ function Card({ title, text, onClick, className = '' }) {
 }
 
 /** A part's own start page: what you can start there and its saved projects. */
-export function PartHome({ part, jobs, onChoose, onDelete, onDraft, onStory, onOpen }) {
+export function PartHome({ info, part, jobs, onChoose, onDelete, onDraft, onStory, onOpen }) {
   const data = useOverview([part])
-  const info = PART_INFO[part]
   return <div className="projects-home form">
-    <div className="row-btns"><h2>{info.icon} {info.label}</h2>
+    <div className="row-btns"><h2><Icon name={part} size={24} /> {info.label}</h2>
       {part === 'clips' && <History revision={jobs.filter((job) => !isBusy(job)).map((job) => job.id).join(',')} />}
     </div>
     <p className="muted">{info.blurb}</p>
@@ -214,7 +218,7 @@ export function PartsSettings({ parts, onChanged }) {
         still finishes.</p>
       {(parts || []).map((part) => <label key={part.id} className="inline part-switch">
         <input type="checkbox" checked={part.on} disabled={!!busy} onChange={(e) => toggle(part.id, e.target.checked)} />
-        <span><strong>{PART_INFO[part.id]?.icon} {part.label}</strong> <span className="muted">{part.blurb}</span></span>
+        <span><strong><Icon name={part.id} /> {part.label}</strong> <span className="muted">{part.blurb}</span></span>
       </label>)}
       {error && <div className="banner error">{error}</div>}
     </section>

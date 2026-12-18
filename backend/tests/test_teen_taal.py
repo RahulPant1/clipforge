@@ -286,3 +286,31 @@ def test_stage_prompts_name_the_show(root, tmp_path, monkeypatch):
     text = lib.prompt("zakir-khan", "drafts", show="slow-interview")["text"]
     assert "Slow Interview: Zakir Khan" in text and "Guest: Zakir Khan." in text
     assert str((work.parent / "show.md").resolve()) in text
+
+
+def test_activity_tracks_podcast_gpu_wait(root, monkeypatch):
+    from app.jobs import GPU_LOCK
+    from app.main import create_app
+
+    monkeypatch.setattr(settings, "data_dir", root / "data")
+    app = create_app(start_worker=False)
+    key = "teen-taal:abcdefghijk:prepare"
+
+    def work():
+        with GPU_LOCK:
+            return "done"
+
+    with TestClient(app) as c:
+        with GPU_LOCK:
+            lib.queued("abcdefghijk", "prepare")
+            future = app.state.services.background.submit(work, kind="teen-taal", ident=key)
+            for _ in range(100):
+                if GPU_LOCK.waiting("teen-taal", key):
+                    break
+                time.sleep(0.01)
+            item, = c.get("/api/activity").json()["items"]
+            assert item["waiting_for_gpu"] and item["kind_label"] == "Podcast Stories"
+            assert item["open"] == {"screen": "teen-taal", "show": "teen-taal", "id": "abcdefghijk"}
+            assert "transcribe" in item["label"]
+        assert future.result(timeout=2) == "done"
+        assert not GPU_LOCK.waiting("teen-taal", key)

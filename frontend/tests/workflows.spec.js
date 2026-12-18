@@ -25,7 +25,7 @@ test('opens a bilingual story, retries a failed file and shows the updated revie
       }
       return route.fulfill({ body: '# हिंदी मसौदा\nमंडी की कहानी' })
     }
-    return route.fulfill({ json: { ...episode, items: [item], collections: [], listening: {} } })
+    return route.fulfill({ json: { ...episode, items: [item], collections: [], listening: {}, stages: [], progress: [], texts: {} } })
   })
   await page.goto('/tests/smoke.html')
   const result = page.getByRole('button', { name: /The market anecdote/ })
@@ -36,6 +36,8 @@ test('opens a bilingual story, retries a failed file and shows the updated revie
   await expect(page.getByRole('heading', { name: 'Market draft' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'हिंदी मसौदा' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Original episode' })).toHaveAttribute('href', 'https://example.test/episode')
+  await page.getByRole('button', { name: 'Refresh progress' }).click()
+  await expect(page.getByRole('button', { name: 'Workflow' })).toBeVisible()
   await page.getByRole('group', { name: 'Reading language' }).getByRole('button', { name: 'English' }).click()
   await expect(page.getByRole('heading', { name: 'हिंदी मसौदा' })).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
@@ -50,6 +52,9 @@ test('previews a scene and exports with the full-cut preview token', async ({ pa
   await page.route('**/api/**', async (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname
+    if (path === '/api/script-shorts/export/files/short.mp4/quality' && request.method() === 'POST') {
+      return route.fulfill({ json: { checks: [{ label: 'Audio', state: 'warn', detail: 'Possible clipping' }] } })
+    }
     if (path.endsWith('/drafts')) return route.fulfill({ json: { items: [] } })
     if (path.endsWith('/voices')) return route.fulfill({ json: { voices: [] } })
     if (path.endsWith('/caption-presets')) return route.fulfill({ json: { presets: [] } })
@@ -71,6 +76,14 @@ test('previews a scene and exports with the full-cut preview token', async ({ pa
   await page.getByRole('button', { name: 'Export short' }).click()
   await expect(page.getByRole('heading', { name: 'Export complete' })).toBeVisible()
   expect(exportBody.cut_token).toBe('ready-cut')
+  const controls = page.getByRole('group', { name: 'Output controls' })
+  await controls.getByText('Preview').click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.getByText('Close preview').click()
+  await controls.getByText('Check quality').click()
+  await expect(page.getByText(/Possible clipping/)).toBeVisible()
+  await controls.getByText('Edit').click()
+  await expect(page.getByPlaceholder(/paste.*script/i).first().or(page.locator('textarea[rows="7"]')).first()).toBeVisible()
 })
 
 test('Daily Dose groups extraction dates and keeps skipped options out of review', async ({ page }) => {
@@ -78,6 +91,9 @@ test('Daily Dose groups extraction dates and keeps skipped options out of review
   const items = [['Sunday', '2026-12-06'], ['Monday', '2026-12-07'], ['Friday', '2026-12-11']]
     .map(([id, researched_at]) => ({ id, status: 'queued', ok: true, problems: [], files: [],
       item: { heading: id, researched_at, format: 'scene', panels: [], caption: {} } }))
+  await page.route('**/api/daily-dose/*/review', route => route.fulfill({ json: { rows: [] } }))
+  await page.route('**/api/daily-dose/Friday/review', route =>
+    route.fulfill({ status: 503, json: { detail: 'Evidence unavailable' } }), { times: 1 })
   await page.route('**/api/daily-dose', route => route.fulfill({ json: { items, history: [], characters: [],
     series: { cast: ['munna'] }, cadence: { next: 'post_waiting' }, formats: { scene: 'Scene' } } }))
   await page.route('**/api/daily-dose/Friday', route => {
@@ -88,6 +104,10 @@ test('Daily Dose groups extraction dates and keeps skipped options out of review
   const review = page.locator('.dd-review')
   await expect(review.locator('.dd-week')).toHaveCount(2)
   await expect(review.locator('h3').first()).toHaveText('Friday')
+  await review.locator('h3').first().click()
+  await expect(review.getByRole('alert')).toContainText('Evidence unavailable')
+  await review.getByRole('button', { name: 'Retry evidence' }).click()
+  await expect(review.getByText('Facts beside their quotes · 0').first()).toBeVisible()
   await expect(review.getByText('Monday', { exact: true })).toBeHidden()
   await review.locator('.dd-day > summary').nth(1).click()
   await expect(review.getByText('Monday', { exact: true })).toBeVisible()

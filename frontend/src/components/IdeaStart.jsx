@@ -1,3 +1,4 @@
+import { useRecovery } from './Recovery.jsx'
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
 
@@ -11,6 +12,7 @@ export const FORMATS = [
 
 export default function IdeaStart({ onStart }) {
   const [brief, setBrief] = useState('')
+  const recovery = useRecovery('idea', '', setBrief)
   const [pick, setPick] = useState(null)
   const [chosen, setChosen] = useState(null)
   useEffect(() => {
@@ -24,9 +26,10 @@ export default function IdeaStart({ onStart }) {
     <section className="card idea-start">
       <h2>Start from an idea</h2>
       <label>What should the video be about?
-        <textarea rows={3} value={brief} maxLength={1200} onChange={(e) => setBrief(e.target.value)}
+        <textarea rows={3} value={brief} maxLength={1200} onChange={(e) => { setBrief(e.target.value); recovery.backup(e.target.value) }}
           placeholder="Zara builds a robot to flip pancakes; Tiko is sure it will go wrong… / Explain how DNS works / Five facts about Mars" />
       </label>
+      {recovery.notice}
       {pick?.why && <p className="muted">Recommended: {pick.why}{pick.cast?.length ? ' Its characters are selected for you.' : ''}</p>}
       <div className="create-paths">
         {FORMATS.map(([value, label, text]) => (

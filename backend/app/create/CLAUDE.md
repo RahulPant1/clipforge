@@ -13,6 +13,9 @@ modules listed in its "uses". Other parts may import only its public modules: ca
 Module notes (moved from CLAUDE.md on 2026-12-07; keep them current when you change a module):
 
 ```
+    UI                  /api/script-shorts/exports reads recent metadata for Projects without probing models.
+                        Recovery.jsx covers briefs, scripts and dialogue. ScriptShort keeps its full workspace
+                        plus text copies per draft. Stories, explainers and shorts share OutputControls.
     idea.py             "Start from an idea": recommend(brief, members) = rules, no model → story (names a cast member
                         or STORY words) | explainer (EXPLAIN words) | studio, + why + named cast. GET /api/create/
                         recommend → IdeaStart.jsx → the screen opens with seed {brief, cast} (App clears it on navigate).

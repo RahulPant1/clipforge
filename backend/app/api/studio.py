@@ -191,6 +191,12 @@ def router(s: Services) -> APIRouter:
         except KeyError:
             raise HTTPException(404, "Studio job or draft not found") from None
 
+    @router.get("/api/script-shorts/exports")
+    def list_exports() -> dict:
+        """Dashboard metadata only. Do not probe image models or load the B-roll library."""
+        return {"items": [{k: row.get(k) for k in ("id", "title", "created", "draft_id")}
+                          for row in script_short.recent()]}
+
     @router.get("/api/script-shorts/drafts")
     def list_script_drafts() -> dict:
         return {"items": script_short.drafts()}
@@ -359,5 +365,11 @@ def router(s: Services) -> APIRouter:
             return FileResponse(script_short.file(ident, name))
         except KeyError:
             raise HTTPException(404, "Script short file not found") from None
+
+    @router.post("/api/script-shorts/{ident}/files/{name}/quality")
+    def check_script_short_file(ident: str, name: str) -> dict:
+        from ..quality import check_export
+
+        return check_export(script_short_file(ident, name).path)
 
     return router

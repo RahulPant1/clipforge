@@ -16,12 +16,12 @@ import TranscriptStep from './steps/TranscriptStep.jsx'
 const REVIEW = [['source', 'Source'], ['transcript', 'Transcript'], ['pick', 'Pick clips']]
 const DELIVER = [['posts', 'Posts'], ['publish', 'Publish tracker']]
 
-export default function Workspace({ job, onChanged }) {
+export default function Workspace({ job, onChanged, initialPost }) {
   const sourcePlayer = useRef(null)
   const [playhead, setPlayhead] = useState(0)
   const [previewRange, setPreviewRange] = useState(null)
-  const [step, setStep] = useState(() => defaultStep(job))
-  const [postClip, setPostClip] = useState(null)
+  const [step, setStep] = useState(() => initialPost ? 'posts' : defaultStep(job))
+  const [postClip, setPostClip] = useState(initialPost?.clip ?? null)
   const [transcript, setTranscript] = useState(null)
   const [actionErr, setActionErr] = useState('')
   const prevStatus = useRef(job.status)
@@ -184,7 +184,7 @@ export default function Workspace({ job, onChanged }) {
         {step === 'transcript' && <TranscriptStep {...props} />}
         {step === 'pick' && <PickStep {...props} />}
         {step === 'shorts' && <ShortsStep {...props} />}
-        {step === 'posts' && <PostsStep {...props} selectedClip={postClip} onSelectClip={setPostClip} />}
+        {step === 'posts' && <PostsStep {...props} initialPlatform={initialPost?.platform} selectedClip={postClip} onSelectClip={setPostClip} />}
         {step === 'publish' && <PublishStep {...props} openPost={(index) => { setPostClip(index); go('posts') }} />}
         {step === 'learn' && <LearnStep {...props} />}
       </div>

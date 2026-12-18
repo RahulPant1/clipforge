@@ -1,3 +1,4 @@
+import OutputControls, { editSection } from './OutputControls.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
 import ReportProblem from './ReportProblem.jsx'
@@ -117,9 +118,9 @@ export default function RevoicePanel({ onVoiceLibrary, openId = null }) {
             </>}
           </div>}
           <div className="revoice-desktop">
-          <ul className="dub-lines">
+          <ul className="dub-lines" id="recording-lines">
             {s.lines.map((ln) => (
-              <Line key={ln.i} ln={ln} stale={stale.has(ln.i)} busy={!!busy} maxRate={item.max_rate}
+              <Line key={item.id + "/" + ln.i} recoveryId={`voice/${item.id}/${ln.i}`} ln={ln} stale={stale.has(ln.i)} busy={!!busy} maxRate={item.max_rate}
                     src={(f) => api.revoiceFile(item.id, f)}
                     onText={(t) => run(() => api.putRevoice(item.id, { texts: { [ln.i]: t } }), 'Saving…')}
                     onRegen={() => run(() => api.generateRevoice(item.id, [ln.i]), 'Speaking 1 sentence…')}
@@ -149,7 +150,8 @@ export default function RevoicePanel({ onVoiceLibrary, openId = null }) {
                 {item.has_video
                   ? <video controls preload="metadata" src={api.revoiceFile(item.id, item.output, s.track_version)} />
                   : <audio controls src={api.revoiceFile(item.id, item.output, s.track_version)} />}
-                <a className="btn sm" href={api.revoiceFile(item.id, item.output, s.track_version)} download={`${item.name}-revoiced${item.has_video ? '.mp4' : '.wav'}`}>Download full recording</a>
+                <OutputControls src={api.revoiceFile(item.id, item.output, s.track_version)} edit={() => editSection("recording-lines")}
+                  download={`${item.name}-revoiced${item.has_video ? '.mp4' : '.wav'}`} label="Download full recording" />
               </>
             )}
             {item.convert_output && (
@@ -159,8 +161,8 @@ export default function RevoicePanel({ onVoiceLibrary, openId = null }) {
                 {item.has_video
                   ? <video controls preload="metadata" src={api.revoiceFile(item.id, item.convert_output, item.convert_updated)} />
                   : <audio controls src={api.revoiceFile(item.id, item.convert_output, item.convert_updated)} />}
-                <a className="btn sm" href={api.revoiceFile(item.id, item.convert_output, item.convert_updated)}
-                  download={`${item.name}-converted${item.has_video ? '.mp4' : '.wav'}`}>Download converted recording</a>
+                <OutputControls src={api.revoiceFile(item.id, item.convert_output, item.convert_updated)} edit={() => editSection("recording-lines")}
+                  download={`${item.name}-converted${item.has_video ? '.mp4' : '.wav'}`} label="Download converted recording" />
               </>
             )}
             {item.pickup_output && (
@@ -170,8 +172,8 @@ export default function RevoicePanel({ onVoiceLibrary, openId = null }) {
                 {item.has_video
                   ? <video controls preload="metadata" src={api.revoiceFile(item.id, item.pickup_output, item.pickup_updated)} />
                   : <audio controls src={api.revoiceFile(item.id, item.pickup_output, item.pickup_updated)} />}
-                <a className="btn sm" href={api.revoiceFile(item.id, item.pickup_output, item.pickup_updated)}
-                  download={`${item.name}-pickup${item.has_video ? '.mp4' : '.wav'}`}>Download sentence pickup</a>
+                <OutputControls src={api.revoiceFile(item.id, item.pickup_output, item.pickup_updated)} edit={() => editSection("recording-lines")}
+                  download={`${item.name}-pickup${item.has_video ? '.mp4' : '.wav'}`} label="Download sentence pickup" />
               </>
             )}
           </div>

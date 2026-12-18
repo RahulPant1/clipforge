@@ -84,4 +84,10 @@ def router(s: Services) -> APIRouter:
             raise HTTPException(404, "not rendered yet")
         return FileResponse(path, media_type="video/mp4", filename=f"explainer-{ident}.mp4")
 
+    @router.post("/api/explainers/{ident}/video/quality")
+    def check_explainer_video(ident: str) -> dict:
+        from ..quality import check_export
+
+        return check_export(explainer_video(ident).path)
+
     return router

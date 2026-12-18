@@ -1,3 +1,6 @@
+import OutputControls, { editSection } from './OutputControls.jsx'
+import { useRecovery } from './Recovery.jsx'
+import './DailyDose.css'
 import PosterDesign from './PosterDesign.jsx'
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
@@ -19,7 +22,18 @@ function Problems({ problems }) {
 
 function Review({ id }) {
   const [rows, setRows] = useState(null)
-  useEffect(() => { api.dailyDoseReview(id).then((r) => setRows(r.rows)).catch(() => setRows([])) }, [id])
+  const [error, setError] = useState('')
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    let active = true
+    setError('')
+    setRows(null)
+    api.dailyDoseReview(id).then(r => { if (active) setRows(r.rows) })
+      .catch(e => { if (active) setError(e.message) })
+    return () => { active = false }
+  }, [id, attempt])
+  if (error) return <p role="alert" className="small error">Could not load evidence. {error}{' '}
+    <button className="btn ghost sm" onClick={() => setAttempt(n => n + 1)}>Retry evidence</button></p>
   if (!rows) return <p className="muted small">Loading the facts…</p>
   return <details><summary>Facts beside their quotes · {rows.filter((r) => r.evidence).length}</summary>
     <table className="showcase-table small"><tbody>
@@ -101,6 +115,9 @@ function Line({ turn, people, extra, edit }) {
   const [editing, setEditing] = useState(false)
   const [words, setWords] = useState(turn.line)
   const [who, setWho] = useState(turn.who)
+  const recovery = useRecovery(edit?.key, { words: turn.line, who: turn.who }, value => {
+    setWords(value.words); setWho(value.who); setEditing(true)
+  })
   const [busy, setBusy] = useState(false)
   useEffect(() => { setWords(turn.line); setWho(turn.who) }, [turn.line, turn.who])
   const save = () => {
@@ -112,12 +129,13 @@ function Line({ turn, people, extra, edit }) {
       {(turn.reaction || extra) && <span className="muted small"> · {[REACTION[turn.reaction], extra].filter(Boolean).join(' · ')}</span>}
       {edit && !editing && <button type="button" className="btn ghost sm" title="Edit this line" aria-label="Edit this line"
         onClick={() => setEditing(true)}>✎</button>}
+      {recovery.notice}
       {editing ? <div className="row-btns">
-        <select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Speaker">
+        <select value={who} onChange={(e) => { setWho(e.target.value); recovery.backup({ words, who: e.target.value }) }} aria-label="Speaker">
           {edit.cast.map((id) => <option key={id} value={id}>{people[id]?.name || id}</option>)}</select>
-        <input value={words} maxLength={90} onChange={(e) => setWords(e.target.value)} aria-label="Line" />
+        <input value={words} maxLength={90} onChange={(e) => { setWords(e.target.value); recovery.backup({ words: e.target.value, who }) }} aria-label="Line" />
         <button type="button" className="btn sm" disabled={busy || !words.trim()} onClick={save}>Save</button>
-        <button type="button" className="btn ghost sm" onClick={() => { setEditing(false); setWords(turn.line); setWho(turn.who) }}>Cancel</button>
+        <button type="button" className="btn ghost sm" onClick={() => { recovery.discard(); setEditing(false); setWords(turn.line); setWho(turn.who) }}>Cancel</button>
       </div> : <div>"{turn.line}"</div>}</div></div>
 }
 
@@ -158,14 +176,14 @@ function Script({ item, series, people, edit }) {
         <div className="dd-page-head">Page {page++} · {lanes[panel.lane] || panel.lane} · <strong>{panel.title}</strong></div>
         <PageFacts item={item} panel={panel} />
         {(panel.lines || []).map((t, n) => <Line key={n} turn={t} people={people}
-          edit={edit && { cast: edit.cast, save: (line, who) => edit.save({ panel: k, index: n, line, who }) }} />)}
+          edit={edit && { key: `daily/${edit.id}/${k}/${n}`, cast: edit.cast, save: (line, who) => edit.save({ panel: k, index: n, line, who }) }} />)}
         {comic && (panel.frames || []).map((f, n) => <div key={n} className="dd-frame">
           <div className="dd-frame-head small"><strong>Frame {n + 1}</strong> · in it:
             {(f.cast || []).map((c) => <span key={c.who} className="dd-who"><Face who={c.who} people={people} size={28} />
               {people[c.who]?.name || c.who}{(c.pose || c.reaction) && <span className="muted"> ({[c.pose?.replace('_', ' '), c.reaction].filter(Boolean).join(', ')})</span>}</span>)}</div>
           {f.narration && <div className="dd-narration small">{f.narration}</div>}
           {(f.lines || []).map((t, m) => <Line key={m} turn={{ ...t, reaction: (f.cast || []).find((c) => c.who === t.who)?.reaction }} people={people}
-            edit={edit && { cast: edit.cast, save: (line, who) => edit.save({ panel: k, frame: n, index: m, line, who }) }} />)}
+            edit={edit && { key: `daily/${edit.id}/${k}/${n}/${m}`, cast: edit.cast, save: (line, who) => edit.save({ panel: k, frame: n, index: m, line, who }) }} />)}
         </div>)}
       </div></div>)}
     <div className="dd-page"><div className="dd-page-head">Caption</div>
@@ -257,14 +275,14 @@ function Item({ entry, formats, series, people, onChanged }) {
       {busy === 'skip' ? 'Saving…' : skipped ? 'Bring back' : 'Skip'}
     </button>
     {error && <div className="banner error" role="alert">{error}</div>}
-    <details className="card form dd-item"><summary className="row-btns"><h3>{item.heading}</h3>
+    <details id={'dose-' + entry.id} className="card form dd-item"><summary className="row-btns"><h3>{item.heading}</h3>
       <span className="muted">{formats[item.format] || item.format} · {entry.ok ? STATUS[entry.status] : 'Needs fixing'}
         {item.theme && ` · ${item.theme}`}{item.researched_at && ` · researched ${item.researched_at}`}</span></summary>
     <Problems problems={entry.problems} />
     {open && <Recast entry={entry} series={series} people={people} onChanged={onChanged} setError={setError} />}
-    <details open={entry.status === 'queued'}><summary>The story: who says what</summary>
+    <details id={'dose-edit-' + entry.id} open={entry.status === 'queued'}><summary>The story: who says what</summary>
       <Script item={item} series={series} people={people}
-        edit={open && { cast: series.cast || [], save: (body) => api.editDailyDoseLine(entry.id, body).then(onChanged).catch((e) => { setError(e.message); throw e }) }} /></details>
+        edit={open && { id: entry.id, cast: series.cast || [], save: (body) => api.editDailyDoseLine(entry.id, body).then(onChanged).catch((e) => { setError(e.message); throw e }) }} /></details>
     <Review id={entry.id} />
     <PosterDesign key={entry.id} series="daily-dose" entry={entry} disabled={!!busy} onChanged={onChanged} />
     <EditorialReview key={JSON.stringify(item)} id={entry.id} item={item} disabled={!entry.ok || !!busy} />
@@ -284,7 +302,9 @@ function Item({ entry, formats, series, people, onChanged }) {
           <img src={api.dailyDoseFile(entry.id, name, entry.version || entry.caption.length)} alt={name} loading="lazy" /></a>)}
       </div>
       <div className="row-btns">
-        {!designStale && <a className="btn" href={api.dailyDoseZip(entry.id)}>Download pages + caption</a>}
+        <OutputControls src={api.dailyDoseZip(entry.id)} pages={entry.files.map(name => api.dailyDoseFile(entry.id, name, entry.version))}
+          edit={entry.status !== 'published' ? () => editSection('dose-edit-' + entry.id) : undefined}
+          disabled={designStale} label="Download pages + caption" />
         <button className="btn ghost" onClick={() => navigator.clipboard.writeText(entry.caption).then(() => setCopied(true))}>
           {copied ? 'Copied' : 'Copy caption'}</button>
       </div>
@@ -362,11 +382,20 @@ function Prompts() {
   </div>
 }
 
-export default function DailyDose() {
+export default function DailyDose({ openId }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const load = () => api.dailyDose().then(setData).catch((e) => setError(e.message))
   useEffect(() => { load() }, [])
+  useEffect(() => {
+    if (!openId || !data) return
+    const node = document.getElementById('dose-' + openId)
+    if (!node) return
+    for (let parent = node; parent; parent = parent.parentElement) {
+      if (parent.tagName === 'DETAILS') parent.open = true
+    }
+    node.scrollIntoView({ block: 'start' })
+  }, [openId, !!data])
   if (!data) return <div className="form"><h2>Daily Dose</h2>{error && <div className="banner error">{error}</div>}</div>
   const c = data.cadence
   const label = { research: 'Ready for today\'s dose', post_waiting: 'Post the waiting one first', done_today: 'Done for today' }[c.next]
@@ -402,7 +431,7 @@ export default function DailyDose() {
         people={people} onChanged={load} />)}</details>}
     {data.items.length === 0 && <p className="muted small">Nothing researched yet: run /daily-dose.</p>}
     <details className="card"><summary>Posted · {data.history.length}</summary>
-      {data.history.map((h) => <div key={h.id} className="small">{h.day} · <strong>{h.heading}</strong> · {data.formats[h.format] || h.format}
+      {data.history.map((h) => <div key={h.id} id={'dose-' + h.id} className="small">{h.day} · <strong>{h.heading}</strong> · {data.formats[h.format] || h.format}
         {h.url && <> · <a href={h.url} target="_blank" rel="noreferrer">post</a></>}</div>)}
     </details>
     <SeriesSettings series={data.series} characters={data.characters} onSaved={load} />

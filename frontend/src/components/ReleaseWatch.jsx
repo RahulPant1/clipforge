@@ -1,3 +1,5 @@
+import OutputControls, { editSection } from './OutputControls.jsx'
+import { useRecovery } from './Recovery.jsx'
 import PosterDesign from './PosterDesign.jsx'
 import { Fragment, useEffect, useState } from 'react'
 import { api } from '../api.js'
@@ -119,7 +121,7 @@ function History({ history }) {
       an inbox file is deleted.</p>
     {history.length === 0 && <p className="muted small">Nothing posted yet. Run <code>/release-watch</code> in Claude Code to research today's post.</p>}
     <table className="showcase-table"><tbody>
-      {history.map((r) => <tr key={r.id}>
+      {history.map((r) => <tr key={r.id} id={'posted-' + r.id}>
         <td className="small">{r.episode ? `EP. ${String(r.episode).padStart(3, '0')}` : ''}</td>
         <td><strong>{r.title}</strong> <span className="small muted">{r.maker} · {r.kind}</span>
           <div className="small muted">{r.headline}</div></td>
@@ -244,6 +246,7 @@ function ItemEditor({ entry, reactions, props, poses = [], hosts = [], onChanged
   const initial = () => ({ headline: item.headline, quote: item.quote, why: item.why, hype: item.hype_check?.text, hook: item.caption?.hook,
     body: item.caption?.body })
   const [words, setWords] = useState(initial)
+  const recovery = useRecovery('release/' + entry.id, initial(), setWords)
   const [url, setUrl] = useState(entry.url || '')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -254,7 +257,10 @@ function ItemEditor({ entry, reactions, props, poses = [], hosts = [], onChanged
     return api.editReleaseWatch(entry.id, patch).then(onChanged).catch((e) => setError(e.message)).finally(() => setBusy(''))
   }
   const field = (key, label, rows = 2) => <label>{label}
-    <textarea rows={rows} value={words[key] || ''} onChange={(e) => setWords({ ...words, [key]: e.target.value })} /></label>
+    <textarea rows={rows} value={words[key] || ''} onChange={e => {
+      const next = { ...words, [key]: e.target.value }
+      setWords(next); recovery.backup(next)
+    }} /></label>
   const copy = () => navigator.clipboard.writeText(entry.caption).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) })
   const reaction = item.reaction || ''
   const drawn = entry.files.length > 0
@@ -292,13 +298,16 @@ function ItemEditor({ entry, reactions, props, poses = [], hosts = [], onChanged
         <img src={api.releaseWatchFile(entry.id, name, entry.version)} alt={name} loading="lazy" /></a>)}
     </div>
     <div className="row-btns">
-      {!designStale && <a className="btn" href={api.releaseWatchZip(entry.id)}>Download pages + caption</a>}
+      <OutputControls src={api.releaseWatchZip(entry.id)} pages={entry.files.map(name => api.releaseWatchFile(entry.id, name, entry.version))}
+          edit={entry.status !== 'published' ? () => editSection('release-edit-' + entry.id) : undefined}
+          disabled={designStale} label="Download pages + caption" />
       <button className="btn ghost" onClick={copy}>{copied ? 'Copied' : 'Copy caption'}</button>
     </div>
     <label>Caption<textarea rows={10} readOnly value={entry.caption} /></label>
     </>}
     <MediumArticle entry={entry} />
-    <details><summary>Edit the words</summary>
+    <details id={'release-edit-' + entry.id} open={!!recovery.notice}><summary>Edit the words</summary>
+      {recovery.notice}
       <p className="small muted">The same checks run again: a number must still appear in an official quote.</p>
       {field('headline', 'Headline')}
       {field('quote', "GPU Uncle's line (speech bubble)")}
@@ -364,6 +373,14 @@ export default function ReleaseWatch({ openId: initial = null }) {
   const [error, setError] = useState('')
   const load = () => api.releaseWatch().then(setData).catch((e) => setError(e.message))
   useEffect(() => { load() }, [])
+  useEffect(() => {
+    if (!data || !openId) return
+    const node = document.getElementById('release-editor') || document.getElementById('posted-' + openId)
+    if (!node) return
+    const group = node.closest('details')
+    if (group) group.open = true
+    node.scrollIntoView({ block: 'start' })
+  }, [openId, !!data])
   if (!data) return <div className="form"><h2>Release Watch</h2>{error && <div className="banner error">{error}</div>}</div>
   const draw = (id) => {
     setDrawing(id); setError('')
@@ -394,7 +411,7 @@ export default function ReleaseWatch({ openId: initial = null }) {
       <div className="row-btns"><button className="btn ghost" onClick={load}>Refresh Release Watch</button></div>
       {error && <div className="banner error">{error}</div>}
     </section>
-    {open && open.item && <section className="card">
+    {open && open.item && <section id="release-editor" className="card">
       <div className="row-btns"><h3>{open.item.title}</h3><span className="muted">{open.episode ? `EP. ${String(open.episode).padStart(3, '0')} · ` : ''}{STATUS[open.status]}</span>
         <button className="btn sm ghost" onClick={() => setOpenId(null)}>Close</button></div>
       <ItemEditor entry={open} reactions={data.reactions} props={data.props} poses={data.poses} hosts={data.hosts} onChanged={changed} />

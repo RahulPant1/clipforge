@@ -1,3 +1,5 @@
+import OutputControls, { editSection } from './OutputControls.jsx'
+import { useRecovery } from './Recovery.jsx'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
 import ReportProblem from './ReportProblem.jsx'
@@ -97,6 +99,10 @@ export default function ExplainerStudio({ seed = null, openId = null }) {
   useEffect(() => { if (seed?.brief) setTopic(seed.brief) }, [seed])  // from "Start from an idea"
   const [text, setText] = useState('')
   const [title, setTitle] = useState('')
+  const recovery = useRecovery('explainer', { topic: '', title: '', text: '' }, value => {
+    setTopic(value.topic); setTitle(value.title); setText(value.text)
+  })
+  const backup = patch => recovery.backup({ topic, title, text, ...patch })
   const [voice, setVoice] = useState('kokoro:af_heart')
   const [landscape, setLandscape] = useState(true)
   const [voices, setVoices] = useState({ saved: [], presets: [] })
@@ -131,13 +137,14 @@ export default function ExplainerStudio({ seed = null, openId = null }) {
     setBusy('draft'); setError('')
     try {
       const result = await api.draftExplainerScript(topic)
+      backup({ text: result.text, title: result.title })
       setText(result.text); setTitle(result.title)
     } catch (e) { setError(e.message) }
     setBusy('')
   }
   const make = async () => {
     setBusy('make'); setError('')
-    try { await api.startExplainer({ text, voice, landscape, title }); load() } catch (e) { setError(e.message) }
+    try { await api.startExplainer({ text, voice, landscape, title }); recovery.discard(); load() } catch (e) { setError(e.message) }
     setBusy('')
   }
   const lines = text.split('\n').filter((line) => line.trim()).length
@@ -158,13 +165,14 @@ export default function ExplainerStudio({ seed = null, openId = null }) {
       </li>)}</ul>
     </details>}
     <section className="card form">
+      {recovery.notice}
       <label>Topic<div className="row-btns"><input value={topic} maxLength={300} placeholder="What is a database management system?"
-        onChange={(event) => setTopic(event.target.value)} />
+        onChange={(event) => { setTopic(event.target.value); backup({ topic: event.target.value }) }} />
         <button className="btn" disabled={topic.trim().length < 3 || !!busy} onClick={draft}>
           {busy === 'draft' ? 'Drafting…' : 'Draft a script'}</button></div></label>
-      <label>Title<input value={title} maxLength={80} onChange={(event) => setTitle(event.target.value)} /></label>
+      <label>Title<input value={title} maxLength={80} onChange={(event) => { setTitle(event.target.value); backup({ title: event.target.value }) }} /></label>
       <label>Narration — one sentence per beat; check every fact before making the video
-        <textarea rows={8} value={text} maxLength={2000} onChange={(event) => setText(event.target.value)}
+        <textarea rows={8} value={text} maxLength={2000} onChange={(event) => { setText(event.target.value); backup({ text: event.target.value }) }}
           placeholder="Or paste your own script here." /></label>
       <div className="row-btns">
         <select value={voice} onChange={(event) => setVoice(event.target.value)}>
@@ -192,10 +200,11 @@ export default function ExplainerStudio({ seed = null, openId = null }) {
       {['done', 'editing'].includes(item.status) && item.result && <>
         <video controls className={item.landscape ? 'explainer-video' : 'explainer-video portrait'}
           src={`${api.explainerVideo(item.id)}?v=${item.edits || 0}`} />
-        <div className="row-btns"><a className="btn ghost" href={api.explainerVideo(item.id)} download>Download MP4</a>
+        <div className="row-btns"><OutputControls src={`${api.explainerVideo(item.id)}?v=${item.edits || 0}`}
+          label="Download video" edit={item.result.beats ? () => editSection('beats-' + item.id) : undefined} />
           {item.result?.chapters && <button className="btn ghost"
             onClick={() => navigator.clipboard.writeText(item.result.chapters)}>Copy YouTube chapters</button>}</div>
-        {item.result.beats && <details>
+        {item.result.beats && <details id={'beats-' + item.id}>
           <summary>Edit sections</summary>
           <p className="muted">Each change re-draws only that section (and the fade into the next one).</p>
           {item.result.beats.map((beat, index) => <SectionEditor key={`${index}-${item.edits || 0}`} id={item.id}

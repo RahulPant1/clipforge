@@ -56,6 +56,18 @@ def recover_interrupted() -> None:
     lib.recover_interrupted()
 
 
+def activity_detail(key: str) -> dict:
+    """Read just the latest stage log, without loading transcripts or checking every stage."""
+    show, ident, stage = key.split(":")
+    record = lib.run_state(lib.podcast_dir(show, ident)) or {}
+    log = record.get("log") or []
+    label = next((s[1] for s in lib.STAGES if s[0] == stage), stage)
+    if stage == "prepare" and show != "teen-taal":
+        label = "Download and transcribe"
+    return {"label": f"{show} · {ident} · {label}", "message": log[-1] if log else "",
+            "open": {"screen": "teen-taal", "show": show, "id": ident}}
+
+
 def router(s: Services) -> APIRouter:
     router = APIRouter()
 

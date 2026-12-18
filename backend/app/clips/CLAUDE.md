@@ -12,6 +12,8 @@ post helpers). A new dependency = add it there on purpose.
 Module notes (moved from CLAUDE.md on 2026-12-07; keep them current when you change a module):
 
 ```
+    UI                  Projects opens a post by job, clip and platform. PostEditor and DubEditor keep browser
+                        text backups. ShortsStep uses OutputControls for the selected aspect and its quality scan.
     library.py          history outside the job folders (LIBRARY_DIR, default data/library): per video a readable
                         "<date> <channel> - <title> [<id>]" folder (shorts/covers/srt/posts as hard links, info.md) +
                         "ClipForge history.xlsx" (Videos + Shorts sheets) from history.json. Debounced thread fed by

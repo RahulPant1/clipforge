@@ -1,3 +1,4 @@
+import { useRecovery } from './Recovery.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
 import { fmtPrecise } from '../util.js'
@@ -61,8 +62,9 @@ function LineComparison({ source, generated, stale, sourceSeconds, assignedVoice
   </details>
 }
 
-export function Line({ ln, stale, busy, maxRate, onText, onRegen, onPreview, onSuggest, onPickup, src, comparisonSource, comparisonMetadata, rowId, selection, children, warnings = [] }) {
+export function Line({ recoveryId, ln, stale, busy, maxRate, onText, onRegen, onPreview, onSuggest, onPickup, src, comparisonSource, comparisonMetadata, rowId, selection, children, warnings = [] }) {
   const [text, setText] = useState(ln.text)
+  const recovery = useRecovery(recoveryId, ln.text, setText)
   const [suggestion, setSuggestion] = useState(null)
   const [suggesting, setSuggesting] = useState(false)
   useEffect(() => {
@@ -83,8 +85,9 @@ export function Line({ ln, stale, busy, maxRate, onText, onRegen, onPreview, onS
       </div>
       <div className="dub-body">
         <span className="muted small dub-orig" title="What was said">{ln.original}</span>
+        {recovery.notice}
         <textarea rows={2} value={text} maxLength={2000} disabled={busy} placeholder="(silence here)"
-                  onChange={(e) => setText(e.target.value)} onBlur={() => text !== ln.text && onText(text)} />
+                  onChange={e => { setText(e.target.value); recovery.backup(e.target.value) }} onBlur={() => text !== ln.text && onText(text)} />
         {warnings.map((warning) => <span key={warning} className="small warn">{warning}</span>)}
         {warnings.length > 0 && onSuggest && <div>
           <button className="btn sm ghost" disabled={busy || suggesting || text !== ln.text} onClick={suggest}>
@@ -461,7 +464,7 @@ export default function DubEditor({ job, clip, busy, act, setOpt, fixedVoice = f
           </div>}
           <ul className="dub-lines">
             {reviewLines.map((ln) => (
-              <Line key={ln.i} rowId={reviewId ? `${reviewId}-line-${ln.i}` : undefined} ln={ln} stale={stale.has(ln.i)} busy={busy || !!working} maxRate={data.max_rate}
+              <Line key={ln.i} recoveryId={`dub/${job.id}/${clip.index}/${ln.i}`} rowId={reviewId ? `${reviewId}-line-${ln.i}` : undefined} ln={ln} stale={stale.has(ln.i)} busy={busy || !!working} maxRate={data.max_rate}
                     warnings={data.warnings?.[ln.i]}
                     selection={selectedLines !== null && ln.text.trim() ? {
                       checked: selectedLines.includes(ln.i),

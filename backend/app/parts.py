@@ -16,11 +16,12 @@ PARTS = {
     "clips": {"label": "Clips", "blurb": "Long video → Shorts and posts"},
     "create": {"label": "Create", "blurb": "Stories, explainers, narrated shorts, characters"},
     "voice": {"label": "Voice", "blurb": "Voice Library, re-voice a recording"},
-    "social": {"label": "Social", "blurb": "Release Watch, Teen Taal, Medium"},
+    "social": {"label": "Social", "blurb": "Release Watch, Daily Dose, Podcast Stories, Medium drafts"},
 }
 # Activity queue kinds (activity.KINDS) and attention kinds → their part
 KIND_PART = {"video": "clips", "story": "create", "story_edit": "create", "explainer": "create",
-             "explainer_edit": "create", "studio": "create", "storyboard": "create", "character": "create"}
+             "explainer_edit": "create", "studio": "create", "storyboard": "create", "character": "create",
+             "teen-taal": "social"}
 # Ready to run? check areas (readiness.AREAS) → their part; "machine" belongs to every part
 AREA_PART = {"video": "clips", "story": "create", "explainer": "create", "voice": "voice"}
 _lock = threading.Lock()

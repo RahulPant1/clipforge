@@ -37,6 +37,8 @@ export const api = {
   podcastAudio: (show, id, start, end) => `/api${podcastEpisode(show, id)}/audio?start=${start}&end=${end}`,
   podcastListen: (show, id, key, done, note) =>
     req(`${podcastEpisode(show, id)}/listening`, json('PUT', { key, done, note })),
+  gpu: () => req('/system/gpu'),
+  checkExport: src => req(src.split('?')[0].slice('/api'.length) + '/quality', { method: 'POST' }),
   health: () => req('/health'),
   captionPresets: () => req('/caption-presets'),
   brandVoice: () => req('/brand-voice'),
@@ -208,6 +210,7 @@ export const api = {
     req('/script-shorts/broll-plan', json('POST', { preview_id: previewId, assets })),
   reviewScriptTake: (id, line) =>
     req(`/script-shorts/narration/${id}/lines/${line}/suggest`, { method: 'POST' }),
+  scriptExports: () => req('/script-shorts/exports'),
   scriptDrafts: () => req('/script-shorts/drafts'),
   saveScriptDraft: (body) => req('/script-shorts/drafts', json('POST', body)),
   scriptNarration: (id) => req(`/script-shorts/narration/${id}`),

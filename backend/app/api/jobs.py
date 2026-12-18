@@ -294,4 +294,10 @@ def router(s: Services) -> APIRouter:
             raise HTTPException(404, "not found")
         return FileResponse(path)
 
+    @router.post("/api/jobs/{job_id}/files/{name}/quality")
+    def check_get_file(job_id: str, name: str) -> dict:
+        from ..quality import check_export
+
+        return check_export(get_file(job_id, name).path)
+
     return router

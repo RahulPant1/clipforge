@@ -13,6 +13,10 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         + single Worker thread with task kinds: run | produce | render
                         annotate(id, **fields) = bookkeeping IN PLACE (timings): a Retry/Produce that read the job
                         just before keeps its queue_job(expected=) identity (a CI race: retry 409 after timings saved)
+  app/quality.py        check_export() uses the existing guarded file handlers in jobs, stories, explainers,
+                        studio and revoice. POST to the media URL plus /quality. One CPU scan at a time,
+                        120 s FFmpeg timeout. Check stream presence, decode, peaks, black and frozen frames,
+                        and ASS or SRT caption estimates. OutputControls.jsx shows advisory results.
   app/ui.py             the built UI (frontend/dist, settings.ui_dir) served on / (index.html no-cache, 503 page with
                         the build command when missing) + /assets — after the areas, never an /api path. scripts/
                         start.sh = the app way to run (no reload/Vite): builds dist when frontend sources are newer,
@@ -42,15 +46,23 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         always); Watcher.scan (clips) and StoryJobs.due (create) skip while off. Running/queued work stays
                         in Activity (it holds the GPU, can be stopped). GET/PUT /api/parts (api/system.py).
                         UI: frontend/src/parts.js (screen ids, PART_SCREENS = each part's rail, partFor(): a screen's part,
-                        shared screens keep the current one; Characters is in Create AND Social), components/Home.jsx
-                        (Home tiles with status lines + "Needs you" badges, PartHome per part, PartsSettings), App.jsx
+                        shared screens keep the current one). /api/parts provides labels and descriptions. Home.jsx
+                        and Projects.jsx share recent.js useProjects() for the searchable dashboard. Recovery.jsx
+                        stores per-editor text snapshots in localStorage and offers manual restore and discard.
+                        Home shows SVG tiles with shortcuts, status and "Needs you" badges from attention.part. App.jsx
+                        lazy-loads feature screens inside a Suspense and error boundary. Home, Podcast Stories,
+                        Daily Dose and Medium drafts keep CSS alongside their components. App.jsx
                         `part` state (null = Home). A new screen = an entry in PART_SCREENS + a route in App.jsx
   app/activity.py       ONE background Queue (single thread, FIFO across kinds) shared by StoryJobs, ExplainerJobs,
-                        StudioDraftJobs, StoryboardJobs, character_studio.Tasks (create_app passes it; each class
+                        StudioDraftJobs, StoryboardJobs, podcast stages, character_studio.Tasks (each class
                         still owns its records/endpoints; default = a private Queue, so tests construct them alone).
                         activity() = video jobs (Worker/JobStore, its own thread) + queue entries (position, state) +
                         per-kind details (progress, message, open target) → GET /api/activity → Activity.jsx (rail
-                        "Activity" with a count badge, polled every 4 s; Open jumps to the story/job/draft).
+                        "Activity" with a count badge, polled every 4 s). Video and background queues progress
+                        independently. jobs.GpuLock tracks blocked cancel.current() task keys for waiting_for_gpu.
+                        Podcast entries open the exact show and episode and show the latest stage message.
+                        Hardware.jsx polls /api/system/gpu while Activity is visible and estimates time from
+                        progress samples. Video estimates reset per stage and GPU waits reset all samples for that task.
                         attention() = "Needs you": failed jobs/stories/explainers, video jobs in review (+ the clip
                         judge's verdict counts, no model call), shorts with render_error, stories whose checks still
                         fail (story_fix.needs_you), failed edits. Key = kind:id:hash(what is wrong) → POST
@@ -67,7 +79,8 @@ backend/                FastAPI + pipeline (Python 3.11, conda env "clipforge")
                         stopping. UI: StopButton (Activity.jsx) in Activity rows, Workspace, StoryStudio/Editor, Explainers.
                         useFinishNotifications(): opt-in browser Notification when an item seen ≥ 60 s leaves Activity
                         (needs you = an attention item with its id), only while the tab is hidden/unfocused
-  app/readiness.py      "Ready to run?": checks(busy) → [{id, area machine|video|voice|story, label, state ok|warn|fail|off,
+  app/readiness.py      gpu() reads utilization and used/total VRAM from the first nvidia-smi row.
+                        "Ready to run?": checks(busy) → [{id, area machine|video|voice|story, label, state ok|warn|fail|off,
                         detail, fix}] from nvidia-smi, /proc/meminfo, disk, ffmpeg, Ollama /api/tags (gemma + story model),
                         kokoro/chatterbox/tts env, comfy/LTX/S2V/parallax/LivePortrait setup — files only, ~0.7 s, a broken
                         check reports warn. GET /api/system/check → Ready.jsx (rail) + ReadyNotice(areas) above the

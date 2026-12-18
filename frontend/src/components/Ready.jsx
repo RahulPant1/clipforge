@@ -9,13 +9,15 @@ const MARK = { ok: '✓', warn: '!', fail: '✕', off: '–' }
 
 export function useSystemCheck() {
   const [data, setData] = useState(null)
+  const [error, setError] = useState('')
   const [tick, setTick] = useState(0)
   useEffect(() => {
     let alive = true
-    api.systemCheck().then((result) => { if (alive) setData(result) }).catch(() => {})
+    setError('')
+    api.systemCheck().then((result) => { if (alive) setData(result) }).catch(e => { if (alive) setError(e.message) })
     return () => { alive = false }
   }, [tick])
-  return [data, () => setTick((n) => n + 1)]
+  return [data, () => setTick((n) => n + 1), error]
 }
 
 function Check({ item }) {
@@ -44,7 +46,10 @@ export function ReadyNotice({ areas }) {
 }
 
 export default function Ready() {
-  const [data, reload] = useSystemCheck()
+  const [data, reload, error] = useSystemCheck()
+  if (error) return <div role="alert" className="banner error">
+    Could not check this machine. {error} <button className="btn ghost sm" onClick={reload}>Check again</button>
+  </div>
   if (!data) return <p className="muted">Checking this machine…</p>
   const areas = Object.keys(AREA_NAMES)
   return (

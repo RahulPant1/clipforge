@@ -28,23 +28,52 @@ Times are on this laptop (RTX 4060, 8 GB). Features that need an extra install s
 
 ## Finding your way
 
-- **Home** has a tile per part (**🎬 Clips**, **🎨 Create**, **🎙 Voice**, **📣 Social**). Each says where things
-  stand ("2 to review", "a post is waiting"); a number badge means something needs you.
-- **Recent** on Home: the last 20 things you made or changed in any part, newest first, each with a small picture
-  and **Open**, which goes straight to that item.
+- **Home** has one tile for each enabled part. Select the title to open the part or use the shortcut below
+  to make shorts, start from an idea, re-voice a recording or review Daily Dose. A number badge counts items
+  that need your attention.
+- **Projects** on Home lists work from enabled parts. Search by title, type or ID and filter by part
+  and status. Search covers the whole list, including rows beyond **Show more**. **Open** takes you
+  to the selected project, post, recording, episode, draft or completed short. Use **Refresh** after
+  adding files from another tool.
 - Open a part and the rail on the left shows its screens. Each part's home page has **Start new** (what you can
   make) and **Your work** (cards with a picture; **▶ Play** watches a finished video in place).
 - **Activity** and **Settings** are always in the rail. « hides the rail.
 - **Settings** has tabs: **Parts** (switch a part you don't use off: it is hidden, nothing is deleted),
   **Visual identity**, **Writing style**, **Audiences** and **Ready to run?**. The model pill at the top right opens
-  Ready to run? too.
+  Ready to run? too. Select **View fixes** when a model is missing, then **Check again** after setup.
+
+## Recovering edits
+
+ClipForge keeps browser copies of text as you type in supported editors. These include clip posts, dubbing
+and re-voice lines, ideas, story briefs and dialogue, explainer scripts, narrated shorts, Daily Dose lines,
+Release Watch copy and Medium drafts. **Browser draft** in Projects finds unfinished Create text.
+For edits to existing work, reopen the same item and field. **Restore** fills the editor for review.
+Use its normal save or render control afterwards. Voice lines still save when you leave the field.
+**Discard backup** removes the local copy. A successful save that matches the backup clears it.
+
+Backups belong to this browser profile and address. Clearing site data removes them. They exclude
+uploaded media and recordings. Save named drafts before changing computers or browser profiles.
+
+## Reviewing an export
+
+Use **Preview** to inspect the finished output in a larger view. **Edit** returns to the relevant controls
+when the source is available. **Download** saves the selected output. Social carousels preview all pages.
+
+**Check quality** runs a local FFmpeg scan on supported MP4 and WAV outputs. It checks readability,
+missing streams, silence or possible clipping, and long black or frozen video sections. It also checks
+caption timing and likely overflow when ASS or SRT subtitles are available. **Unknown** means a check
+could not run. Review warnings in the preview, especially deliberate pauses, stills or fades. The checks
+are estimates and do not inspect text directly in the final pixels. Downloads remain available.
 
 ## Work in the background
 
-- **Activity** lists everything running or waiting, in the order it will run, with progress and **Open**. Work that
-  uses the GPU runs one job at a time, so a story queued behind an explainer starts when that one finishes. You can
-  close the browser tab; ClipForge keeps working. Under the queue, **Finished in the last 24 hours** lists what
-  completed.
+- **Activity** shows the video queue and the background queue. Both can make progress at once. Only one
+  task can hold the GPU lock, so **Waiting for GPU** means the task has reached a step that needs it.
+  **Next in queue** refers to that queue alone. **Open** jumps to the relevant project or podcast episode.
+  You can close the browser tab while ClipForge works. **Finished in the last 24 hours** lists recent results.
+- **Activity** refreshes NVIDIA VRAM and utilization about every five seconds while open. Time estimates
+  use observed progress. Video estimates cover the current stage because progress resets between stages.
+  A job waiting for the GPU or without enough progress samples has no reliable estimate.
 - **Needs you** (top of Activity, amber badge): finished work waiting for you, such as a failed job, clips to
   approve, a short that did not render completely, or a story whose checks still fail. **Open** goes to it;
   **Dismiss** hides it until something else goes wrong there.
@@ -744,6 +773,8 @@ When Claude Code can read your Gmail, `/release-watch` first lists the launches 
 
 ## Social: Daily Dose
 
+If the evidence table fails to load, use **Retry evidence** to fetch the quotes before reviewing the draft.
+
 **Options to review** groups stories by extraction date, newest first. Expand a Monday–Sunday week,
 then a day to browse its stories. The newest week and day open by default. Use **Skip** beside a title
 to hide it from review. To restore it as a queued option, open **Skipped archive** and choose **Bring back**.
@@ -799,6 +830,8 @@ Hinglish. Every post has its own heading (the day's news decides it) and one of 
   AI-generated."
 
 ## Social: Podcast Stories
+
+**Refresh progress** updates the episode without leaving the reader. **Workflow** opens the stage controls.
 
 Open **Social → Podcast Stories**. Start in **Stories** to search Hindi or English titles and descriptions
 across shows, or switch to **Episodes** to browse one show at a time. The reader shows the draft languages

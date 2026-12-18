@@ -12,6 +12,9 @@ areas. A new dependency = add it there on purpose.
 Module notes (keep them current when you change a module):
 
 ```
+    UI                  Projects opens individual posts, podcast episodes and Medium drafts. Daily Dose lines,
+                        Release Watch words and Medium text have browser recovery. Rendered carousels share
+                        OutputControls for page preview, editing and ZIP download.
     showcase.py         daily tool post (Social → Daily tool post, Showcase.jsx, api/showcase.py): app/social/showcase_starter.json
                         = features (each tied to a docs/guide.md heading → guide_section() = the ONLY facts the model
                         reads), models (model_registry entries; in_app + commercial yes|conditional only: rembg/demucs/
@@ -111,6 +114,7 @@ Module notes (keep them current when you change a module):
                         DailyDose.jsx: options list, Script (who says what, page by page, character pictures from
                         host_choices "image"), Characters swap menu, Confirm → Generate. cadence(): ≤ 1 a day, WEEKDAY suggested format. State
                         data/daily_dose/{inbox,posts,state.json,series.json}; history = published (titles for repeats)
+                        DailyDose.jsx offers Retry evidence if the review request fails.
     daily_leads.py      Daily Dose leads fetched from THIS machine (2026-12-16: News18 and other Indian sites refuse the
                         agent's fetcher; the laptop's plain request gets through). daily_dose --leads [HOURS] = scan():
                         every lead with "rss": true in daily_sources.json (26 feeds: NDTV offbeat/trending, News18 Hindi
@@ -182,7 +186,9 @@ Module notes (keep them current when you change a module):
                         doubled), create() (YouTube link → folder + claude/episode.json), queued/run (claude/run.json with
                         the log; one stage per episode at a time → 409; GPU stages inside gpu_work(wait=True)),
                         import_podcast() saves reusable show and language metadata on the episode and queues
-                        single-pass transcription through the Podcast Stories API. Other shows use a smaller stage list
+                        single-pass transcription through the Podcast Stories API. Activity reads the latest run log
+                        and opens the episode by show and id. Refresh progress preserves the reading or workflow view.
+                        Other shows use a smaller stage list
                         and neutral agent handoffs. outcomes() saves optional post counts per item.
                         clip_path() (≤ 300 s wav cached in claude/audio-clips), set_listening() (claude/listening.json).
                         status() per item: story | collection (anecdotes/selection.json, thoughts/<host>) | possible

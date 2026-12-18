@@ -5,8 +5,8 @@ import PostEditor from '../PostEditor.jsx'
 import { FitBadges, useJobFit } from '../FitPanel.jsx'
 import ContentPlan from '../ContentPlan.jsx'
 
-export default function PostsStep({ job, busy, act, go, selectedClip, onSelectClip }) {
-  const [platform, setPlatform] = useState('youtube')
+export default function PostsStep({ initialPlatform, job, busy, act, go, selectedClip, onSelectClip }) {
+  const [platform, setPlatform] = useState(initialPlatform || 'youtube')
   const fits = useJobFit(job)
   const [language, setLanguage] = useState(null)
   useEffect(() => { api.postLanguage(job.id).then(setLanguage).catch(() => {}) }, [job.id, job.updated_at])

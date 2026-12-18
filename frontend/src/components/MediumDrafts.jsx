@@ -1,3 +1,5 @@
+import { useRecovery } from './Recovery.jsx'
+import './MediumDrafts.css'
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
 
@@ -27,6 +29,7 @@ function Reader({ text }) {
 function Draft({ name, onSaved }) {
   const [entry, setEntry] = useState(null)
   const [text, setText] = useState('')
+  const recovery = useRecovery('medium/' + name, entry?.text, value => { setText(value); setEditing(true) })
   const [editing, setEditing] = useState(false)
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
@@ -53,18 +56,19 @@ function Draft({ name, onSaved }) {
     <div className="row-btns">
       <span className="small muted">{entry.kind} · {entry.words} words · edited {entry.modified.replace('T', ' ')} · docs/medium/drafts/{entry.name}</span>
     </div>
+    {recovery.notice}
     {entry.missing.length > 0 && <div className="banner">Still needs your own memory: {entry.missing.map((m, k) => <div key={k} className="small">{m}</div>)}</div>}
     <div className="row-btns">
       {editing
         ? <><button type="button" className="btn" disabled={text === entry.text} onClick={save}>Save</button>
-          <button type="button" className="btn ghost" onClick={() => { setText(entry.text); setEditing(false) }}>Cancel</button></>
+          <button type="button" className="btn ghost" onClick={() => { recovery.discard(); setText(entry.text); setEditing(false) }}>Cancel</button></>
         : <><button type="button" className="btn" onClick={() => setEditing(true)}>Edit</button>
           <button type="button" className="btn ghost" onClick={copy}>Copy for Medium</button></>}
       {note && <span className="small muted">{note}</span>}
     </div>
     {error && <div className="banner error">{error}</div>}
     {editing
-      ? <textarea rows={28} value={text} onChange={(e) => setText(e.target.value)} aria-label="Draft text" />
+      ? <textarea rows={28} value={text} onChange={e => { setText(e.target.value); recovery.backup(e.target.value) }} aria-label="Draft text" />
       : <Reader text={entry.text} />}
     <p className="small muted">Copy for Medium leaves out the editor notes and puts the AI disclosure first, as Medium asks.</p>
   </section>
@@ -114,9 +118,9 @@ function Voice() {
   </details>
 }
 
-export default function MediumDrafts() {
+export default function MediumDrafts({ openId = '' }) {
   const [data, setData] = useState(null)
-  const [open, setOpen] = useState('')
+  const [open, setOpen] = useState(openId)
   const [error, setError] = useState('')
   const load = () => api.mediumDrafts().then((d) => { setData(d); setOpen((o) => o || d.drafts[0]?.name || '') })
     .catch((e) => setError(e.message))
@@ -134,7 +138,7 @@ export default function MediumDrafts() {
         <span className="small muted">{d.kind} · {d.words} words{d.placeholders ? ` · ${d.placeholders} to fill in` : ''}</span>
       </button>)}
     </div>}
-    {open && <Draft name={open} onSaved={load} />}
+    {open && <Draft key={open} name={open} onSaved={load} />}
     <NewDraft onMade={(name) => { setOpen(name); load() }} />
     <Voice />
   </div>

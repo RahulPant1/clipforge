@@ -1,3 +1,5 @@
+import { useRecovery } from './Recovery.jsx'
+import OutputControls from './OutputControls.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
 import { assColor as cssCaptionColor, LookChip, Seg } from './CaptionControls.jsx'
@@ -45,8 +47,11 @@ function fillThemeMatches(scenes, plan) {
   })
 }
 
-export default function ScriptShort({ openDraftId, seed = null }) {
-  const [recovery] = useState(restoreWorkspace)
+export default function ScriptShort({ openDraftId, seed = null, localDraft = false }) {
+  const [recovery] = useState(() => {
+    const last = restoreWorkspace()
+    return localDraft && last.draftId ? {} : last
+  })
   const [section, setSection] = useState(recovery.section ?? 'script')
   const [drafts, setDrafts] = useState([])
   const [draftId, setDraftId] = useState(recovery.draftId ?? '')
@@ -147,6 +152,7 @@ export default function ScriptShort({ openDraftId, seed = null }) {
         graphics, theme: creative.theme, theme_music_prompt: themeMusicPrompt, visual_reference: creative.reference, reference_image: creative.image,
         approved_takes: approvedTakes, publish: studio.publish, source_notes: studio.notes, studio_auto_cut: studio.autoCut,
         studio_generate_music: studio.generateMusic, previous_id: studio.previousId, ...overrides })
+      if (!copy && !silent && saved.text === text && saved.title === title && !brief) draftCopy.discard()
       setDrafts((previous) => [saved, ...previous.filter((draft) => draft.id !== saved.id)])
       setDraftId(saved.id)
       setDraftToOpen(saved.id)
@@ -351,6 +357,17 @@ export default function ScriptShort({ openDraftId, seed = null }) {
     setPackageChecked(false)
     invalidatePreview()
   }
+  // Keep manual text edits per named draft as well as the last full workspace.
+  // Opening a different draft replaces the workspace snapshot.
+  const savedDraft = drafts.find(item => item.id === draftId)
+  const draftCopy = useRecovery('script/' + (draftId || 'new'),
+    { title: savedDraft?.title || '', text: savedDraft?.text || '', brief: '' }, value => {
+      setTitle(value.title)
+      setBrief(value.brief)
+      if (text !== value.text) changeScript(value.text)
+      moveToSection('script')
+    })
+  const backupText = patch => draftCopy.backup({ title, text, brief, ...patch })
   const writeScript = () => {
     if (text.trim() && !window.confirm('Replace the current script with a generated draft?')) return
     run('write', async () => {
@@ -778,6 +795,7 @@ export default function ScriptShort({ openDraftId, seed = null }) {
     <p className="muted">Write your narration, choose a voice, and arrange B-roll for a captioned 9:16 video. Changes are kept in this browser.</p>
     {error && <p className="banner error" role="alert">{error}</p>}
     <div className="card row-btns">
+      {draftCopy.notice}
       <label>Saved drafts <select value={draftToOpen} disabled={!!busy} onChange={(event) => setDraftToOpen(event.target.value)}>
         <option value="">Choose a draft</option>
         {drafts.map((draft) => <option key={draft.id} value={draft.id}>
@@ -805,7 +823,7 @@ export default function ScriptShort({ openDraftId, seed = null }) {
           <label>Topic or brief
             <textarea rows={3} value={brief} maxLength={1600} disabled={!!busy}
               placeholder="Explain why watering at the roots helps houseplants"
-              onChange={(event) => setBrief(event.target.value)} />
+              onChange={event => { setBrief(event.target.value); backupText({ brief: event.target.value }) }} />
           </label>
           <label>Source notes or links <textarea rows={3} value={studio.notes} maxLength={3000} disabled={!!busy}
             onChange={(event) => { setStudioField('notes', event.target.value); setPackageChecked(false) }} /></label>
@@ -814,7 +832,7 @@ export default function ScriptShort({ openDraftId, seed = null }) {
           </button>
         </details>
         <label>Title <input value={title} maxLength={120} disabled={!!busy}
-          onChange={(event) => setTitle(event.target.value)} placeholder="Script short" /></label>
+          onChange={event => { setTitle(event.target.value); backupText({ title: event.target.value }) }} placeholder="Script short" /></label>
         <label>Video format <select value={aspect} disabled={!!busy} onChange={(event) => {
           setAspect(event.target.value)
           setMonitor('edit')
@@ -823,7 +841,7 @@ export default function ScriptShort({ openDraftId, seed = null }) {
           <option value="landscape">Landscape explainer · 16:9 · up to 4 minutes</option>
         </select></label>
         <label>Script <textarea rows={7} value={text} maxLength={scriptLimit} disabled={!!busy}
-          onChange={(event) => changeScript(event.target.value)} /></label>
+          onChange={event => { changeScript(event.target.value); backupText({ text: event.target.value }) }} /></label>
         <span className="muted small">{text.length}/{scriptLimit} characters</span>
         <div className="row-btns">
           <label>Narration voice <select value={voice} disabled={!!busy} onChange={(event) => {
@@ -997,7 +1015,8 @@ export default function ScriptShort({ openDraftId, seed = null }) {
           <div className="row-btns">
             {result.youtube_package && <a className="btn" href={api.scriptShortFile(result.id, 'youtube-package.zip')}
               download="youtube-package.zip">Download YouTube package</a>}
-            <a className="btn" href={api.scriptShortFile(result.id, 'short.mp4')} download="script-short.mp4">Download video</a>
+            <OutputControls src={api.scriptShortFile(result.id, 'short.mp4')} download="script-short.mp4"
+              label="Download video" edit={() => moveToSection('script')} />
             <a className="btn ghost" href={api.scriptShortFile(result.id, 'captions.srt')} download="captions.srt">Download captions</a>
           </div>
           {result.youtube_package && <details>

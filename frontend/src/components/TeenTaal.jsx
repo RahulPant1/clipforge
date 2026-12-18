@@ -1,3 +1,4 @@
+import './TeenTaal.css'
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
 
@@ -310,14 +311,14 @@ function Episode({ id, show, itemId, onBack }) {
     <div className="tt-ep-head">
       <h2>{ep.show_title}{ep.number ? ` · Episode ${ep.number}` : ''}</h2>
       <button className={`btn sm ${workflow ? '' : 'ghost'}`} onClick={() => setWorkflow(!workflow)}>
-        <div className="row-btns">
+        {workflow ? 'Back to reading' : 'Workflow'}</button>
+    </div>
+    <div className="row-btns">
       <strong>{ep.run && ['queued', 'running'].includes(ep.run.state) ? `Preparing work · ${ep.run.stage}`
         : ep.stages.find((stage) => stage.state === 'next')?.label || 'All applicable stages recorded'}</strong>
       <span className="muted">{ep.stages.filter((stage) => stage.state === 'done').length} completed ·
         {' '}{ep.items.filter((item) => ['changes_since_review', 'draft'].includes(item.review)).length} drafts needing review</span>
       <button className="btn ghost sm" onClick={load}>Refresh progress</button>
-    </div>
-    {workflow ? 'Back to reading' : 'Workflow'}</button>
     </div>
     <p className="muted">{ep.title} · <a href={ep.url} target="_blank" rel="noreferrer">Original episode</a></p>
     {err && <div className="banner error">{err}</div>}
@@ -435,9 +436,9 @@ function ImportPodcast({ episodes, onAdded }) {
   </form>
 }
 
-export default function PodcastStories({ openId = null }) {
+export default function PodcastStories({ openId = null, openShow = 'teen-taal' }) {
   const [episodes, setEpisodes] = useState(null)
-  const [open, setOpen] = useState(openId ? { show: 'teen-taal', id: openId } : null)
+  const [open, setOpen] = useState(openId ? { show: openShow, id: openId } : null)
   const [view, setView] = useState('stories')
   const [filters, setFilters] = useState({ q: '', show: '', kind: '', review: '', region: '', offset: 0 })
   const [results, setResults] = useState(null)

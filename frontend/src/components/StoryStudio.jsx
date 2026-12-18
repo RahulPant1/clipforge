@@ -1,3 +1,5 @@
+import OutputControls, { editSection } from './OutputControls.jsx'
+import { useRecovery } from './Recovery.jsx'
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
 import ReportProblem from './ReportProblem.jsx'
@@ -36,7 +38,8 @@ function Result({ story }) {
           {' '}{result.identity_check.map((item) => item.shot).join(', ')}: worth a look.</p>}
         <img src={api.storyFile(story.id, 'contact.jpg') + version} alt="One frame per shot"
           className="story-contact" />
-        <p><a href={api.storyFile(story.id, 'short.mp4')} download>Download the short</a></p>
+        <OutputControls src={api.storyFile(story.id, 'short.mp4') + version} label="Download video"
+          edit={result.shots ? () => editSection('story-editor') : undefined} />
       </div>
     </div>
   )
@@ -54,6 +57,7 @@ export default function StoryStudio({ openId = null, seed = null }) {
   const [cast, setCast] = useState([])
   const [chosen, setChosen] = useState([])
   const [brief, setBrief] = useState('')
+  const recovery = useRecovery('story', '', setBrief)
   const [quality, setQuality] = useState('best')
   useEffect(() => {  // started from "Start from an idea": its brief and the characters it names
     if (!seed) return
@@ -134,6 +138,7 @@ export default function StoryStudio({ openId = null, seed = null }) {
       const story = await api.startStory({ brief: brief.trim(), cast: chosen, motion, music, expressive,
         template, series: show || undefined, talking, seconds: seconds ? Number(seconds) : undefined, draft,
         quality: quality === 'custom' ? undefined : quality })
+      recovery.discard()
       setOpen(story.id)
       await refresh()
     } catch (e) { setError(e.message) }
@@ -172,7 +177,8 @@ export default function StoryStudio({ openId = null, seed = null }) {
             <button type="button" className="btn ghost" onClick={() => setNewShow(null)}>Cancel</button>
           </div>
         </div>}
-        <label>Brief<textarea rows={3} value={brief} maxLength={1200} onChange={(e) => setBrief(e.target.value)}
+        {recovery.notice}
+        <label>Brief<textarea rows={3} value={brief} maxLength={1200} onChange={(e) => { setBrief(e.target.value); recovery.backup(e.target.value) }}
           placeholder="A daughter and her father meet in the kitchen at night; she left home years ago…" /></label>
         {new Set(cast.filter((m) => chosen.includes(m.id) && m.design).map((m) => m.style)).size > 1 &&
           <p className="warn small">These characters are drawn in different styles (e.g. 3D and flat 2D): they will

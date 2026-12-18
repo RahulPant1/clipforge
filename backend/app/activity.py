@@ -20,7 +20,7 @@ log = logging.getLogger(__name__)
 
 KINDS = {"story": "Story", "story_edit": "Story edit", "explainer": "Whiteboard explainer",
          "explainer_edit": "Explainer edit", "studio": "Studio draft", "storyboard": "Storyboard images",
-         "character": "Character", "video": "Video job"}
+         "character": "Character", "video": "Video job", "teen-taal": "Podcast Stories"}
 
 
 class Queue:
@@ -100,6 +100,7 @@ def video_items(jobs) -> list[dict]:
         if status not in ("queued", "running"):
             continue
         items.append({"kind": "video", "id": job.id, "label": job.title or job.source or job.id,
+                      "stage": getattr(job.stage, "value", ""),
                       "state": "running" if status == "running" else "queued", "stoppable": True,
                       "progress": job.progress, "message": job.message or getattr(job.stage, "value", ""),
                       "open": {"screen": "job", "id": job.id}})

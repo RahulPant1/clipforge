@@ -28,6 +28,12 @@ def router(s: Services) -> APIRouter:
         return {"api": "ok", "ollama": llm, "whisper": settings.whisper_model,
                 "encoder": settings.encoder}  # "auto" stays "auto" here: the probe runs at the first render
 
+    @router.get("/api/system/gpu")
+    def gpu_stats() -> dict:
+        from ..readiness import gpu
+
+        return {"gpu": gpu()}
+
     @router.get("/api/system/check")
     def ready_check() -> dict:
         """Ready to run? (readiness.py): GPU, memory, disk, FFmpeg, Ollama + models, voices, ComfyUI / motion /
